@@ -1,0 +1,135 @@
+# First picture: NHD-2.1-480480AF-ASXP + NHD-FFC40 + ESP32-S3 N16R8
+
+## 1. Before wiring
+
+**Check the module.** The metal can must say **ESP32-S3**-WROOM-1 N16R8. A plain
+ESP32 (WROVER) also comes as N16R8, but it cannot drive this screen.
+
+**Seat the ribbon.** The adapter's connector is *bottom contact*: the ribbon's
+bare metal contacts face **down, toward the green board**. Lift the black latch,
+slide the ribbon in straight, and close the latch.
+
+**Find pin 1.** The adapter has no pin 1 mark, and its traces alternate between
+the two rows of holes. Hold it with the holes at the top and the black connector
+at the bottom, facing you. "Top 1" is the top-left hole, "bottom 1" is below it.
+
+With the ribbon seated and **all power off**, use a multimeter on continuity.
+Display pins 4, 7 and 10 are all ground, so they beep together:
+
+| These three beep together | Your adapter is |
+| --- | --- |
+| bottom 2, top 4, bottom 5 | **Layout A** (pin 1 on the left) |
+| top 19, bottom 17, top 16 | **Layout B** (pin 1 on the right) |
+
+If neither set beeps, the ribbon is upside down or not seated. Do not apply power.
+
+## 2. Connections
+
+Use the column for your layout. T = top row, B = bottom row, counted from the left.
+
+| Display pin | Signal | Layout A | Layout B | Connect to |
+| --- | --- | --- | --- | --- |
+| 1 | LED_K | T1 | B20 | Backlight supply negative **and** ESP32 GND |
+| 2 | LED_A | B1 | T20 | Backlight supply positive (section 3) |
+| 3 | VDD | T2 | B19 | ESP32 3V3 |
+| 4 | GND | B2 | T19 | GND |
+| 5 | DN0 | T3 | B18 | nothing |
+| 6 | DP0 | B3 | T18 | nothing |
+| 7 | GND | T4 | B17 | GND |
+| 8 | CN | B4 | T17 | nothing |
+| 9 | CP | T5 | B16 | nothing |
+| 10 | GND | B5 | T16 | GND |
+| 11 | VS | T6 | B15 | GPIO 4 |
+| 12 | HS | B6 | T15 | GPIO 5 |
+| 13 | PCLK | T7 | B14 | GPIO 6 |
+| 14 | DE | B7 | T14 | GPIO 7 |
+| 15 | B0 | T8 | B13 | GND |
+| 16 | B1 | B8 | T13 | GPIO 15 |
+| 17 | B2 | T9 | B12 | GPIO 16 |
+| 18 | B3 | B9 | T12 | GPIO 17 |
+| 19 | B4 | T10 | B11 | GPIO 18 |
+| 20 | B5 | B10 | T11 | GPIO 8 |
+| 21 | G0 | T11 | B10 | GPIO 3 |
+| 22 | G1 | B11 | T10 | GPIO 46 |
+| 23 | G2 | T12 | B9 | GPIO 9 |
+| 24 | G3 | B12 | T9 | GPIO 10 |
+| 25 | G4 | T13 | B8 | GPIO 11 |
+| 26 | G5 | B13 | T8 | GPIO 12 |
+| 27 | R0 | T14 | B7 | GND |
+| 28 | R1 | B14 | T7 | GPIO 13 |
+| 29 | R2 | T15 | B6 | GPIO 14 |
+| 30 | R3 | B15 | T6 | GPIO 1 |
+| 31 | R4 | T16 | B5 | GPIO 2 |
+| 32 | R5 | B16 | T5 | GPIO 42 |
+| 33 | RESET | T17 | B4 | GPIO 48 |
+| 34 | CS | B17 | T4 | GPIO 38 |
+| 35 | SCL | T18 | B3 | GPIO 2 (shared with R4) |
+| 36 | DCX | B18 | T3 | GND |
+| 37 | SDA | T19 | B2 | GPIO 42 (shared with R5) |
+| 38 | IM0 | B19 | T2 | **GND** |
+| 39 | IM1 | T20 | B1 | **3V3** |
+| 40 | IM2 | B20 | T1 | **GND** |
+
+IM0/IM1/IM2 choose how the screen listens. If they are floating or wrong, it
+ignores every startup command and stays black.
+
+Keep wires under about 10 cm if you can, PCLK shortest. Connect all the grounds.
+
+**VDD is 3.3 V maximum.** Measure the board's 3V3 pin before connecting the
+screen. Never connect 5 V or the 6 V backlight supply to it.
+
+## 3. Backlight
+
+The backlight is an LED string: about **6.0 V at 100 mA, 125 mA maximum**. Control
+the current, not just the voltage.
+
+- **Bench supply:** limit the current to 100 mA first, then set 6.0 V.
+- **Fixed 12 V supply:** put a **62 ohm, 1 W or larger** resistor in series with LED_A.
+- **In the car:** use a constant-current LED driver. Car voltage moves too much
+  for a resistor.
+
+The backlight works on its own. This is a normally black screen, so with the
+backlight on and no data it looks very dark, with a faint glow in a dark room.
+
+## 4. Upload
+
+1. In Arduino IDE, open File > Preferences and add this Additional Boards Manager URL:
+   `https://espressif.github.io/arduino-esp32/package_esp32_index.json`
+2. In Boards Manager, install **esp32 by Espressif Systems**, version **3.3.13**.
+3. Open `firmware/display_test/display_test.ino`.
+4. Set Board: **ESP32S3 Dev Module**, PSRAM: **OPI PSRAM**, Flash Size: **16MB**.
+5. If you use the board's **USB** port rather than **UART/COM**, set
+   USB CDC On Boot: **Enabled**.
+6. Upload, then open Serial Monitor at 115200.
+
+## 5. What you see tells us what is wrong
+
+| Result | Look at |
+| --- | --- |
+| Serial says `no PSRAM` | The PSRAM setting, or the module is not an N16R8 |
+| No glow at all | Backlight wiring or polarity |
+| Glow, but never white in stage 1 | Pin 1 layout, VDD, RESET, CS, SCL, SDA, IM0-IM2, and VS/HS/PCLK/DE |
+| White in stage 1, then black | Colour wires, DE or PCLK |
+| Wrong colours | Swapped red, green or blue wires |
+| Sparkles or a shifting picture | Long wires or weak grounds. Lower `PIXEL_CLOCK_HZ` to 12000000 |
+| Colours, bars, then a sweeping needle | It works |
+
+## 6. Pins kept for the car hardware
+
+| Use | GPIO | Extra part needed |
+| --- | --- | --- |
+| CAN / OBD2 | 41 TX, 40 RX | 3.3 V CAN transceiver, such as SN65HVD230 |
+| Analog sensors (I2C) | 39 SDA, 47 SCL | ADS1115 ADC boards, 4 inputs each |
+| Backlight dimming | 21 | Driver with a PWM input |
+| Spare | 45 | |
+
+**Never connect a 5 V sensor or 12 V straight to an ESP32 or ADC pin.** Boost,
+AFR, fuel and oil pressure senders usually output 0-5 V, and battery voltage
+reaches 14 V or more with spikes. Each needs a voltage divider and protection.
+
+## Sources
+
+
+- [Display datasheet](https://newhavendisplay.com/content/specs/NHD-2.1-480480AF-ASXP.pdf): pins, timing, voltages, interface selection
+- [Adapter drawing](https://newhavendisplay.com/content/specs/Drawing-NHD-FFC40.pdf) and [product photos](https://newhavendisplay.com/40-pin-0-5mm-pitch-ffc-connector-breakout-board/): bottom contact, trace order
+- [custom-gauge-firmware-21-round](https://github.com/matt448/custom-gauge-firmware-21-round): Newhaven's startup register values for this panel
