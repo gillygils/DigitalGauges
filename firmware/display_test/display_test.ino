@@ -1,7 +1,7 @@
 // First-light test for the NHD-2.1-480480AF-ASXP on an ESP32-S3 N16R8.
 //
-// Arduino IDE settings: Board "ESP32S3 Dev Module", PSRAM "OPI PSRAM",
-// Flash Size "16MB". Serial Monitor at 115200.
+// Arduino IDE settings: Board "ESP32S3 Dev Module", Flash Mode "QIO 80MHz",
+// Flash Size "16MB", PSRAM "OPI PSRAM". Serial Monitor at 115200.
 //
 // Stage 1: "all pixels on" command (white). Needs power, the startup wires and
 //          the sync/clock wires, but not the colour wires.
