@@ -1,0 +1,186 @@
+// Draws a scene the way the gauge will: a fixed picture, then the live parts.
+import { hexToRgb, toScreenColors } from './color.ts'
+import { charWidth, fontSpec, textWidth, type FontId } from './fonts.ts'
+import {
+  C, SIZE, buildLayout, formatValue, polar, valueToAngle,
+  type AlertState, type BarLook, type Layout, type Point,
+} from './layout.ts'
+import type { Palette, Scene, Theme } from './scene.ts'
+
+export interface Frame {
+  /** Position of the needle or bar, which glides. */
+  shown: number
+  /** Newest reading, or null when the sensor is not answering. */
+  value: number | null
+  alerts: AlertState
+}
+
+type Ctx = CanvasRenderingContext2D
+
+const rad = (deg: number) => (deg * Math.PI) / 180
+
+export const newCanvas = (): [HTMLCanvasElement, Ctx] => {
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = SIZE
+  return [canvas, canvas.getContext('2d', { willReadFrequently: true })!]
+}
+
+function band(ctx: Ctx, r0: number, r1: number, from: number, to: number, [cx, cy]: Point = [C, C]) {
+  if (to === from) return
+  if (to < from) [from, to] = [to, from]
+  ctx.beginPath()
+  ctx.arc(cx, cy, r1, rad(from), rad(to))
+  ctx.arc(cx, cy, r0, rad(to), rad(from), true)
+  ctx.closePath()
+  ctx.fill()
+}
+
+/** Draws a bar from its start to a share (0 to 1) of its full sweep. */
+function bar(ctx: Ctx, r0: number, r1: number, start: number, sweep: number, share: number, look: BarLook = {}) {
+  const dir = Math.sign(sweep)
+  if (look.marker) {
+    const mid = start + sweep * share
+    band(ctx, r0 - 5, r1 + 3, mid - look.marker / 2, mid + look.marker / 2)
+  } else if (look.segments) {
+    const each = sweep / look.segments
+    const gap = ((look.gap ?? 0) / 2) * dir
+    for (let i = 0; i < Math.round(share * look.segments); i++)
+      band(ctx, r0, r1, start + each * i + gap, start + each * (i + 1) - gap)
+  } else {
+    band(ctx, r0, r1, start, start + sweep * share)
+  }
+}
+
+/** Baseline that puts capitals and digits exactly on the given center line. */
+function baseline(ctx: Ctx, y: number) {
+  return y + ctx.measureText('0').actualBoundingBoxAscent / 2
+}
+
+export const digitHeight = (ctx: Ctx, font: FontId, size: number): number => {
+  ctx.font = fontSpec(font, size)
+  return ctx.measureText('0').actualBoundingBoxAscent
+}
+
+function label(ctx: Ctx, font: FontId, text: string, x: number, y: number, size: number) {
+  ctx.font = fontSpec(font, size)
+  ctx.textAlign = 'center'
+  ctx.fillText(text, x, baseline(ctx, y))
+}
+
+export function drawFace(ctx: Ctx, s: Scene, theme: Theme, image: CanvasImageSource | null) {
+  ctx.fillStyle = s.colors[theme].face
+  ctx.fillRect(0, 0, SIZE, SIZE)
+  if (!image) return
+  ctx.drawImage(image, 0, 0, SIZE, SIZE)
+  const dim = s.imageDim / 100
+  // Night keeps the picture but lets through 40% of its daytime light.
+  const [r, g, b] = theme === 'night' ? [0, 0, 0] : hexToRgb(s.colors.day.face)
+  ctx.fillStyle = `rgba(${r},${g},${b},${theme === 'night' ? 1 - (1 - dim) * 0.4 : dim})`
+  ctx.fillRect(0, 0, SIZE, SIZE)
+}
+
+export function drawStatics(ctx: Ctx, layout: Layout, p: Palette) {
+  for (const part of layout.statics) {
+    ctx.fillStyle = ctx.strokeStyle = p[part.color]
+    ctx.globalAlpha = 'alpha' in part ? (part.alpha ?? 1) : 1
+    if (part.type === 'arc') {
+      if (part.look) bar(ctx, part.r0, part.r1, part.from, part.to - part.from, 1, part.look)
+      else band(ctx, part.r0, part.r1, part.from, part.to, part.center)
+    } else if (part.type === 'line') {
+      ctx.lineWidth = part.width
+      ctx.beginPath()
+      ctx.moveTo(part.x0, part.y0)
+      ctx.lineTo(part.x1, part.y1)
+      ctx.stroke()
+    } else if (part.type === 'tick') {
+      ctx.lineWidth = part.width
+      ctx.beginPath()
+      ctx.moveTo(...polar(part.angle, part.r0, part.center))
+      ctx.lineTo(...polar(part.angle, part.r1, part.center))
+      ctx.stroke()
+    } else {
+      label(ctx, part.font, part.text, part.x, part.y, part.size)
+    }
+  }
+  ctx.globalAlpha = 1
+}
+
+/** `frames` has one entry per reading, in scene order. */
+export function drawLive(ctx: Ctx, layout: Layout, p: Palette, frames: Frame[]) {
+  for (const part of layout.live) {
+    const f = frames[part.reading]
+    const warning = f.alerts.high || f.alerts.low
+    if (part.type === 'needle') {
+      const v = f.value === null ? part.min : f.shown
+      const angle = valueToAngle(v, part.min, part.max)
+      ctx.save()
+      ctx.translate(...part.center)
+      ctx.rotate(rad(angle))
+      ctx.fillStyle = warning ? p.warn : p.live
+      ctx.beginPath()
+      ctx.moveTo(-part.tail, -part.baseWidth / 2)
+      ctx.lineTo(part.length, -part.tipWidth / 2)
+      ctx.lineTo(part.length, part.tipWidth / 2)
+      ctx.lineTo(-part.tail, part.baseWidth / 2)
+      ctx.fill()
+      ctx.restore()
+      ctx.fillStyle = p.marks
+      ctx.beginPath()
+      ctx.arc(...part.center, part.capR, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.fillStyle = p.face
+      ctx.beginPath()
+      ctx.arc(...part.center, part.capR - (part.capR > 15 ? 4 : 3), 0, Math.PI * 2)
+      ctx.fill()
+    } else if (part.type === 'arc') {
+      if (f.value === null) continue
+      ctx.fillStyle = warning ? p.warn : p.live
+      bar(ctx, part.rInner, part.rOuter, part.start, part.sweep, valueToAngle(f.shown, part.min, part.max, 0, 1), part.look)
+    } else if (part.type === 'number') {
+      const text = f.value === null ? '--' : formatValue(f.value, part.decimals)
+      ctx.fillStyle = warning ? p.warn : p.number
+      ctx.font = fontSpec(part.font, part.size)
+      ctx.textAlign = 'center'
+      const y = baseline(ctx, part.y)
+      let x = part.x - textWidth(text, part.size, part.font) / 2
+      // Every digit gets the same width, so the number does not jitter.
+      for (const ch of text) {
+        const w = charWidth(ch, part.size, part.font)
+        ctx.fillText(ch, x + w / 2, y)
+        x += w
+      }
+    } else if (part.type === 'alert') {
+      if (part.above !== undefined ? !f.alerts.high : !f.alerts.low) continue
+      ctx.fillStyle = p.warn
+      label(ctx, part.font, part.text, part.x, part.y, part.size)
+    } else if (f.value === null) {
+      ctx.fillStyle = p.warn
+      label(ctx, part.font, part.text, part.x, part.y, part.size)
+    }
+  }
+}
+
+/** Keeps the fixed picture, so each frame only draws the live parts. */
+export class GaugePainter {
+  private readonly fixed: HTMLCanvasElement
+  private readonly layout: Layout
+  private readonly palette: Palette
+
+  constructor(scene: Scene, theme: Theme, image: CanvasImageSource | null) {
+    const [canvas, ctx] = newCanvas()
+    this.fixed = canvas
+    this.layout = buildLayout(scene)
+    this.palette = scene.colors[theme]
+    drawFace(ctx, scene, theme, image)
+    drawStatics(ctx, this.layout, this.palette)
+  }
+
+  paint(ctx: Ctx, frames: Frame[]) {
+    ctx.drawImage(this.fixed, 0, 0)
+    drawLive(ctx, this.layout, this.palette, frames)
+    const px = ctx.getImageData(0, 0, SIZE, SIZE)
+    toScreenColors(px.data)
+    ctx.putImageData(px, 0, 0)
+  }
+}
+

@@ -1,0 +1,175 @@
+// The editable settings of a scene: one gauge, or four readings at once.
+import { FONTS, type FontId } from './fonts.ts'
+import { convert, getSource, getUnit, type SourceId } from './sources.ts'
+
+export type SceneKind = 'single' | 'quad'
+export type Style = 'analog' | 'digital' | 'combo'
+export type Theme = 'day' | 'night'
+/** How a digital gauge shows its bar. */
+export type BarStyle = 'solid' | 'segments' | 'fine' | 'thin' | 'marker' | 'none'
+
+export interface Palette {
+  face: string
+  marks: string
+  live: string
+  number: string
+  warn: string
+}
+
+export interface Reading {
+  source: SourceId
+  unit: string
+  label: string
+  min: number
+  max: number
+  step: number
+  minor: number
+  decimals: number
+  warnHigh: number | null
+  warnLow: number | null
+  font: FontId
+  /** Used when this gauge is digital. */
+  bar: BarStyle
+}
+
+export interface Scene {
+  version: 2
+  kind: SceneKind
+  /** The single gauge's style. */
+  style: Style
+  single: Reading
+  /** Top left, top right, bottom left, bottom right. */
+  quad: Reading[]
+  /** One style per quarter, in the same order. */
+  quadStyles: Style[]
+  colors: Record<Theme, Palette>
+  /** 480x480 picture as a data URL. */
+  image: string | null
+  imageDim: number
+}
+
+/** The readings on screen now. The other kind keeps its own for later. */
+export const activeReadings = (s: Scene): Reading[] => (s.kind === 'quad' ? s.quad : [s.single])
+
+export const editReading = (s: Scene, index: number, make: (r: Reading) => Reading): Scene =>
+  s.kind === 'quad'
+    ? { ...s, quad: s.quad.map((r, i) => (i === index ? make(r) : r)) }
+    : { ...s, single: make(s.single) }
+
+export const BARS: { id: BarStyle; name: string }[] = [
+  { id: 'solid', name: 'Solid' }, { id: 'segments', name: 'Segments' }, { id: 'fine', name: 'Fine lines' },
+  { id: 'thin', name: 'Thin' }, { id: 'marker', name: 'Marker' }, { id: 'none', name: 'No bar' },
+]
+
+const redNight: Palette = { face: '#000000', marks: '#C04A20', live: '#FF5A1E', number: '#E05020', warn: '#FFD0C0' }
+
+export const PRESETS: { id: string; name: string; colors: Record<Theme, Palette> }[] = [
+  { id: 'black', name: 'Black', colors: {
+    day: { face: '#000000', marks: '#F2F2F2', live: '#FF6E00', number: '#FFFFFF', warn: '#FF3B30' },
+    night: redNight } },
+  { id: 'white', name: 'White face', colors: {
+    day: { face: '#F4F4F0', marks: '#161616', live: '#D01818', number: '#101010', warn: '#C00000' },
+    night: { face: '#000000', marks: '#A8B4B8', live: '#FF4030', number: '#C8D4D8', warn: '#FF4030' } } },
+  { id: 'cream', name: 'Cream', colors: {
+    day: { face: '#EDE0BC', marks: '#2A2118', live: '#8E1B12', number: '#2A2118', warn: '#A80000' },
+    night: { face: '#100C04', marks: '#C89848', live: '#F0A030', number: '#D8A858', warn: '#FF5038' } } },
+  { id: 'green', name: 'Green glow', colors: {
+    day: { face: '#04100C', marks: '#B8F0D0', live: '#30F090', number: '#D8FFE8', warn: '#FF5040' },
+    night: { face: '#000000', marks: '#289058', live: '#30C070', number: '#38B870', warn: '#FF5040' } } },
+  { id: 'blue', name: 'Blue', colors: {
+    day: { face: '#06183C', marks: '#E8F0FF', live: '#FFD028', number: '#FFFFFF', warn: '#FF6050' },
+    night: { face: '#000410', marks: '#6888C0', live: '#C8A020', number: '#90A8D8', warn: '#FF5040' } } },
+]
+
+export function defaultReading(id: SourceId): Reading {
+  const s = getSource(id)
+  const u = s.units[0]
+  return { source: id, unit: u.id, label: s.label, min: u.min, max: u.max, step: u.step, minor: 5,
+    decimals: u.decimals, warnHigh: s.warnHigh, warnLow: s.warnLow,
+    font: 'Barlow Condensed', bar: 'solid' }
+}
+
+export function defaultScene(): Scene {
+  return {
+    version: 2, kind: 'single', style: 'combo', single: defaultReading('boost'),
+    quad: (['speed', 'rpm', 'boost', 'oil_pressure'] as const).map(defaultReading),
+    quadStyles: ['digital', 'digital', 'digital', 'digital'],
+    colors: structuredClone(PRESETS[0].colors), image: null, imageDim: 40,
+  }
+}
+
+/** A new unit gets a sensible range, and the limits are converted. */
+export function withUnit(r: Reading, id: string): Reading {
+  const s = getSource(r.source)
+  const from = getUnit(s, r.unit)
+  const to = getUnit(s, id)
+  if (from.id === to.id) return r
+  const limit = (v: number | null) => (v === null ? null : convert(v, from, to))
+  return { ...r, unit: to.id, min: to.min, max: to.max, step: to.step, decimals: to.decimals,
+    warnHigh: limit(r.warnHigh), warnLow: limit(r.warnLow) }
+}
+
+/** Returns a message if the numbers cannot make a working gauge. */
+export function rangeError(s: Reading): string | null {
+  if (![s.min, s.max, s.step].every(Number.isFinite)) return 'Enter a number.'
+  if (s.max <= s.min) return 'The highest value must be above the lowest.'
+  if (s.step <= 0) return 'The label spacing must be above zero.'
+  if (s.step > s.max - s.min) return 'The label spacing is larger than the whole range.'
+  if ((s.max - s.min) / s.step > 20) return 'That makes more than 20 labels. Use a larger spacing.'
+  return null
+}
+
+export function limitError(s: Reading): string | null {
+  for (const v of [s.warnHigh, s.warnLow]) {
+    if (v !== null && !Number.isFinite(v)) return 'Enter a number.'
+    if (v !== null && (v < s.min || v > s.max)) return `Choose a limit between ${s.min} and ${s.max}, so it shows on the gauge.`
+  }
+  if (s.warnHigh !== null && s.warnLow !== null && s.warnLow >= s.warnHigh)
+    return 'The low limit must be below the high limit.'
+  return null
+}
+
+const isStyle = (v: unknown) => ['analog', 'digital', 'combo'].includes(v as string)
+const isHex = (v: unknown) => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v)
+
+function readingOk(r: Reading): boolean {
+  const source = getSource(r?.source)
+  return !!source && source.units.some((u) => u.id === r.unit) && typeof r.label === 'string' &&
+    [0, 1, 2].includes(r.decimals) && Number.isInteger(r.minor) && r.minor >= 1 && r.minor <= 10 &&
+    FONTS.some((f) => f.id === r.font) && BARS.some((b) => b.id === r.bar) &&
+    r.warnHigh !== undefined && r.warnLow !== undefined && !rangeError(r) && !limitError(r)
+}
+
+/** Version 1 had one reading, stored directly in the scene. */
+function upgrade(old: Record<string, unknown>): unknown {
+  if (old?.version !== 1) return old
+  const { source, unit, label, min, max, step, minor, decimals, warnHigh, warnLow, ...look } = old
+  return { ...look, version: 2, kind: 'single', quad: defaultScene().quad,
+    single: { source, unit, label, min, max, step, minor, decimals, warnHigh, warnLow } }
+}
+
+/** Reads a saved scene. Returns null unless every part is usable. */
+export function parseScene(text: string | null): Scene | null {
+  if (!text) return null
+  try {
+    const raw = upgrade(JSON.parse(text)) as Scene
+    if (raw?.version !== 2) return null
+    // Lettering used to be shared by the whole scene, and every bar was solid.
+    const { font = 'Barlow Condensed', ...saved } = raw as Scene & { font?: FontId }
+    const fill = (r: Reading): Reading => ({ ...r, font: r.font ?? font, bar: r.bar ?? 'solid' })
+    const s: Scene = { ...defaultScene(), ...saved }
+    s.single = fill(s.single)
+    s.quad = s.quad.map(fill)
+    const ok =
+      ['single', 'quad'].includes(s.kind) &&
+      isStyle(s.style) && Array.isArray(s.quadStyles) && s.quadStyles.length === 4 && s.quadStyles.every(isStyle) &&
+      readingOk(s.single) && Array.isArray(s.quad) && s.quad.length === 4 && s.quad.every(readingOk) &&
+      (['day', 'night'] as const).every((t) =>
+        (['face', 'marks', 'live', 'number', 'warn'] as const).every((k) => isHex(s.colors?.[t]?.[k]))) &&
+      (s.image === null || (typeof s.image === 'string' && s.image.startsWith('data:image/'))) &&
+      typeof s.imageDim === 'number' && s.imageDim >= 0 && s.imageDim <= 90
+    return ok ? s : null
+  } catch {
+    return null
+  }
+}

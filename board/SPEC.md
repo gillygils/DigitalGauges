@@ -1,0 +1,211 @@
+# Board spec, draft 1
+
+Status: a paper design from datasheets. Nothing here has been built or tested.
+**[OPEN]** means not confirmed. Bench wiring for the first picture stays in [WIRING.md](WIRING.md).
+
+## 1. The design in one picture
+
+```
+Car 12 V -> fuse -> spike clamp -> reverse diode -+-> 5 V buck -+-> 3.2 V buck -> ESP32, screen, CAN, ADCs
+                                                  |             +-> backlight driver -> LED_A / LED_K
+                                                  +-> protected 5 V supply -> external sensors
+OBD2 pins 6 / 14 -> CAN transceiver -> ESP32 GPIO 40 / 41
+Sensors, battery -> dividers -> 2x ADS1115 -> ESP32 GPIO 39 / 47
+```
+
+Three things to know first:
+
+1. **Heat may be the hardest limit.** The N16R8 module is rated to only **65 C** ambient,
+   lower than the screen's 70 C [1][2]. A dash in the sun could exceed both. Espressif
+   allows 85 C if PSRAM error correction (ECC) is on, at the cost of 1/16 of the PSRAM.
+   The screen's limit has no such workaround.
+2. **3.3 V is the screen's maximum, not its target** [1]. A normal 3.3 V regulator can
+   drift above it, so a custom board should run the shared rail at 3.2 V.
+3. **The backlight negative wire changes in the car version.** On the bench LED_K goes to
+   ground. With the driver below, it must go only to the driver.
+
+## 2. Power
+
+### Input protection
+
+| Stage | Part | Why |
+| --- | --- | --- |
+| Fuse | 2 A, close to the 12 V source | Protects the car's wiring |
+| Spike clamp | SMBJ33CA (two-way) | Ignores up to 33 V, limits short spikes to about 53 V [3] |
+| Reverse polarity | SS2H10 diode, 100 V 2 A | Blocks a backwards battery, costs about 0.65 V [4] |
+
+If the battery disconnects while the engine is charging ("load dump"), voltage jumps. TI
+says alternator clamps typically hold it to 30 to 40 V, but 79 to 101 V without a clamp
+[5]. This design targets the **clamped** case. Near 40 V the SMBJ33CA can start conducting,
+so its energy rating needs checking. **[OPEN]** An older car, or one with a replacement
+alternator, may need a cutoff circuit.
+
+### Regulators
+
+| Rail | Part | Key facts | Estimated load |
+| --- | --- | --- | --- |
+| 5 V | LMR36015-Q1, adjustable, 400 kHz | 4.2 to 60 V in, 66 V absolute max, 1.5 A, automotive grade [6] | 0.65 A peak |
+| 3.2 V | TLV62569 | 2.5 to 5.5 V in, 2 A [7] | 0.7 A peak |
+| 5 V sensors | TPS7B4250-Q1 | Made for off-board sensors, survives output shorts to battery or ground, 50 mA [8] | 30 mA limit |
+
+- **3.2 V load:** Espressif asks for a supply of at least 0.5 A [2]. Add 36 mA for the
+  screen and 60 mA for CAN [1][9], then margin.
+- **Setting 3.2 V:** the TLV62569 reference is 2% accurate. With 0.1% resistors the rail
+  stays at about 3.13 to 3.27 V, which suits the screen, ESP32, CAN chip and ADCs.
+- **Sensor supply heat:** dropping 14.4 V to 5 V at 50 mA would heat this small part by
+  about 80 C, so plan for 30 mA. Its input limit is 45 V, below the clamp's 53 V. Put
+  22 ohm and 10 uF ahead of it to soften short spikes. **[OPEN]** Simulate or test this.
+- **Engine cranking:** 5 V holds down to roughly 6 V at the input. Deeper dips may dim the
+  backlight or reset the gauge. **[OPEN]** Test on the car.
+
+**Dev board version:** feed the dev board's 5V pin from a protected 12 V to 5 V automotive
+module. The board makes its own 3.3 V, so measure that before connecting the screen. Do not
+connect USB and external 5 V together until the board's schematic shows that is safe. **[OPEN]**
+
+### Always-on or ignition power
+
+OBD2 pin 16 is normally live with the car off. An awake gauge might draw around 150 mA,
+or 3.6 Ah per day, enough to flatten a parked car's battery in days to weeks.
+
+- **Simplest: a fused, ignition-switched 12 V wire.** OBD2 then carries data only.
+- **Plug in and forget: OBD2 pin 16**, with the gauge sleeping when the engine is off. CAN
+  traffic cannot wake the ESP32 from deep sleep on GPIO 40, because only GPIO 0 to 21 can.
+  It could instead wake on a timer and check battery voltage. The screen's sleep current is
+  not in its datasheet. **[OPEN]**
+
+## 3. Backlight driver
+
+The LEDs need 5.5 to 6.5 V at 100 mA, 75 to 125 mA allowed [1]. **TPS61169** boosts the
+clean 5 V rail and controls the current directly, so car voltage changes do not reach
+the backlight [10].
+
+- Current = 0.204 V / sense resistor. **2.0 ohm, 1%** gives about 102 mA (93 to 111 mA
+  across tolerances).
+- GPIO 21 drives CTRL with PWM. Use 20 kHz; TI recommends 5 to 100 kHz. CTRL has its own
+  pull-down, so the backlight stays off during startup.
+- **LED_A** goes to the driver output. **LED_K** goes to the FB pin and sense resistor, **not
+  to ground**. With the screen unpowered, check that LED_K and GND are not joined inside it. **[OPEN]**
+- Check for a faint glow when "off", since a boost driver does not fully disconnect the LEDs. **[OPEN]**
+- The datasheet has no brightness-versus-heat curve. Plan to dim when hot. **[OPEN]**
+
+## 4. CAN / OBD2
+
+| OBD2 pin | Signal | Goes to |
+| --- | --- | --- |
+| 4, 5 | Chassis ground, signal ground | Gauge ground, joined at one point |
+| 6 | CAN High | Transceiver CANH |
+| 14 | CAN Low | Transceiver CANL |
+| 16 | Battery 12 V | Input protection, or unused with ignition power |
+
+- **Transceiver: TCAN3413** for the car. It runs from 3.0 to 3.6 V, survives +/-58 V on the
+  bus, and releases the bus if the firmware hangs while transmitting [9]. Tie its STB pin to ground.
+- **SN65HVD230** is fine for the bench. Its bus pins are limited to -4 to +16 V [11], which
+  leaves little margin in a car.
+- **No 120 ohm resistor.** The car already has them, and the OBD standard forbids another in
+  plugged-in equipment [12]. Many SN65HVD230 boards include one, so remove it.
+- Keep the OBD2 cable under **5 m** [12]. The 2005 standard also calls for a small filter:
+  100 ohm plus 560 pF from each CAN wire to ground. **[OPEN]** Check against the newer edition.
+- US cars and light trucks from model year **2008** on must use CAN for OBD2 [13]. Older cars may need different hardware.
+- The ESP32-S3 supports classic CAN only, not CAN FD [14]. Some newer cars also block or limit
+  data at the port. **[OPEN]** Depends on the vehicle.
+- Standard OBD2 data must be requested, so the gauge has to transmit, not just listen.
+
+## 5. Sensor inputs
+
+**ADC: two ADS1115 chips**, I2C addresses 0x48 and 0x49, powered from the 3.2 V rail. That
+gives eight inputs, and boards are easy to buy. Inputs must stay below the chip's supply + 0.3 V,
+with fault current under 10 mA [15].
+
+| Input | Signal | Top / bottom resistor | At the ADC |
+| --- | --- | --- | --- |
+| A0 | Boost, 0-5 V | 10k / 15k | 5.0 V becomes 3.00 V |
+| A1 | AFR, 0-5 V | 10k / 15k | same |
+| A2 | Fuel pressure, 0-5 V | 10k / 15k | same |
+| A3 | Oil pressure, 0-5 V | 10k / 15k | same |
+| B0 | Battery | 47k / 10k | 14.4 V becomes 2.53 V, reads to about 18 V |
+| B1 | Sensor 5 V supply | 10k / 15k | Corrects sensors that scale with their supply |
+| B2, B3 | Spare | 10k / 15k | |
+
+- Use 0.1% resistors, and 100 nF from each ADC pin to ground. ADC range is +/-4.096 V.
+- **Faults:** 16 V on a sensor wire pushes about 1 mA into the ADC pin, and 35 V about 3 mA.
+  Both are under the 10 mA limit, though readings are wrong during the fault.
+- **Extra clamp:** avoid the common BAT54S here. Its leakage climbs when hot and would shift
+  readings. A low-leakage type such as BAV199 is a candidate. **[OPEN]** Datasheet not checked.
+- Take the battery reading after the fuse but before the reverse diode. It draws 0.25 mA.
+- Run each sensor's ground back to the gauge. A ground picked up elsewhere, such as an AFR
+  controller's, can shift the reading.
+- **Two-wire resistance senders** (common for older oil gauges) do not output 0-5 V and need
+  a different input circuit. **[OPEN]** Depends on your sensors.
+
+## 6. Pins
+
+Matches [board_pins.h](../firmware/display_test/board_pins.h). **This draft needs no pin changes.**
+
+| Use | GPIO |
+| --- | --- |
+| VS, HS, PCLK, DE | 4, 5, 6, 7 |
+| Blue B1 to B5 | 15, 16, 17, 18, 8 |
+| Green G0 to G5 | 3, 46, 9, 10, 11, 12 |
+| Red R1 to R5 | 13, 14, 1, 2, 42 |
+| Screen RESET, CS | 48, 38 |
+| Screen SCL, SDA (startup only) | 2, 42, shared with R4, R5 |
+| CAN TX, RX | 41, 40 |
+| I2C SDA, SCL | 39, 47 |
+| Backlight PWM | 21 |
+| Spare | 45. Must be low at power-up, so leave unconnected |
+| Do not use | 26-32 flash, 33-37 PSRAM |
+| Leave free | 0 BOOT, 19/20 USB, 43/44 serial |
+
+There is effectively **no spare pin**. Buttons, a buzzer or an SD card would need an I2C
+expander chip.
+
+## 7. Parts list
+
+Prices and stock have not been checked.
+
+| Block | Dev board version | Custom PCB version |
+| --- | --- | --- |
+| Controller | Your N16R8 board | ESP32-S3-WROOM-1-N16R8 |
+| Screen connection | NHD-FFC40 | 40-pin 0.5 mm connector, Molex 54104 series [1] |
+| 12 V protection | Fuse, SMBJ33CA, SS2H10 | Same |
+| 5 V | Automotive 12 V to 5 V module **[OPEN]** | LMR36015-Q1 |
+| Logic rail | Dev board's 3.3 V | TLV62569 at 3.2 V |
+| Backlight | 100 mA constant-current driver with PWM **[OPEN]** | TPS61169, 2.0 ohm 1% |
+| CAN | SN65HVD230 board, 120 ohm removed | TCAN3413, plus bus spike clamp **[OPEN]** |
+| ADC | 2x ADS1115 board | 2x ADS1115 |
+| Sensor 5 V | Fused 5 V, short test runs only | TPS7B4250-Q1 |
+| Dividers | 0.1% 10k, 15k, 47k; 100 nF | Same |
+| Car connection | OBD2 plug and cable | Same |
+
+Inductors, capacitors and connectors come with the schematic.
+
+## 8. Questions that change the design
+
+1. **Vehicle:** make, model, year, and whether the alternator is original.
+2. **Sensors:** which do you own, with part numbers? If none yet, 0-5 V types fit this design.
+3. **Build:** add-on boards first, or straight to a custom PCB? Suggested: add-on boards
+   first, then a PCB once the screen, CAN and sensors work.
+4. **Power:** ignition-switched wire, or everything from the OBD2 plug?
+
+## Sources
+
+Each was read for the values cited, except where noted. Loads, heat, tolerances and fault
+currents are calculated from them.
+
+1. [NHD-2.1-480480AF-ASXP](https://newhavendisplay.com/content/specs/NHD-2.1-480480AF-ASXP.pdf)
+2. [ESP32-S3-WROOM-1 module](https://documentation.espressif.com/esp32-s3-wroom-1_wroom-1u_datasheet_en.pdf)
+3. [Vishay SMBJ series](https://www.vishay.com/docs/88392/smbj.pdf)
+4. [Vishay SS2H10](https://www.farnell.com/datasheets/64532.pdf) (distributor copy of an older revision)
+5. [TI TIDUC41, battery input protection](https://www.ti.com/lit/ug/tiduc41/tiduc41.pdf)
+6. [TI LMR36015-Q1](https://www.ti.com/lit/ds/symlink/lmr36015-q1.pdf)
+7. [TI TLV62569](https://www.ti.com/lit/ds/symlink/tlv62569.pdf)
+8. [TI TPS7B4250-Q1](https://www.ti.com/lit/ds/symlink/tps7b4250-q1.pdf)
+9. [TI TCAN3413](https://www.ti.com/lit/ds/symlink/tcan3413.pdf)
+10. [TI TPS61169](https://www.ti.com/lit/ds/symlink/tps61169.pdf)
+11. [TI SN65HVD230](https://www.ti.com/lit/ds/symlink/sn65hvd230.pdf)
+12. [ISO 15765-4:2005](https://law.resource.org/pub/us/cfr/ibr/inc/iso/iso.15765-4.2005.pdf), sections 8.4.2.3 and 8.4.3.1 (newer editions exist)
+13. [40 CFR 86.1806-05](https://www.govinfo.gov/content/pkg/CFR-2012-title40-vol20/pdf/CFR-2012-title40-vol20-sec86-1806-05.pdf) and [California OBD II rule](https://arb.ca.gov/msprog/obdprog/1968.2_feb072006.pdf), section (g)(3.4)
+14. [ESP32-S3 chip](https://documentation.espressif.com/esp32-s3_datasheet_en.pdf)
+15. [TI ADS1115](https://www.ti.com/lit/ds/symlink/ads1115.pdf)
+
+OBD2 pins 4, 5 and 16 come from general pinout references, not the paid SAE J1962 standard.

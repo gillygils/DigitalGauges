@@ -1,6 +1,7 @@
 # Board design and spec
 
 [WIRING.md](WIRING.md) covers connecting the screen to the dev board.
+[SPEC.md](SPEC.md) is the draft design for car power, backlight, CAN and sensor inputs.
 
 ## Known requirements
 

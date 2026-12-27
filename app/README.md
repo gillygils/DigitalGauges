@@ -1,9 +1,45 @@
 # Design studio
 
-A tool for creating gauge faces for the 480x480 round screen. Nothing is built yet.
+A web app for creating gauge faces for the 480x480 round screen. It runs on this
+PC and works offline. [PLAN.md](PLAN.md) has the full plan and the draft face file format.
 
-## Open questions
+## Run it
 
-- Web app or desktop app
-- How designs reach the gauge: USB, Wi-Fi, or built into the firmware
-- Gauge face file format, shared with the firmware
+Needs Node 24. In this folder, run `npm install` once, then:
+
+```
+npm run dev
+```
+
+Open the address it prints. `npm test` runs the tests and `npm run build` makes
+the finished files in `dist/`.
+
+## Working now
+
+- One gauge, as analog, digital or combo, for any of the eight readings
+- Four readings at once, starting as speed, RPM, boost and oil pressure. Tap a quarter to edit it.
+  Each quarter can be analog, digital or combo
+- Six bar looks for digital gauges, including segments and no bar, and seven kinds of
+  lettering, chosen for each gauge
+- Range, units, warning limits, colors for day and night, face picture
+- Simulated values, automatic sweep, lost sensor, and an actual-size view
+- Readability warnings, undo and redo, automatic saving in the browser
+
+## Not built yet
+
+- The tach and speed scene, and placing parts freely
+- Saving designs as files, and keeping more than one design
+- Making the face file and sending it to the gauge
+- iOS and Android apps
+
+## Code
+
+| Folder | What it does |
+| --- | --- |
+| `src/gauge` | Readings, scene settings, layout, drawing and checks. No interface code |
+| `src/ui` | The editor screens |
+| `test` | Tests for `src/gauge` |
+
+The look follows the RGB controller app: black page, white Instrument Sans, and color
+only from the gauge. The other fonts are Barlow Condensed, Oxanium, B612, Chakra Petch,
+Orbitron, Racing Sans One and DSEG7. All use the SIL Open Font License.

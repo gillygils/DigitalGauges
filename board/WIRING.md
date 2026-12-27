@@ -86,7 +86,7 @@ the current, not just the voltage.
 - **Bench supply:** limit the current to 100 mA first, then set 6.0 V.
 - **Fixed 12 V supply:** put a **62 ohm, 1 W or larger** resistor in series with LED_A.
 - **In the car:** use a constant-current LED driver. Car voltage moves too much
-  for a resistor.
+  for a resistor. LED_K then goes to the driver, not to ground. See [SPEC.md](SPEC.md).
 
 The backlight works on its own. This is a normally black screen, so with the
 backlight on and no data it looks very dark, with a faint glow in a dark room.
