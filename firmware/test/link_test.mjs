@@ -1,0 +1,76 @@
+// Tests tools/send_face.html against the gauge's real link code, with some data
+// damaged or lost on the way. Needs Playwright.
+//   g++ -I<cjson> -I../gauge fake_gauge.cpp <cjson>/cJSON.c -o fake_gauge
+//   node link_test.mjs ./fake_gauge [screenshot.png]
+import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
+import { readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { fileURLToPath } from 'node:url'
+const { chromium } = createRequire(import.meta.url)('playwright')
+const here = (p) => fileURLToPath(new URL(p, import.meta.url))
+
+const gauge = spawn(process.argv[2])
+const browser = await chromium.launch()
+const page = await browser.newPage({ viewport: { width: 620, height: 900 }, deviceScaleFactor: 2 })
+let packets = 0, retries = 0
+gauge.stdout.on('data', (d) => {
+  retries += (String(d).match(/@RETRY/g) ?? []).length
+  page.evaluate((b) => window.fromGauge(b), [...d]).catch(() => {})
+})
+await page.exposeFunction('toGauge', (b64) => {
+  let b = Buffer.from(b64, 'base64')
+  if (b.length > 2000) {
+    packets++
+    if (packets === 5) b[100] ^= 0xff
+    if (packets === 9) b = b.subarray(0, 1500)
+  }
+  gauge.stdin.write(b)
+})
+await page.addInitScript(() => {
+  let push
+  window.fromGauge = (b) => push?.(new Uint8Array(b))
+  const port = {
+    async open() {
+      this.readable = new ReadableStream({ start(c) { push = (b) => c.enqueue(b) } })
+      this.writable = new WritableStream({ write: (b) => window.toGauge(btoa(Array.from(b, (x) => String.fromCharCode(x)).join(''))) })
+    },
+    async setSignals() {},
+  }
+  Object.defineProperty(navigator, 'serial', { value: { requestPort: async () => port } })
+})
+page.on('dialog', (d) => d.accept())
+page.on('pageerror', (e) => { throw e })
+await page.goto('file://' + here('../tools/send_face.html'))
+const status = (text) => page.locator('#status', { hasText: text }).waitFor({ timeout: 25000 })
+
+await page.click('#connect')
+await status('Connected')
+await page.setInputFiles('#file', here('../faces/boost.dgf'))
+await status('boost is on the gauge')
+assert.ok(retries >= 2, 'the damaged and lost blocks were sent again')
+await page.setInputFiles('#file', here('../faces/four.dgf'))
+await status('four is on the gauge')
+await page.setInputFiles('#file', here('../faces/boost.dgf'))
+await status('boost is on the gauge')
+assert.equal(await page.locator('#faces li').count(), 2, 'the same name replaces the old face')
+
+const bad = readFileSync(here('../faces/tach.dgf'))
+bad[500000] ^= 1
+await page.setInputFiles('#file', { name: 'bad.dgf', mimeType: '', buffer: bad })
+await status('damaged')
+await page.setInputFiles('#file', { name: 'photo.dgf', mimeType: '', buffer: Buffer.alloc(500) })
+await status('not a face file')
+
+await page.getByRole('button', { name: 'Show Four readings' }).click()
+await status('Showing Four readings')
+if (process.argv[3]) await page.screenshot({ path: process.argv[3] })
+await page.getByRole('button', { name: 'Delete Boost' }).click()
+await status('Deleted Boost')
+assert.equal(await page.locator('#faces li').count(), 1)
+await page.check('#night')
+await page.waitForTimeout(300)
+assert.equal(await page.locator('#status.bad').count(), 0)
+console.log(`link test passed, ${retries} blocks sent again`)
+gauge.kill()
+await browser.close()
