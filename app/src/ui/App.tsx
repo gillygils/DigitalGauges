@@ -2,13 +2,17 @@ import { useCallback, useEffect, useState } from 'react'
 import { checkScene } from '../gauge/checks.ts'
 import { activeReadings, type Theme } from '../gauge/scene.ts'
 import { Designs } from './Designs.tsx'
+import { Sensors } from './Sensors.tsx'
 import { Settings } from './Settings.tsx'
 import { Stage } from './Stage.tsx'
 import { useImage } from './images.ts'
+import { useSetup } from './useSetup.ts'
 import { useScene } from './useScene.ts'
 
 export function App() {
   const { id, name, load, rename, scene, edit, saved, undo, redo, canUndo, canRedo } = useScene()
+  const [page, setPage] = useState<'design' | 'sensors'>('design')
+  const car = useSetup()
   const [listing, setListing] = useState(false)
   const [theme, setTheme] = useState<Theme>('day')
   const [picked, setPicked] = useState(0)
@@ -30,7 +34,7 @@ export function App() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (listing) return
+      if (listing || page !== 'design') return
       const el = e.target as HTMLElement
       const typing = el instanceof HTMLInputElement && !['range', 'checkbox', 'color', 'file'].includes(el.type)
       if (typing || !(e.ctrlKey || e.metaKey)) return
@@ -42,13 +46,22 @@ export function App() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [undo, redo, listing])
+  }, [undo, redo, listing, page])
+
+  const go = (to: typeof page) => {
+    setPage(to)
+    window.scrollTo(0, 0)
+  }
 
   return (
-    <div className="app">
+    <div className={`app ${page}-page`}>
       <header>
-        <h1>Gauge Studio<small>{name}</small></h1>
-        <div className="buttons">
+        <h1>Gauge Studio<small>{page === 'design' ? name : 'Your car'}</small></h1>
+        <nav className="segmented" aria-label="Pages">
+          <button aria-current={page === 'design' ? 'page' : undefined} onClick={() => go('design')}>Design</button>
+          <button aria-current={page === 'sensors' ? 'page' : undefined} onClick={() => go('sensors')}>Sensors</button>
+        </nav>
+        {page === 'design' && <div className="buttons">
           <button className="round" aria-label="Undo" title="Undo" onClick={undo} disabled={!canUndo}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5 4 10l5 5M4 10h10a6 6 0 0 1 0 12h-2" transform="translate(0 -1.5)" /></svg>
           </button>
@@ -56,15 +69,15 @@ export function App() {
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5 5 5-5 5M20 10H10a6 6 0 0 0 0 12h2" transform="translate(0 -1.5)" /></svg>
           </button>
           <button className="btn" onClick={() => setListing(true)}>Designs</button>
-        </div>
+        </div>}
       </header>
       {!saved && <p className="banner" role="alert">This design could not be saved in the browser. It will be lost when you close the page. Open Designs and save it to a file.</p>}
-      <main>
+      {page === 'sensors' ? <Sensors {...car} /> : <main>
         <Stage scene={scene} image={image} theme={theme} onTheme={setTheme} selected={selected} onSelect={setPicked}
           part={part} onPart={pickPart} edit={edit} />
         <Settings scene={scene} image={image} theme={theme} edit={edit} selected={selected} onSelect={setPicked}
           part={part} onPart={pickPart} warnings={warnings} />
-      </main>
+      </main>}
       {listing && <Designs current={{ id, name, scene }} saved={saved} onRename={rename} onClose={() => setListing(false)}
         onLoad={(d) => { pickPart(null, 0); load(d) }} />}
     </div>

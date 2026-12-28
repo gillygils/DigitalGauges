@@ -95,7 +95,10 @@ the app, accounts, cloud storage and a face-sharing library.
 
 ## Sensor setup
 
-Proposal, not built. CAN and OBD2 values arrive as numbers with known meanings.
+The screen is built, with a simulated voltage and without the live voltages of step 3.
+It uses the firmware's "Car setup" format (firmware README), so both do the same sum.
+
+CAN and OBD2 values arrive as numbers with known meanings.
 An added sensor only sends a voltage, so the gauge must be told what it means.
 
 Setup belongs to the car, not to a face: it is a separate file on the gauge, so
@@ -360,7 +363,7 @@ use another 921,600. Together that is about 1.8 MB of the 8 MB.
 
 1. **Done:** touch-friendly canvas and simulated values, with the single gauge scene in
    analog, digital and combo.
-2. Four-reading scene **(done)**, Build your own **(done)**, day and night **(done)**,
+2. Sensor setup screen **(done)**, four-reading scene **(done)**, Build your own **(done)**, day and night **(done)**,
    readability checks **(done)**, project saving **(done)**, tach and speed scene, gradient backgrounds.
 3. `.dgf` export, with a checker that reads the file back and redraws it.
 4. USB sending, once the firmware can receive.

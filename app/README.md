@@ -25,6 +25,9 @@ the finished files in `dist/`.
   as a copy of the scene on screen, or from an empty one. Parts are numbers, dials, bars, words,
   warning words and lines, for one to four readings
 - Range, units, warning limits, colors for day and night, face picture
+- Sensors page: what is wired to the gauge and what each voltage means, with ready-made sensors,
+  your own points or formula, a simulated voltage, and which readings come from OBD2.
+  It saves the car setup file that the gauge firmware reads
 - Simulated values, automatic sweep, lost sensor, and an actual-size view
 - Readability warnings, undo and redo, automatic saving in the browser
 - Several named designs. Save one or all to a `.dgproj` file, and open it on another device
@@ -32,7 +35,7 @@ the finished files in `dist/`.
 ## Not built yet
 
 - The tach and speed scene
-- Sensor setup
+- Reading live voltages from the gauge, and sending the sensor setup to it
 - Making the face file and sending it to the gauge
 - iOS and Android apps
 
@@ -41,6 +44,7 @@ the finished files in `dist/`.
 | Folder | What it does |
 | --- | --- |
 | `src/gauge` | Readings, scene settings, parts, design files, layout, drawing and checks. No interface code |
+| `src/sensors` | Sensor setup: ready-made sensors, volts to values, the setup file |
 | `src/ui` | The editor screens |
 | `test` | Tests for `src/gauge` and for saving |
 
