@@ -6,7 +6,7 @@ Status: a paper design from datasheets. Nothing here has been built or tested.
 ## 1. The design in one picture
 
 ```
-Car 12 V -> fuse -> spike clamp -> reverse diode -+-> 5 V buck -+-> 3.2 V buck -> ESP32, screen, CAN, ADCs
+Ignition-switched 12 V -> fuse -> spike clamp -> reverse diode -+-> 5 V buck -+-> 3.2 V buck -> ESP32, screen, CAN, ADCs
                                                   |             +-> backlight driver -> LED_A / LED_K
                                                   +-> protected 5 V supply -> external sensors
 OBD2 pins 6 / 14 -> CAN transceiver -> ESP32 GPIO 40 / 41
@@ -62,16 +62,20 @@ alternator, may need a cutoff circuit.
 module. The board makes its own 3.3 V, so measure that before connecting the screen. Do not
 connect USB and external 5 V together until the board's schematic shows that is safe. **[OPEN]**
 
-### Always-on or ignition power
+### Ignition power (decided)
 
-OBD2 pin 16 is normally live with the car off. An awake gauge might draw around 150 mA,
-or 3.6 Ah per day, enough to flatten a parked car's battery in days to weeks.
+The gauge runs from a **fused, ignition-switched 12 V wire**, so it is fully off when the
+car is off. OBD2 carries data only, and its pin 16 (always live) stays unconnected. No sleep
+mode is needed.
 
-- **Simplest: a fused, ignition-switched 12 V wire.** OBD2 then carries data only.
-- **Plug in and forget: OBD2 pin 16**, with the gauge sleeping when the engine is off. CAN
-  traffic cannot wake the ESP32 from deep sleep on GPIO 40, because only GPIO 0 to 21 can.
-  It could instead wake on a timer and check battery voltage. The screen's sleep current is
-  not in its datasheet. **[OPEN]**
+- **Choosing the wire:** it must be live with the key on **and while cranking**. Many
+  accessory circuits switch off during cranking, which would restart the gauge. Check with
+  a multimeter. **[OPEN]** Depends on the vehicle.
+- **Power disappears without warning** at key-off. Firmware should save settings when they
+  change, not at shutdown.
+- **CAN while unpowered:** the gauge stays connected to the car's CAN wires when off, so its
+  transceiver must not load them. **[OPEN]** Confirm in the transceiver datasheet, including
+  for any bench board used in the car.
 
 ## 3. Backlight driver
 
@@ -95,7 +99,7 @@ the backlight [10].
 | 4, 5 | Chassis ground, signal ground | Gauge ground, joined at one point |
 | 6 | CAN High | Transceiver CANH |
 | 14 | CAN Low | Transceiver CANL |
-| 16 | Battery 12 V | Input protection, or unused with ignition power |
+| 16 | Battery 12 V, always live | Not connected |
 
 - **Transceiver: TCAN3413** for the car. It runs from 3.0 to 3.6 V, survives +/-58 V on the
   bus, and releases the bus if the firmware hangs while transmitting [9]. Tie its STB pin to ground.
@@ -131,7 +135,8 @@ with fault current under 10 mA [15].
   Both are under the 10 mA limit, though readings are wrong during the fault.
 - **Extra clamp:** avoid the common BAT54S here. Its leakage climbs when hot and would shift
   readings. A low-leakage type such as BAV199 is a candidate. **[OPEN]** Datasheet not checked.
-- Take the battery reading after the fuse but before the reverse diode. It draws 0.25 mA.
+- Take the battery reading after the fuse but before the reverse diode. It measures the
+  ignition wire, so it may read slightly below the battery itself.
 - Run each sensor's ground back to the gauge. A ground picked up elsewhere, such as an AFR
   controller's, can shift the reading.
 - **Two-wire resistance senders** (common for older oil gauges) do not output 0-5 V and need
@@ -175,7 +180,7 @@ Prices and stock have not been checked.
 | ADC | 2x ADS1115 board | 2x ADS1115 |
 | Sensor 5 V | Fused 5 V, short test runs only | TPS7B4250-Q1 |
 | Dividers | 0.1% 10k, 15k, 47k; 100 nF | Same |
-| Car connection | OBD2 plug and cable | Same |
+| Car connection | OBD2 plug and cable (data), fused ignition wire (power) | Same |
 
 Inductors, capacitors and connectors come with the schematic.
 
@@ -185,7 +190,7 @@ Inductors, capacitors and connectors come with the schematic.
 2. **Sensors:** which do you own, with part numbers? If none yet, 0-5 V types fit this design.
 3. **Build:** add-on boards first, or straight to a custom PCB? Suggested: add-on boards
    first, then a PCB once the screen, CAN and sensors work.
-4. **Power:** ignition-switched wire, or everything from the OBD2 plug?
+4. **Power: decided.** Ignition-switched wire, fully off with the car.
 
 ## Sources
 
