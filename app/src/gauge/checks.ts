@@ -1,9 +1,10 @@
 // Readability warnings. They advise, and never block a design.
 import { charWidth, textWidth } from './fonts.ts'
 import { contrast, hexToRgb, luminance } from './color.ts'
-import { SIZE, START, SWEEP, buildLayout, polar, type Layout, type Point } from './layout.ts'
+import { placementProblems } from './edit.ts'
+import { SIZE, buildLayout, polar, type Layout, type Point, type StaticPart } from './layout.ts'
 import { digitHeight, drawFace, newCanvas } from './render.ts'
-import { getSource } from './sources.ts'
+import { getSource, nameInText } from './sources.ts'
 import { activeReadings, type Scene, type Theme } from './scene.ts'
 
 /** Starting values. Correct them once a face has been seen on the real screen. */
@@ -28,26 +29,33 @@ export function checkScene(scene: Scene, image: CanvasImageSource | null): strin
   const [, ctx] = newCanvas()
   const readings = activeReadings(scene)
   const quad = scene.kind === 'quad'
-  const nameOf = (i: number) => getSource(readings[i].source).name.toLowerCase()
+  const custom = scene.kind === 'custom' ? scene.custom : null
+  const nameOf = (i: number) => nameInText(getSource(readings[i].source))
 
   for (const p of layout.live) {
     if (p.type === 'number' && digitHeight(ctx, p.font, p.size) < MIN_DIGIT_PX)
-      out.push(`The ${nameOf(p.reading)} number is small for a quick glance. Try fewer decimals${
+      out.push(custom ? `The ${nameOf(p.reading)} number is small for a quick glance. Make it larger.`
+        : `The ${nameOf(p.reading)} number is small for a quick glance. Try fewer decimals${
         p.font === 'Barlow Condensed' ? '' : ' or the Condensed lettering'}, or the digital style.`)
   }
-  const dial = layout.statics.find((p) => p.type === 'text' && p.id.startsWith('label '))
-  if (dial?.type === 'text' && digitHeight(ctx, dial.font, dial.size) < MIN_LABEL_PX)
-    out.push(quad ? 'The dial labels are small. The Condensed lettering is larger here.' : 'The dial labels are small. Use a larger label spacing.')
+  const small = (p: StaticPart) => p.type === 'text' && digitHeight(ctx, p.font, p.size) < MIN_LABEL_PX
+  if (layout.statics.some((p) => p.type === 'text' && p.id.startsWith('label ') && small(p)))
+    out.push(custom ? 'Some dial labels are small. Make the labels larger.'
+      : quad ? 'The dial labels are small. The Condensed lettering is larger here.' : 'The dial labels are small. Use a larger label spacing.')
   for (const p of layout.statics) {
-    if (quad && p.type === 'text' && p.id.startsWith('name') && digitHeight(ctx, p.font, p.size) < MIN_LABEL_PX)
-      out.push(`The name "${p.text}" is small. Use a shorter name.`)
+    if (p.type !== 'text' || !small(p)) continue
+    if (custom ? !p.id.startsWith('label ') : quad && p.id.startsWith('name'))
+      out.push(custom ? `The words "${p.text}" are small. Make them larger.` : `The name "${p.text}" is small. Use a shorter name.`)
   }
   if (labelsOverlap(layout)) out.push('Some dial labels overlap. Use a larger label spacing.')
+  if (custom) out.push(...placementProblems(custom, layout))
 
   for (const theme of ['day', 'night'] as const) {
     drawFace(ctx, scene, theme, image)
     const px = ctx.getImageData(0, 0, SIZE, SIZE).data
     const lum = (x: number, y: number) => {
+      // Parts placed freely can pass the edge, where the nearest pixel stands in.
+      ;[x, y] = [x, y].map((v) => Math.min(SIZE - 1, Math.max(0, v)))
       const i = (Math.round(y) * SIZE + Math.round(x)) * 4
       return luminance([px[i], px[i + 1], px[i + 2]])
     }
@@ -55,11 +63,12 @@ export function checkScene(scene: Scene, image: CanvasImageSource | null): strin
     const min = MIN_CONTRAST[theme]
     // Pictures vary, so judge the worst tenth of the area behind each part.
     const weak = (hex: string, behind: number[]) => {
+      if (!behind.length) return false
       const own = luminance(hexToRgb(hex))
       const sorted = behind.map((b) => contrast(own, b)).sort((a, b) => a - b)
       return sorted[Math.floor(sorted.length / 10)] < min
     }
-    const ring = (r: number, start = START, sweep = SWEEP, center?: Point) =>
+    const ring = (r: number, start: number, sweep: number, center: Point) =>
       Array.from({ length: 91 }, (_, i) => lum(...polar(start + (sweep * i) / 90, r, center)))
     const box = (x: number, y: number, w: number, h: number) => {
       const v: number[] = []
@@ -67,17 +76,31 @@ export function checkScene(scene: Scene, image: CanvasImageSource | null): strin
       return v
     }
     const bad = new Set<string>()
-    const texts = layout.statics.flatMap((t) => (t.type === 'text' ? box(t.x, t.y, t.size, t.size * 0.7) : []))
-    if (weak(p.marks, quad ? texts : [...ring(205), ...texts])) bad.add('markings')
-    for (const part of layout.live) {
-      if (part.type === 'needle' && weak(p.live, [0.45, 0.7, 0.93].flatMap((k) => ring(part.length * k, START, SWEEP, part.center)))) bad.add('needle')
-      if (part.type === 'arc' && weak(p.live, ring((part.rInner + part.rOuter) / 2, part.start, part.sweep))) bad.add('bar')
-      if (part.type === 'number' && weak(p.number, box(part.x, part.y, charWidth('0', part.size, part.font) * part.maxChars, part.size * 0.7)))
-        bad.add('number')
+    // Behind the scene's own colors together, and behind each part with its own color.
+    const marks: number[] = []
+    for (const part of layout.statics) {
+      const behind = part.type === 'text' ? box(part.x, part.y, part.size, part.size * 0.7)
+        : part.type === 'tick' ? [lum(...polar(part.angle, (part.r0 + part.r1) / 2, part.center))]
+        : part.type === 'line' && part.own ? [0, 0.25, 0.5, 0.75, 1].map((k) => lum(part.x0 + (part.x1 - part.x0) * k, part.y0 + (part.y1 - part.y0) * k)) : []
+      if ('own' in part && part.own) { if (weak(part.own[theme], behind)) bad.add(part.type === 'text' ? `the words "${part.text}"` : 'line') }
+      else marks.push(...behind)
     }
-    const alerts = layout.live.flatMap((a) => (a.type === 'alert' ? box(a.x, a.y, a.size * 2, a.size * 0.7) : []))
-    if (alerts.length && weak(p.warn, [...ring(207), ...alerts])) bad.add('warning')
+    if (weak(p.marks, marks)) bad.add('markings')
+    const alerts: number[] = []
+    for (const part of layout.live) {
+      const own = part.own?.[theme]
+      if (part.type === 'needle' && weak(own ?? p.live, [0.45, 0.7, 0.93].flatMap((k) => ring(part.length * k, part.start, part.sweep, part.center)))) bad.add('needle')
+      if (part.type === 'arc') {
+        const behind = ring((part.rInner + part.rOuter) / 2, part.start, part.sweep, part.center)
+        if (weak(own ?? p.live, behind)) bad.add('bar')
+      }
+      if (part.type === 'number' && weak(own ?? p.number, box(part.x, part.y, charWidth('0', part.size, part.font) * part.maxChars, part.size * 0.7)))
+        bad.add('number')
+      if (part.type === 'alert') alerts.push(...box(part.x, part.y, part.size * 2, part.size * 0.7))
+    }
+    for (const part of layout.statics) if (part.type === 'arc' && part.color === 'warn') alerts.push(...ring((part.r0 + part.r1) / 2, part.from, part.to - part.from, part.center ?? [SIZE / 2, SIZE / 2]))
+    if (weak(p.warn, alerts)) bad.add('warning')
     if (bad.size) out.push(`Hard to see in the ${theme} colors: ${[...bad].join(', ')}. Use a color further from the face, or darken the picture.`)
   }
-  return out
+  return [...new Set(out)]
 }

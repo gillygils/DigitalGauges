@@ -50,6 +50,17 @@ main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1
 .stage-tools { display: flex; justify-content: space-between; gap: 12px; }
 .gauge-space { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; container-type: size; }
 .gauge { width: min(100cqw - 12px, 100cqh - 12px, 640px); aspect-ratio: 1; border-radius: 50%; display: block; box-shadow: 0 0 0 5px var(--track); }
+.gauge-box { position: relative; display: grid; }
+.part-editor { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; touch-action: none; cursor: grab; }
+.part-editor:active { cursor: grabbing; }
+.part-editor:focus { outline: none; }
+/* With a part selected, its own outline shows the focus. */
+.part-editor.idle:focus-visible { border-radius: 50%; box-shadow: 0 0 0 5px #fff; }
+/* Two strokes, so an outline shows on a light face and on a dark one. */
+.outline { fill: none; stroke: #000; stroke-width: 4; }
+.outline.over { stroke: #fff; stroke-width: 2; stroke-dasharray: 7 5; }
+.handle { fill: #fff; stroke: #000; stroke-width: 3; cursor: nwse-resize; }
+.snap { fill: none; stroke: #9d9fa6; stroke-width: 1.5; }
 .card-match { display: flex; flex-direction: column; align-items: center; gap: 8px; max-width: 100%; text-align: center; font-size: 0.95rem; font-weight: 400; color: var(--muted); }
 .card-bar { display: block; height: 10px; border-radius: 2px; background: #fff; max-width: 100%; }
 .sim { width: 100%; max-width: 640px; margin: 0 auto; display: grid; gap: 4px; }
@@ -74,6 +85,7 @@ input[type='range']::-moz-range-thumb { width: 24px; height: 24px; border: 0; bo
 .group { display: grid; gap: 14px; padding: 6px 0 30px; }
 .field { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 16px; min-height: 58px; padding: 7px 0; border-top: 1px solid var(--line); }
 .group > div > .field:first-child, .group > div > div:first-child > .field:first-child, h2 + .field { border-top: 0; }
+.group > .colors ~ .color, .field + .color { border-top: 1px solid var(--line); }
 .field > input {
   width: 190px; height: 44px; padding: 0 14px; border: 0; border-radius: 12px; background: var(--surface);
   text-align: right; font-weight: 600; -webkit-user-select: text; user-select: text;
@@ -103,8 +115,7 @@ option { background: var(--surface); color: #fff; }
 .switch input:focus-visible { border-radius: 16px; }
 
 .styles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-.styles.two { grid-template-columns: repeat(2, 1fr); }
-.styles button { display: grid; gap: 10px; justify-items: center; padding: 6px 4px; color: var(--muted); }
+.styles button { display: grid; align-content: start; gap: 10px; justify-items: center; padding: 6px 4px; color: var(--muted); }
 .styles canvas { width: calc(100% - 8px); max-width: 124px; aspect-ratio: 1; border-radius: 50%; box-shadow: 0 0 0 1px var(--track); }
 .styles button[aria-pressed='true'] { color: #fff; font-weight: 600; }
 .styles button[aria-pressed='true'] canvas { box-shadow: 0 0 0 3px #000, 0 0 0 5px #fff; }
@@ -138,6 +149,8 @@ input[type='color']::-moz-color-swatch { border: 0; border-radius: 50%; }
   .stage::after { content: ''; position: absolute; top: 100%; left: 0; right: 0; height: 12px; background: linear-gradient(#000, transparent); pointer-events: none; }
   .gauge-space { flex: none; container-type: normal; padding: 5px 0; }
   .gauge { width: min(58vw, 36dvh); }
+  /* Parts are placed with a finger, so the gauge gets more room. */
+  .custom .gauge { width: min(76vw, 40dvh); }
   .sim { grid-template-columns: 1fr auto; align-items: center; column-gap: 14px; }
   .sim-head, .sim > .segmented { grid-column: 1 / -1; }
   .settings { padding-top: 14px; }
@@ -157,5 +170,6 @@ input[type='color']::-moz-color-swatch { border: 0; border-radius: 50%; }
   .stage { position: static; overflow-y: auto; }
   .stage::after { display: none; }
   .gauge { width: min(40vw, 48dvh); }
+  .custom .gauge { width: min(42vw, 62dvh); }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

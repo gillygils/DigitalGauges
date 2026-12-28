@@ -36,18 +36,18 @@ function band(ctx: Ctx, r0: number, r1: number, from: number, to: number, [cx, c
 }
 
 /** Draws a bar from its start to a share (0 to 1) of its full sweep. */
-function bar(ctx: Ctx, r0: number, r1: number, start: number, sweep: number, share: number, look: BarLook = {}) {
+function bar(ctx: Ctx, r0: number, r1: number, start: number, sweep: number, share: number, look: BarLook = {}, center?: Point) {
   const dir = Math.sign(sweep)
   if (look.marker) {
     const mid = start + sweep * share
-    band(ctx, r0 - 5, r1 + 3, mid - look.marker / 2, mid + look.marker / 2)
+    band(ctx, r0 - 5, r1 + 3, mid - look.marker / 2, mid + look.marker / 2, center)
   } else if (look.segments) {
     const each = sweep / look.segments
     const gap = ((look.gap ?? 0) / 2) * dir
     for (let i = 0; i < Math.round(share * look.segments); i++)
-      band(ctx, r0, r1, start + each * i + gap, start + each * (i + 1) - gap)
+      band(ctx, r0, r1, start + each * i + gap, start + each * (i + 1) - gap, center)
   } else {
-    band(ctx, r0, r1, start, start + sweep * share)
+    band(ctx, r0, r1, start, start + sweep * share, center)
   }
 }
 
@@ -79,12 +79,12 @@ export function drawFace(ctx: Ctx, s: Scene, theme: Theme, image: CanvasImageSou
   ctx.fillRect(0, 0, SIZE, SIZE)
 }
 
-export function drawStatics(ctx: Ctx, layout: Layout, p: Palette) {
+export function drawStatics(ctx: Ctx, layout: Layout, p: Palette, theme: Theme) {
   for (const part of layout.statics) {
-    ctx.fillStyle = ctx.strokeStyle = p[part.color]
+    ctx.fillStyle = ctx.strokeStyle = ('own' in part && part.own?.[theme]) || p[part.color]
     ctx.globalAlpha = 'alpha' in part ? (part.alpha ?? 1) : 1
     if (part.type === 'arc') {
-      if (part.look) bar(ctx, part.r0, part.r1, part.from, part.to - part.from, 1, part.look)
+      if (part.look) bar(ctx, part.r0, part.r1, part.from, part.to - part.from, 1, part.look, part.center)
       else band(ctx, part.r0, part.r1, part.from, part.to, part.center)
     } else if (part.type === 'line') {
       ctx.lineWidth = part.width
@@ -106,17 +106,17 @@ export function drawStatics(ctx: Ctx, layout: Layout, p: Palette) {
 }
 
 /** `frames` has one entry per reading, in scene order. */
-export function drawLive(ctx: Ctx, layout: Layout, p: Palette, frames: Frame[]) {
+export function drawLive(ctx: Ctx, layout: Layout, p: Palette, theme: Theme, frames: Frame[]) {
   for (const part of layout.live) {
     const f = frames[part.reading]
     const warning = f.alerts.high || f.alerts.low
     if (part.type === 'needle') {
       const v = f.value === null ? part.min : f.shown
-      const angle = valueToAngle(v, part.min, part.max)
+      const angle = valueToAngle(v, part.min, part.max, part.start, part.sweep)
       ctx.save()
       ctx.translate(...part.center)
       ctx.rotate(rad(angle))
-      ctx.fillStyle = warning ? p.warn : p.live
+      ctx.fillStyle = warning ? p.warn : part.own?.[theme] ?? p.live
       ctx.beginPath()
       ctx.moveTo(-part.tail, -part.baseWidth / 2)
       ctx.lineTo(part.length, -part.tipWidth / 2)
@@ -134,11 +134,11 @@ export function drawLive(ctx: Ctx, layout: Layout, p: Palette, frames: Frame[]) 
       ctx.fill()
     } else if (part.type === 'arc') {
       if (f.value === null) continue
-      ctx.fillStyle = warning ? p.warn : p.live
-      bar(ctx, part.rInner, part.rOuter, part.start, part.sweep, valueToAngle(f.shown, part.min, part.max, 0, 1), part.look)
+      ctx.fillStyle = warning ? p.warn : part.own?.[theme] ?? p.live
+      bar(ctx, part.rInner, part.rOuter, part.start, part.sweep, valueToAngle(f.shown, part.min, part.max, 0, 1), part.look, part.center)
     } else if (part.type === 'number') {
       const text = f.value === null ? '--' : formatValue(f.value, part.decimals)
-      ctx.fillStyle = warning ? p.warn : p.number
+      ctx.fillStyle = warning ? p.warn : part.own?.[theme] ?? p.number
       ctx.font = fontSpec(part.font, part.size)
       ctx.textAlign = 'center'
       const y = baseline(ctx, part.y)
@@ -165,19 +165,21 @@ export class GaugePainter {
   private readonly fixed: HTMLCanvasElement
   private readonly layout: Layout
   private readonly palette: Palette
+  private readonly theme: Theme
 
   constructor(scene: Scene, theme: Theme, image: CanvasImageSource | null) {
     const [canvas, ctx] = newCanvas()
     this.fixed = canvas
     this.layout = buildLayout(scene)
     this.palette = scene.colors[theme]
+    this.theme = theme
     drawFace(ctx, scene, theme, image)
-    drawStatics(ctx, this.layout, this.palette)
+    drawStatics(ctx, this.layout, this.palette, theme)
   }
 
   paint(ctx: Ctx, frames: Frame[]) {
     ctx.drawImage(this.fixed, 0, 0)
-    drawLive(ctx, this.layout, this.palette, frames)
+    drawLive(ctx, this.layout, this.palette, this.theme, frames)
     const px = ctx.getImageData(0, 0, SIZE, SIZE)
     toScreenColors(px.data)
     ctx.putImageData(px, 0, 0)

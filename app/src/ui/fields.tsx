@@ -74,6 +74,17 @@ export function SelectField({ label, value, options, onChange }: {
   )
 }
 
+/** A number that must stay between two limits. */
+export function LimitedField({ label, value, step = 1, limits: [lo, hi], onChange }: {
+  label: string; value: number; step?: number; limits: readonly [number, number]; onChange: (v: number) => void
+}) {
+  return <NumberField label={label} value={value} step={step} onCommit={(v) => {
+    if (v < lo || v > hi) return `Choose a number from ${lo} to ${hi}.`
+    onChange(v)
+    return null
+  }} />
+}
+
 export function Choice<T extends string>({ label, value, options, onChange }: {
   label: string; value: T; options: { value: T; label: string }[]; onChange: (v: T) => void
 }) {

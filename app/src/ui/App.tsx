@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { checkScene } from '../gauge/checks.ts'
-import { defaultScene, type Theme } from '../gauge/scene.ts'
+import { activeReadings, defaultScene, type Theme } from '../gauge/scene.ts'
 import { Settings } from './Settings.tsx'
 import { Stage } from './Stage.tsx'
 import { useImage } from './images.ts'
@@ -10,7 +10,14 @@ export function App() {
   const { scene, edit, saved, undo, redo, canUndo, canRedo } = useScene()
   const [theme, setTheme] = useState<Theme>('day')
   const [picked, setPicked] = useState(0)
-  const selected = scene.kind === 'quad' ? picked : 0
+  const selected = Math.min(picked, activeReadings(scene).length - 1)
+  const [picks, setPicks] = useState<number | null>(null)
+  // Undo can remove the selected part.
+  const part = scene.kind === 'custom' ? scene.custom?.items.find((it) => it.id === picks) ?? null : null
+  const pickPart = useCallback((id: number | null, reading?: number) => {
+    setPicks(id)
+    if (reading !== undefined) setPicked(reading)
+  }, [])
   const image = useImage(scene.image)
   const [warnings, setWarnings] = useState<string[]>([])
 
@@ -50,8 +57,10 @@ export function App() {
       </header>
       {!saved && <p className="banner" role="alert">This design could not be saved in the browser. It will be lost when you close the page.</p>}
       <main>
-        <Stage scene={scene} image={image} theme={theme} onTheme={setTheme} selected={selected} onSelect={setPicked} />
-        <Settings scene={scene} image={image} theme={theme} edit={edit} selected={selected} warnings={warnings} />
+        <Stage scene={scene} image={image} theme={theme} onTheme={setTheme} selected={selected} onSelect={setPicked}
+          part={part} onPart={pickPart} edit={edit} />
+        <Settings scene={scene} image={image} theme={theme} edit={edit} selected={selected} onSelect={setPicked}
+          part={part} onPart={pickPart} warnings={warnings} />
       </main>
     </div>
   )

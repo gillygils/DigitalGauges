@@ -20,8 +20,9 @@ function reduce(h: History, a: Action): History {
   }
   const now = a.make(h.now)
   if (now === h.now) return h
-  // Dragging one slider or color counts as a single undo step.
-  const same = a.tag !== '' && a.tag === h.tag && a.at - h.at < 800
+  // Dragging one slider, color or part counts as a single undo step. Each part
+  // drag has its own tag, so it stays one step however long it takes.
+  const same = a.tag !== '' && a.tag === h.tag && (a.tag.startsWith('drag-') || a.at - h.at < 800)
   return { past: same ? h.past : [...h.past, h.now].slice(-LIMIT), now, future: [], tag: a.tag, at: a.at }
 }
 

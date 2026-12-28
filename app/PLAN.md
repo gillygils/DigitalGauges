@@ -1,6 +1,6 @@
 # Design studio plan
 
-Status: step 1 of the build order and the four-reading scene are done (see [README.md](README.md)). The file format below is a **draft** until
+Status: step 1 of the build order, the four-reading scene and Build your own are done (see [README.md](README.md)). The file format below is a **draft** until
 the firmware side has agreed to it.
 
 ## Recommendation in short
@@ -360,7 +360,8 @@ use another 921,600. Together that is about 1.8 MB of the 8 MB.
 
 1. **Done:** touch-friendly canvas and simulated values, with the single gauge scene in
    analog, digital and combo.
-2. Four-reading scene **(done)**, tach and speed scene, Build your own, remaining items, day and night, readability checks, project saving.
+2. Four-reading scene **(done)**, Build your own **(done)**, day and night **(done)**,
+   readability checks **(done)**, tach and speed scene, gradient backgrounds, project saving.
 3. `.dgf` export, with a checker that reads the file back and redraws it.
 4. USB sending, once the firmware can receive.
 5. Wi-Fi sending, then the iOS and Android apps.

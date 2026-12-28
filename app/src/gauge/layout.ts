@@ -2,7 +2,8 @@
 // `statics` get baked into the background picture. `live` parts are what the
 // gauge draws itself, using the same fields as the draft face file.
 import { getFont, textWidth, wordsFont, type FontId } from './fonts.ts'
-import type { BarStyle, Palette, Reading, Scene, Style } from './scene.ts'
+import type { Item, ItemOf, OwnColor } from './items.ts'
+import { activeReadings, type BarStyle, type Palette, type Reading, type Scene, type Style } from './scene.ts'
 import { getSource, getUnit } from './sources.ts'
 
 export const SIZE = 480
@@ -17,8 +18,8 @@ const MIDDLE: Point = [C, C]
 export type StaticPart =
   | { type: 'arc'; r0: number; r1: number; from: number; to: number; color: Role; alpha?: number; center?: Point; look?: BarLook }
   | { type: 'tick'; center?: Point; r0: number; r1: number; angle: number; width: number; color: Role }
-  | { type: 'line'; x0: number; y0: number; x1: number; y1: number; width: number; color: Role; alpha?: number }
-  | { type: 'text'; x: number; y: number; size: number; text: string; color: Role; id: string; font: FontId }
+  | { type: 'line'; x0: number; y0: number; x1: number; y1: number; width: number; color: Role; alpha?: number; own?: OwnColor }
+  | { type: 'text'; x: number; y: number; size: number; text: string; color: Role; id: string; font: FontId; own?: OwnColor }
 
 /** Splits a bar into equal pieces, or shows only a short piece at the value. */
 export interface BarLook { segments?: number; gap?: number; marker?: number }
@@ -26,10 +27,10 @@ export interface BarLook { segments?: number; gap?: number; marker?: number }
 export interface Zone { from: number; to: number }
 
 /** `reading` is the place of the part's reading in the scene. */
-export type LivePart = { reading: number } & (
-  | { type: 'needle'; center: Point; min: number; max: number; tail: number; length: number; baseWidth: number; tipWidth: number; capR: number }
+export type LivePart = { reading: number; own?: OwnColor } & (
+  | { type: 'needle'; center: Point; min: number; max: number; start: number; sweep: number; tail: number; length: number; baseWidth: number; tipWidth: number; capR: number }
   /** A negative sweep fills counterclockwise. */
-  | { type: 'arc'; min: number; max: number; start: number; sweep: number; rInner: number; rOuter: number; look?: BarLook }
+  | { type: 'arc'; center: Point; min: number; max: number; start: number; sweep: number; rInner: number; rOuter: number; look?: BarLook }
   | { type: 'number'; x: number; y: number; size: number; decimals: number; maxChars: number; font: FontId }
   | { type: 'alert'; x: number; y: number; size: number; text: string; above?: number; below?: number; font: FontId }
   | { type: 'nodata'; x: number; y: number; size: number; text: string; font: FontId }
@@ -61,7 +62,7 @@ export const formatValue = (v: number, decimals: number): string => {
   return Number(t) === 0 ? t.replace('-', '') : t
 }
 
-const widest = (s: Reading): string =>
+export const widest = (s: Reading): string =>
   [s.min, s.max].map((v) => formatValue(v, s.decimals)).sort((a, b) => textWidth(b, 100, s.font) - textWidth(a, 100, s.font))[0]
 
 /** Largest size at which the longest value fits. The size limit is for a font with normal height. */
@@ -80,31 +81,130 @@ const zonesOf = (s: Reading): Zone[] => [
 const fitText = (text: string, font: FontId, max: number, width: number): number =>
   Math.max(12, Math.min(max, Math.floor(width / (Math.max(1, text.length) * getFont(font).capital))))
 
-/** The empty track, the live bar and the limit marks of a digital gauge. */
-function barParts(s: Reading, reading: number, start: number, sweep: number, rInner: number, rOuter: number): { statics: StaticPart[]; live: LivePart[] } {
-  if (s.bar === 'none') return { statics: [], live: [] }
-  const r0 = s.bar === 'thin' ? rOuter - 9 : rInner
+type Parts = { statics: StaticPart[]; live: LivePart[] }
+
+/** Dimensions between those of a small dial (radius 94) and a full-size one (235). */
+const between = (r: number, small: number, full: number) => small + ((full - small) * (r - 94)) / (235 - 94)
+
+/** Needle proportions by length: length, tail, width at the base, width at the tip, cap. */
+const NEEDLES = [[78, 14, 9, 3, 10], [188, 34, 13, 4, 24], [200, 42, 15, 4, 28]]
+function needleShape(length: number) {
+  const l = Math.min(200, length)
+  const [a, b] = l <= 188 ? NEEDLES : NEEDLES.slice(1)
+  const [tail, baseWidth, tipWidth, capR] = [1, 2, 3, 4].map((i) => a[i] + ((b[i] - a[i]) * (l - a[0])) / (b[0] - a[0]))
+  return { length, tail, baseWidth, tipWidth, capR: Math.max(4, capR) }
+}
+
+function dialParts(it: ItemOf<'dial'>, s: Reading): Parts {
+  const statics: StaticPart[] = []
+  const { r, start, sweep } = it
+  const center: Point = [it.x, it.y]
+  const font = wordsFont(it.font)
+  const zones = zonesOf(s)
+  const at = (v: number) => valueToAngle(v, s.min, s.max, start, sweep)
+  const color = (v: number): Role => (zones.some((z) => v >= z.from && v <= z.to) ? 'warn' : 'marks')
+  const outer = r - between(r, 6, 11)
+  if (it.zones) for (const z of zones) statics.push({ type: 'arc', center, r0: outer, r1: r, from: at(z.from), to: at(z.to), color: 'warn' })
+  const majors = ticks(s.min, s.max, s.step)
+  const small = s.step / it.minor
+  const inner = outer - between(r, 13, 30)
+  if (it.marks) for (const v of ticks(s.min, s.max, small)) {
+    const isMajor = majors.some((m) => Math.abs(m - v) < small / 100)
+    statics.push({ type: 'tick', center, r0: isMajor ? inner : outer - between(r, 7, 16), r1: outer, angle: at(v),
+      width: isMajor ? between(r, 4, 6) : 2, color: color(v) })
+  }
+  if (it.labelEvery) {
+    const divide = getUnit(getSource(s.source), s.unit).divideLabels ?? 1
+    const text = (v: number) => String(Number((v / divide).toFixed(3)))
+    const size = it.labelSize
+    const longest = Math.max(...majors.map((v) => text(v).length)) * size * getFont(font).digit
+    majors.filter((_, i) => i % it.labelEvery === 0).forEach((v) => {
+      const t = text(v)
+      const [x, y] = polar(at(v), inner - between(r, 2, 4) - size * between(r, 0.4, 0.45) -
+        between(r, textWidth(t, size, font) * 0.25, longest * 0.235), center)
+      statics.push({ type: 'text', id: `label ${t}`, text: t, x, y, size, color: color(v), font })
+    })
+  }
+  return { statics, live: it.needle
+    ? [{ type: 'needle', reading: it.reading, own: it.own, center, min: s.min, max: s.max, start, sweep, ...needleShape(it.needle) }] : [] }
+}
+
+/** Inner edge of a bar. */
+export const barInner = (it: ItemOf<'bar'>): number => it.r - (it.look === 'thin' ? 9 : Math.min(it.thick, it.r - 10))
+
+/** The empty track, the live bar, the limit marks and the scale marks inside it. */
+function barParts(it: ItemOf<'bar'>, s: Reading): Parts {
+  const { start, sweep, r: r1 } = it
+  const center: Point = [it.x, it.y]
+  const r0 = barInner(it)
   // Pieces keep the same size on a short bar and on a long one.
   const pieces = (deg: number, gap: number): BarLook => ({ segments: Math.round(Math.abs(sweep) / deg), gap })
   const looks: Partial<Record<BarStyle, BarLook>> = { segments: pieces(9, 2), fine: pieces(3.4, 1.7), marker: { marker: 7 } }
-  const look = looks[s.bar]
+  const look = looks[it.look]
   const at = (v: number) => valueToAngle(v, s.min, s.max, start, sweep)
+  const zones = zonesOf(s)
   return {
     statics: [
-      { type: 'arc', r0, r1: rOuter, from: start, to: start + sweep, color: 'marks', alpha: 0.16, look: s.bar === 'marker' ? undefined : look },
-      ...zonesOf(s).map((z): StaticPart => ({ type: 'arc', r0: r0 - 9, r1: r0 - 4, from: at(z.from), to: at(z.to), color: 'warn' })),
+      { type: 'arc', center, r0, r1, from: start, to: start + sweep, color: 'marks', alpha: 0.16, look: it.look === 'marker' ? undefined : look },
+      ...zones.map((z): StaticPart => ({ type: 'arc', center, r0: Math.max(0, r0 - 9), r1: Math.max(1, r0 - 4), from: at(z.from), to: at(z.to), color: 'warn' })),
+      ...(it.marks ? ticks(s.min, s.max, s.step) : []).map((v): StaticPart => ({ type: 'tick', center, r0: Math.max(0, r0 - 18), r1: Math.max(1, r0 - 5),
+        angle: at(v), width: 3, color: zones.some((z) => v >= z.from && v <= z.to) ? 'warn' : 'marks' })),
     ],
-    live: [{ type: 'arc', reading, min: s.min, max: s.max, start, sweep, rInner: r0, rOuter, look }],
+    live: [{ type: 'arc', reading: it.reading, own: it.own, center, min: s.min, max: s.max, start, sweep, rInner: r0, rOuter: r1, look }],
   }
 }
 
-const alertParts = (s: Reading, reading: number, x: number, y: number, size: number, font = wordsFont(s.font)): LivePart[] => [
-  ...(s.warnHigh !== null ? [{ type: 'alert', reading, x, y, size, font, text: 'HIGH', above: s.warnHigh } as const] : []),
-  ...(s.warnLow !== null ? [{ type: 'alert', reading, x, y, size, font, text: 'LOW', below: s.warnLow } as const] : []),
-]
+/** The wording a part shows. */
+export function wordsText(it: ItemOf<'words'>, readings: Reading[], items: Item[]): string {
+  if (it.show === 'own') return it.text.trim()
+  const s = readings[it.reading]
+  const unit = getUnit(getSource(s.source), s.unit)
+  if (it.show === 'name') return s.label.trim()
+  if (it.show === 'min' || it.show === 'max') return String(s[it.show])
+  if (it.show === 'both') return [s.label.trim(), unit.divideLabels ? '' : unit.label].filter(Boolean).join(' ')
+  // "x1000" describes dial labels, not the full number.
+  const labeled = items.some((d) => d.type === 'dial' && d.reading === it.reading && d.labelEvery)
+  return unit.divideLabels && !labeled ? 'RPM' : unit.label
+}
 
-export const buildLayout = (scene: Scene): Layout =>
-  scene.kind === 'quad' ? quadLayout(scene) : singleLayout(scene)
+function itemParts(it: Item, readings: Reading[], items: Item[]): Parts {
+  const { reading, x, y, own } = it
+  const s = readings[reading]
+  if (it.type === 'dial') return dialParts(it, s)
+  if (it.type === 'bar') return barParts(it, s)
+  if (it.type === 'line') {
+    const [[x0, y0], [x1, y1]] = [180, 0].map((turn) => polar(it.angle + turn, it.length / 2, [x, y]))
+    return { statics: [{ type: 'line', x0, y0, x1, y1, width: it.width, color: 'marks', alpha: own ? 1 : 0.35, own }], live: [] }
+  }
+  if (it.type === 'number') return { statics: [], live: [
+    { type: 'number', reading, own, x, y, font: it.font, size: it.size, decimals: s.decimals, maxChars: widest({ ...s, font: it.font }).length }] }
+  const font = wordsFont(it.font)
+  if (it.type === 'words') {
+    const text = wordsText(it, readings, items)
+    const edge = it.show === 'min' ? s.min : it.show === 'max' ? s.max : null
+    const warn = edge !== null && zonesOf(s).some((z) => edge >= z.from && edge <= z.to)
+    return { statics: text ? [{ type: 'text', id: `${it.show === 'both' ? 'name' : it.show} ${it.show === 'own' ? it.id : reading}`, text, x, y,
+      size: it.size, color: warn ? 'warn' : 'marks', font, own: warn ? null : own }] : [], live: [] }
+  }
+  const live: LivePart[] = []
+  if (s.warnHigh !== null) live.push({ type: 'alert', reading, x, y, size: it.size, font, text: 'HIGH', above: s.warnHigh })
+  if (s.warnLow !== null) live.push({ type: 'alert', reading, x, y, size: it.size, font, text: 'LOW', below: s.warnLow })
+  if (it.lost) live.push({ type: 'nodata', reading, x, y, size: it.lostSize, text: it.lost, font })
+  return { statics: [], live }
+}
+
+export function buildLayout(scene: Scene): Layout {
+  const readings = activeReadings(scene)
+  const items = sceneItems(scene)
+  const parts = items.map((it) => itemParts(it, readings, items))
+  return { statics: parts.flatMap((p) => p.statics), live: parts.flatMap((p) => p.live) }
+}
+
+/** The parts a scene is made of. */
+export const sceneItems = (scene: Scene): Item[] => {
+  if (scene.kind === 'custom') return scene.custom?.items ?? []
+  return (scene.kind === 'quad' ? quadItems(scene) : singleItems(scene)).map((it, i) => ({ ...it, id: i + 1 }) as Item)
+}
 
 /** Which quarter of the screen a point is in, in the order of `Scene.quad`. */
 export const quarterAt = (x: number, y: number): number => (y < C ? 0 : 2) + (x < C ? 0 : 1)
@@ -112,156 +212,99 @@ export const quarterAt = (x: number, y: number): number => (y < C ? 0 : 2) + (x 
 /** Half the distance between the centers of two small dials. */
 const DIAL_OFFSET = 98
 
-/** A small dial for one quarter. A combo swaps the dial labels for a number. */
-function smallDial(s: Reading, reading: number, style: Style, statics: StaticPart[], live: LivePart[]) {
-  const unit = getUnit(getSource(s.source), s.unit)
-  const cx = C + (reading % 2 ? 1 : -1) * DIAL_OFFSET
-  const cy = C + (reading < 2 ? -1 : 1) * DIAL_OFFSET
-  const center: Point = [cx, cy]
-  const font = wordsFont(s.font)
-  const { capital } = getFont(font)
-  const zones = zonesOf(s)
-  const at = (v: number) => valueToAngle(v, s.min, s.max)
-  const color = (v: number): Role => (zones.some((z) => v >= z.from && v <= z.to) ? 'warn' : 'marks')
-  const text = (id: string, t: string, x: number, y: number, size: number, c: Role = 'marks') => {
-    if (t) statics.push({ type: 'text', id, text: t, x: cx + x, y: cy + y, size, color: c, font })
-  }
-  for (const z of zones) statics.push({ type: 'arc', center, r0: 88, r1: 94, from: at(z.from), to: at(z.to), color: 'warn' })
-  const majors = ticks(s.min, s.max, s.step)
-  for (const v of ticks(s.min, s.max, s.step / 2)) {
-    const isMajor = majors.some((m) => Math.abs(m - v) < s.step / 100)
-    statics.push({ type: 'tick', center, r0: isMajor ? 75 : 81, r1: 88, angle: at(v), width: isMajor ? 4 : 2, color: color(v) })
-  }
-  live.push({ type: 'needle', reading, center, min: s.min, max: s.max, tail: 14, length: 78, baseWidth: 9, tipWidth: 3, capR: 10 })
+const base = { id: 0, own: null }
+type Text = 'name' | 'unit' | 'both' | 'min' | 'max'
 
-  const unitName = unit.divideLabels ? '' : unit.label
-  if (style === 'combo') {
-    const name = [s.label.trim(), unitName].filter(Boolean).join(' ')
-    text(`name ${reading}`, name, 0, -45, fitText(name, font, 24, 118))
-    live.push({ type: 'number', reading, x: cx, y: cy + 64, font: s.font, size: fitNumber(s, 100, 60), decimals: s.decimals, maxChars: widest(s).length })
-    live.push(...alertParts(s, reading, cx, cy + 27, Math.min(26, Math.round(13.5 / capital))))
-    return
-  }
+/** A small dial for one quarter. A combo swaps the dial labels for a number. */
+function smallDial(s: Reading, reading: number, style: Style): Item[] {
+  const unit = getUnit(getSource(s.source), s.unit)
+  const x = C + (reading % 2 ? 1 : -1) * DIAL_OFFSET
+  const y = C + (reading < 2 ? -1 : 1) * DIAL_OFFSET
+  const font = wordsFont(s.font)
+  const { capital, digit, minus } = getFont(font)
+  const part = { ...base, reading, x, y, font: s.font }
+  const words = (show: Text, dy: number, size: number): Item => ({ ...part, type: 'words', show, text: '', y: y + dy, size })
   // Only every second or third step is labeled, so the labels can stay large.
-  const every = Math.ceil((majors.length - 1) / 4)
-  const size = Math.min(24, Math.round(13.6 / getFont(font).digit))
-  majors.filter((_, i) => i % every === 0).forEach((v) => {
-    const t = String(Number((v / (unit.divideLabels ?? 1)).toFixed(3)))
-    const [x, y] = polar(at(v), 73 - size * 0.4 - textWidth(t, size, font) * 0.25, [0, 0])
-    text(`label ${t}`, t, x, y, size, color(v))
-  })
-  text(`name ${reading}`, s.label.trim(), 0, 78, fitText(s.label.trim(), font, 24, 84))
-  text(`unit ${reading}`, unit.label, 0, 56, fitText(unit.label, font, 18, 46))
-  live.push(...alertParts(s, reading, cx, cy - 20, Math.min(24, Math.round(12.5 / capital))))
-  live.push({ type: 'nodata', reading, x: cx, y: cy - 20, size: Math.min(32, Math.round(15 / getFont(font).minus)), text: '--', font })
+  const every = Math.ceil((ticks(s.min, s.max, s.step).length - 1) / 4)
+  const dial: Item = { ...part, type: 'dial', r: 94, start: START, sweep: SWEEP, needle: 78, marks: true, zones: true, minor: 2,
+    labelEvery: style === 'combo' ? 0 : Math.max(1, every), labelSize: Math.min(24, Math.round(13.6 / digit)) }
+  if (style === 'combo') {
+    const name = [s.label.trim(), unit.divideLabels ? '' : unit.label].filter(Boolean).join(' ')
+    return [dial, words('both', -45, fitText(name, font, 24, 118)),
+      { ...part, type: 'number', y: y + 64, size: fitNumber(s, 100, 60) },
+      { ...part, type: 'alert', y: y + 27, size: Math.min(26, Math.round(13.5 / capital)), lost: '', lostSize: 20 }]
+  }
+  return [dial, words('name', 78, fitText(s.label.trim(), font, 24, 84)), words('unit', 56, fitText(unit.label, font, 18, 46)),
+    { ...part, type: 'alert', y: y - 20, size: Math.min(24, Math.round(12.5 / capital)), lost: '--', lostSize: Math.min(32, Math.round(15 / minus)) }]
 }
 
 /**
  * Four readings, each in its own style. A digital quarter has a large number
  * near the center, and a bar on the rim that rises with the value.
  */
-function quadLayout({ quad, quadStyles }: Scene): Layout {
+function quadItems({ quad, quadStyles }: Scene): Item[] {
   // Small dials already separate themselves.
-  const statics: StaticPart[] = !quadStyles.includes('digital') ? [] : [
-    { type: 'line', x0: C - 190, y0: C, x1: C + 190, y1: C, width: 2, color: 'marks', alpha: 0.35 },
-    { type: 'line', x0: C, y0: C - 190, x1: C, y1: C + 190, width: 2, color: 'marks', alpha: 0.35 },
-  ]
-  const live: LivePart[] = []
+  const items: Item[] = !quadStyles.includes('digital') ? [] : [0, 90].map((angle) =>
+    ({ ...base, type: 'line', reading: 0, x: C, y: C, length: 380, angle, width: 2 }))
   // From the lower end of each quarter of the rim to its upper end.
   const bars = [[184, 82], [356, -82], [94, 82], [86, -82]]
   quad.forEach((s, reading) => {
-    if (quadStyles[reading] !== 'digital') return smallDial(s, reading, quadStyles[reading], statics, live)
+    if (quadStyles[reading] !== 'digital') return items.push(...smallDial(s, reading, quadStyles[reading]))
     const font = wordsFont(s.font)
     const unit = getUnit(getSource(s.source), s.unit)
     const [start, sweep] = bars[reading]
     const sx = reading % 2 ? 1 : -1
     const sy = reading < 2 ? -1 : 1
-    const bar = barParts(s, reading, start, sweep, 214, 234)
-    statics.push(...bar.statics)
-    live.push(...bar.live)
+    const part = { ...base, reading, font: s.font }
+    if (s.bar !== 'none') items.push({ ...base, type: 'bar', reading, x: C, y: C, r: 234, thick: 20, start, sweep, look: s.bar, marks: false })
     const name = [s.label.trim(), unit.divideLabels ? '' : unit.label].filter(Boolean).join(' ')
-    if (name) statics.push({ type: 'text', id: `name ${reading}`, text: name, x: C + sx * 82, y: C + sy * 119,
-      font, size: fitText(name, font, 28, 144), color: 'marks' })
-    live.push({ type: 'number', reading, x: C + sx * 92, y: C + sy * 62, font: s.font, size: fitNumber(s, 164, 96),
-      decimals: s.decimals, maxChars: widest(s).length })
-    live.push(...alertParts(s, reading, C + sx * 48, C + sy * 160, Math.min(36, Math.round(18.7 / getFont(font).capital))))
+    items.push({ ...part, type: 'words', show: 'both', text: '', x: C + sx * 82, y: C + sy * 119, size: fitText(name, font, 28, 144) },
+      { ...part, type: 'number', x: C + sx * 92, y: C + sy * 62, size: fitNumber(s, 164, 96) },
+      { ...part, type: 'alert', x: C + sx * 48, y: C + sy * 160, size: Math.min(36, Math.round(18.7 / getFont(font).capital)), lost: '', lostSize: 28 })
   })
-  return { statics, live }
+  return items
 }
 
-function singleLayout({ single: s, style }: Scene): Layout {
+function singleItems({ single: s, style }: Scene): Item[] {
   const font = wordsFont(s.font)
-  const reading = 0
+  const { digit, capital } = getFont(font)
   const unit = getUnit(getSource(s.source), s.unit)
-  const statics: StaticPart[] = []
-  const live: LivePart[] = []
-  const zones = zonesOf(s)
-
-  const at = (v: number) => valueToAngle(v, s.min, s.max)
-  const majors = ticks(s.min, s.max, s.step)
-  const inZone = (v: number) => zones.some((z) => v >= z.from && v <= z.to)
-  const labelText = (v: number) => String(Number((v / (unit.divideLabels ?? 1)).toFixed(3)))
-  const text = (id: string, t: string, x: number, y: number, size: number, color: Role = 'marks') => {
-    if (t) statics.push({ type: 'text', id, text: t, x, y, size, color, font })
-  }
+  const part = { ...base, reading: 0, x: C, y: C, font: s.font }
+  const words = (show: Text, x: number, y: number, size: number): Item => ({ ...part, type: 'words', show, text: '', x, y, size })
   const nameSize = (max: number, width: number) => fitText(s.label, font, max, width)
+  const alert = (y: number, max: number, height: number, lost = ''): Item =>
+    ({ ...part, type: 'alert', y, size: Math.min(max, Math.round(height / capital)), lost, lostSize: Math.min(34, Math.round(24.5 / capital)) })
 
   if (style === 'digital') {
-    const bar = barParts(s, reading, START, SWEEP, 200, 230)
-    statics.push(...bar.statics)
-    live.push(...bar.live)
-    if (s.bar !== 'none') for (const v of majors) {
-      const r1 = s.bar === 'thin' ? 216 : 195
-      statics.push({ type: 'tick', r0: r1 - 13, r1, angle: at(v), width: 3, color: inZone(v) ? 'warn' : 'marks' })
+    const items: Item[] = []
+    if (s.bar !== 'none') {
+      items.push({ ...base, type: 'bar', reading: 0, x: C, y: C, r: 230, thick: 30, start: START, sweep: SWEEP, look: s.bar, marks: true })
+      const endSize = Math.min(26, Math.round(17.7 / digit))
+      // End labels sit just inside the ends of the bar.
+      for (const [id, side] of [['min', -1], ['max', 1]] as const)
+        items.push(words(id, C + side * (118 - textWidth(String(s[id]), endSize, font) / 2), 386, endSize))
     }
-    const endSize = Math.min(26, Math.round(17.7 / getFont(font).digit))
-    // End labels sit just inside the ends of the bar.
-    if (s.bar !== 'none') for (const [id, v, side] of [['min', s.min, -1], ['max', s.max, 1]] as const) {
-      const w = textWidth(String(v), endSize, font)
-      text(id, String(v), C + side * (118 - w / 2), 386, endSize, inZone(v) ? 'warn' : 'marks')
-    }
-    text('name', s.label, C, 126, nameSize(40, 190))
-    // "x1000" describes dial labels, not the full number.
-    text('unit', unit.divideLabels ? '' : unit.label, C, 340, 34)
-    live.push({ type: 'number', reading, x: C, y: 236, font: s.font, size: s.bar === 'none' ? fitNumber(s, 400, 190) : fitNumber(s, 310, 170), decimals: s.decimals, maxChars: widest(s).length })
-    live.push(...alertParts(s, reading, C, 422, Math.min(44, Math.round(31.7 / getFont(font).capital))))
-    return { statics, live }
+    items.push(words('name', C, 126, nameSize(40, 190)))
+    if (!unit.divideLabels) items.push(words('unit', C, 340, 34))
+    items.push({ ...part, type: 'number', y: 236, size: s.bar === 'none' ? fitNumber(s, 400, 190) : fitNumber(s, 310, 170) }, alert(422, 44, 31.7))
+    return items
   }
 
-  for (const z of zones) statics.push({ type: 'arc', r0: 224, r1: 235, from: at(z.from), to: at(z.to), color: 'warn' })
-  const small = s.step / s.minor
-  for (const v of ticks(s.min, s.max, small)) {
-    const isMajor = majors.some((m) => Math.abs(m - v) < small / 100)
-    statics.push({ type: 'tick', r0: isMajor ? 194 : 208, r1: 224, angle: at(v), width: isMajor ? 6 : 2,
-      color: inZone(v) ? 'warn' : 'marks' })
-  }
   // Labels shrink when there are many, or when they are long.
-  const longest = Math.max(...majors.map((v) => labelText(v).length))
-  const labelSize = Math.max(20, Math.min(42, Math.round(720 / (majors.length * longest * getFont(font).digit * 1.08 + 6))))
-  for (const v of majors) {
-    const [x, y] = polar(at(v), 190 - labelSize * 0.45 - longest * labelSize * getFont(font).digit * 0.235)
-    text(`label ${labelText(v)}`, labelText(v), x, y, labelSize, inZone(v) ? 'warn' : 'marks')
-  }
+  const majors = ticks(s.min, s.max, s.step)
+  const longest = Math.max(...majors.map((v) => String(Number((v / (unit.divideLabels ?? 1)).toFixed(3))).length))
+  const labelSize = Math.max(20, Math.min(42, Math.round(720 / (majors.length * longest * digit * 1.08 + 6))))
+  const dial: ItemOf<'dial'> = { ...part, type: 'dial', r: 235, start: START, sweep: SWEEP, needle: style === 'combo' ? 188 : 200, marks: true, zones: true,
+    minor: s.minor, labelEvery: 1, labelSize }
+  if (style === 'analog')
+    return [dial, words('name', C, 334, nameSize(42, 138)), words('unit', C, 378, 30), alert(428, 44, 31.7, 'NO DATA')]
 
-  if (style === 'combo') {
-    text('name', s.label, C, 152, nameSize(34, 130))
-    live.push({ type: 'needle', reading, center: MIDDLE, min: s.min, max: s.max, tail: 34, length: 188, baseWidth: 13, tipWidth: 4, capR: 24 })
-    // The number uses the gap between the dial labels beside it.
-    const y = 334
-    const gap = Math.min(...statics.map((p) => p.type === 'text' && Math.abs(p.y - y) < 42 + p.size / 2
-      ? Math.abs(p.x - C) - textWidth(p.text, p.size, font) / 2 : 100))
-    live.push({ type: 'number', reading, x: C, y, font: s.font, size: fitNumber(s, 2 * (gap - 7), 92), decimals: s.decimals, maxChars: widest(s).length })
-    if (unit.divideLabels) text('unit', unit.label, C, 184, 24)
-    else text('unit', unit.label, C, 392, 28)
-    live.push(...alertParts(s, reading, C, 434, Math.min(38, Math.round(27.4 / getFont(font).capital))))
-  } else {
-    text('name', s.label, C, 334, nameSize(42, 138))
-    text('unit', unit.label, C, 378, 30)
-    live.push({ type: 'needle', reading, center: MIDDLE, min: s.min, max: s.max, tail: 42, length: 200, baseWidth: 15, tipWidth: 4, capR: 28 })
-    live.push(...alertParts(s, reading, C, 428, Math.min(44, Math.round(31.7 / getFont(font).capital))))
-    live.push({ type: 'nodata', reading, x: C, y: 428, size: Math.min(34, Math.round(24.5 / getFont(font).capital)), text: 'NO DATA', font })
-  }
-  return { statics, live }
+  // The number uses the gap between the dial labels beside it.
+  const y = 334
+  const gap = Math.min(...dialParts(dial, s).statics.map((p) => p.type === 'text' && Math.abs(p.y - y) < 42 + p.size / 2
+    ? Math.abs(p.x - C) - textWidth(p.text, p.size, font) / 2 : 100))
+  return [dial, words('name', C, 152, nameSize(34, 130)), { ...part, type: 'number', y, size: fitNumber(s, 2 * (gap - 7), 92) },
+    unit.divideLabels ? words('unit', C, 184, 24) : words('unit', C, 392, 28), alert(434, 38, 27.4)]
 }
 
 export interface AlertState { high: boolean; low: boolean }

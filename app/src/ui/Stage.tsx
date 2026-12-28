@@ -3,7 +3,10 @@ import { SIZE, formatValue, nextAlerts, quarterAt } from '../gauge/layout.ts'
 import { GaugePainter, type Frame } from '../gauge/render.ts'
 import { activeReadings, type Reading, type Scene, type Theme } from '../gauge/scene.ts'
 import { getSource, getUnit } from '../gauge/sources.ts'
+import type { Item } from '../gauge/items.ts'
 import { Range } from './fields.tsx'
+import { PartEditor, type PickPart } from './PartEditor.tsx'
+import type { Edit } from './useScene.ts'
 
 const SCREEN_MM = 53.3
 // The short side, because the long side is wider than a phone.
@@ -27,6 +30,9 @@ interface Props {
   onTheme: (t: Theme) => void
   selected: number
   onSelect: (i: number) => void
+  part: Item | null
+  onPart: PickPart
+  edit: Edit
 }
 
 interface Sim { key: string; value: number; lost: boolean }
@@ -34,7 +40,7 @@ interface Sim { key: string; value: number; lost: boolean }
 const freshSim = (r: Reading): Sim =>
   ({ key: `${r.source}/${r.unit}/${r.min}/${r.max}`, value: r.min + (r.max - r.min) * 0.6, lost: false })
 
-export function Stage({ scene, image, theme, onTheme, selected, onSelect }: Props) {
+export function Stage({ scene, image, theme, onTheme, selected, onSelect, part, onPart, edit }: Props) {
   const readings = activeReadings(scene)
   const [sims, setSims] = useState(() => readings.map(freshSim))
   const [sweeping, setSweeping] = useState(false)
@@ -111,7 +117,7 @@ export function Stage({ scene, image, theme, onTheme, selected, onSelect }: Prop
   const over = (max - min) * 0.05
 
   return (
-    <section className={`stage ${theme}`} aria-label="Preview">
+    <section className={`stage ${theme} ${scene.kind}`} aria-label="Preview">
       <div className="stage-tools">
         <div className="segmented" role="group" aria-label="Colors to preview">
           {(['day', 'night'] as const).map((t) => (
@@ -122,6 +128,7 @@ export function Stage({ scene, image, theme, onTheme, selected, onSelect }: Prop
       </div>
 
       <div className="gauge-space">
+        <div className="gauge-box">
         <canvas ref={canvas} width={SIZE} height={SIZE} className={actual ? 'gauge actual' : 'gauge'}
           style={actual ? { width: SCREEN_MM * pxPerMm } : undefined}
           role="img" aria-label={`Gauge preview: ${summary}`}
@@ -130,6 +137,8 @@ export function Stage({ scene, image, theme, onTheme, selected, onSelect }: Prop
             const box = e.currentTarget.getBoundingClientRect()
             onSelect(quarterAt(((e.clientX - box.left) / box.width) * SIZE, ((e.clientY - box.top) / box.height) * SIZE))
           }} />
+        {scene.kind === 'custom' && scene.custom && <PartEditor face={scene.custom} part={part} onPart={onPart} edit={edit} />}
+        </div>
         {actual && (
           <label className="card-match">
             <span className="card-bar" style={{ width: CARD_MM * pxPerMm }} />
@@ -144,7 +153,7 @@ export function Stage({ scene, image, theme, onTheme, selected, onSelect }: Prop
       </div>
 
       <div className="sim">
-        {scene.kind === 'quad' && (
+        {readings.length > 1 && (
           <div className="segmented" role="group" aria-label="Reading to edit and simulate">
             {readings.map((r, i) => (
               <button key={i} aria-pressed={i === selected} onClick={() => onSelect(i)}>{r.label || getSource(r.source).label}</button>

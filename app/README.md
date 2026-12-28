@@ -21,13 +21,17 @@ the finished files in `dist/`.
   Each quarter can be analog, digital or combo
 - Six bar looks for digital gauges, including segments and no bar, and seven kinds of
   lettering, chosen for each gauge
+- Build your own: tap a part to select it, drag to move it, drag its dot to resize it. It starts
+  as a copy of the scene on screen, or from an empty one. Parts are numbers, dials, bars, words,
+  warning words and lines, for one to four readings
 - Range, units, warning limits, colors for day and night, face picture
 - Simulated values, automatic sweep, lost sensor, and an actual-size view
 - Readability warnings, undo and redo, automatic saving in the browser
 
 ## Not built yet
 
-- The tach and speed scene, and placing parts freely
+- The tach and speed scene
+- Sensor setup
 - Saving designs as files, and keeping more than one design
 - Making the face file and sending it to the gauge
 - iOS and Android apps
@@ -36,7 +40,7 @@ the finished files in `dist/`.
 
 | Folder | What it does |
 | --- | --- |
-| `src/gauge` | Readings, scene settings, layout, drawing and checks. No interface code |
+| `src/gauge` | Readings, scene settings, parts, layout, drawing and checks. No interface code |
 | `src/ui` | The editor screens |
 | `test` | Tests for `src/gauge` |
 

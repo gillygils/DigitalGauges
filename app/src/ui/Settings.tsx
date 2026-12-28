@@ -6,8 +6,13 @@ import {
   BARS, PRESETS, activeReadings, defaultReading, editReading, limitError, rangeError, withUnit,
   type Palette, type Reading, type Scene, type SceneKind, type Style, type Theme,
 } from '../gauge/scene.ts'
-import { SOURCES, getSource, getUnit, roundTo, type SourceId } from '../gauge/sources.ts'
+import { SOURCES, getSource, getUnit, nameInText, roundTo, type SourceId } from '../gauge/sources.ts'
+import type { Item } from '../gauge/items.ts'
+import { MAX_READINGS } from '../gauge/items.ts'
+import { addReading, emptyFace, removeReading, unlock } from '../gauge/edit.ts'
 import { Choice, ColorField, FileButton, NumberField, Range, Section, SelectField, Switch } from './fields.tsx'
+import type { PickPart } from './PartEditor.tsx'
+import { PartPanel } from './PartPanel.tsx'
 import { importImage } from './images.ts'
 import type { Edit } from './useScene.ts'
 
@@ -15,7 +20,7 @@ const STYLES: { value: Style; label: string }[] = [
   { value: 'analog', label: 'Analog' }, { value: 'digital', label: 'Digital' }, { value: 'combo', label: 'Combo' },
 ]
 
-const KINDS: { value: SceneKind; label: string }[] = [{ value: 'single', label: 'One gauge' }, { value: 'quad', label: 'Four readings' }]
+const KINDS: { value: SceneKind; label: string }[] = [{ value: 'single', label: 'One gauge' }, { value: 'quad', label: 'Four readings' }, { value: 'custom', label: 'Build your own' }]
 const PLACES = ['Top left', 'Top right', 'Bottom left', 'Bottom right']
 
 function Thumb({ scene, theme, image }: { scene: Scene; theme: Theme; image: HTMLImageElement | null }) {
@@ -40,17 +45,29 @@ interface Props {
   theme: Theme
   edit: Edit
   selected: number
+  onSelect: (i: number) => void
+  part: Item | null
+  onPart: PickPart
   warnings: string[]
 }
 
-export const Settings = memo(function Settings({ scene, image, theme, edit, selected, warnings }: Props) {
+export const Settings = memo(function Settings({ scene, image, theme, edit, selected, onSelect, part, onPart, warnings }: Props) {
   const [imageError, setImageError] = useState<string | null>(null)
   const [allFour, setAllFour] = useState(true)
   const quad = scene.kind === 'quad'
+  const custom = scene.kind === 'custom' ? scene.custom : null
   const style = quad ? scene.quadStyles[selected] : scene.style
   const digital = style === 'digital'
   const withStyle = (s: Scene, v: Style): Scene =>
     s.kind === 'quad' ? { ...s, quadStyles: s.quadStyles.map((old, i) => (allFour || i === selected ? v : old)) } : { ...s, style: v }
+  // The first visit starts from the design on screen.
+  const withKind = (s: Scene, kind: SceneKind): Scene =>
+    kind === 'custom' ? { ...s, kind, custom: s.custom ?? unlock(s) } : { ...s, kind }
+  const restart = (from: 'single' | 'quad' | 'empty') => {
+    onPart(null)
+    onSelect(0)
+    edit((s) => ({ ...s, custom: from === 'empty' ? emptyFace() : unlock({ ...s, kind: from }) }))
+  }
   const uses = (v: Style) => (quad && allFour ? scene.quadStyles.every((s) => s === v) : style === v)
   // Bar and lettering follow the same "All four" choice as the style.
   const withLook = (s: Scene, patch: Partial<Reading>): Scene =>
@@ -105,17 +122,27 @@ export const Settings = memo(function Settings({ scene, image, theme, edit, sele
   return (
     <div className="settings">
       <Section title="Scene">
-        <div className="styles two">
+        <div className="styles">
           {KINDS.map((o) => (
-            <button key={o.value} aria-pressed={scene.kind === o.value} onClick={() => scene.kind !== o.value && set({ kind: o.value })}>
-              <Thumb scene={{ ...scene, kind: o.value }} theme={theme} image={image} />
+            <button key={o.value} aria-pressed={scene.kind === o.value} onClick={() => scene.kind !== o.value && edit((s) => withKind(s, o.value))}>
+              <Thumb scene={withKind(scene, o.value)} theme={theme} image={image} />
               {o.label}
             </button>
           ))}
         </div>
       </Section>
 
-      <Section title="Style">
+      {custom && <PartPanel face={custom} part={part} onPart={onPart} edit={edit} selected={selected} theme={theme} colors={scene.colors} />}
+      {custom && <Section title="Start again from">
+        <div className="buttons">
+          <button className="btn" onClick={() => restart('single')}>One gauge</button>
+          <button className="btn" onClick={() => restart('quad')}>Four readings</button>
+          <button className="btn" onClick={() => restart('empty')}>Empty screen</button>
+        </div>
+        <p className="hint">This replaces all your parts. Undo brings them back.</p>
+      </Section>}
+
+      {!custom && <Section title="Style">
         {quad && <Choice label="Change" value={allFour ? 'all' : 'one'} onChange={(v) => setAllFour(v === 'all')}
           options={[{ value: 'all', label: 'All four' }, { value: 'one', label: `Only ${PLACES[selected].toLowerCase()}` }]} />}
         <div className="styles">
@@ -148,9 +175,21 @@ export const Settings = memo(function Settings({ scene, image, theme, edit, sele
             </button>
           ))}
         </div>
-      </Section>
+      </Section>}
 
-      <Section title={quad ? `${PLACES[selected]} reading` : 'Reading'}>
+      <Section title={quad ? `${PLACES[selected]} reading` : custom ? 'Readings' : 'Reading'}>
+        {custom && <>
+          <div className="buttons" role="group" aria-label="Reading to edit">
+            {custom.readings.map((r, i) => (
+              <button key={i} className="btn" aria-pressed={i === selected} onClick={() => onSelect(i)}>{getSource(r.source).name}</button>
+            ))}
+            {custom.readings.length < MAX_READINGS && <button className="btn" onClick={() => {
+              onSelect(custom.readings.length)
+              edit((s) => ({ ...s, custom: addReading(s.custom!) }))
+            }}>Add reading</button>}
+          </div>
+          <p className="hint">The range and warnings below belong to the chosen reading. Up to {MAX_READINGS} fit on one face.</p>
+        </>}
         <div>
           <SelectField label="Show" value={reading.source} options={SOURCES.map((s) => ({ value: s.id, label: s.name }))}
             onChange={(v) => change((r) => ({ ...defaultReading(v as SourceId), font: r.font, bar: r.bar }))} />
@@ -162,6 +201,12 @@ export const Settings = memo(function Settings({ scene, image, theme, edit, sele
           <label htmlFor="name">Name on the gauge</label>
           <input id="name" value={reading.label} maxLength={12} autoComplete="off" onChange={(e) => setReading({ label: e.target.value }, `label-${selected}`)} />
         </div>
+        {custom && custom.readings.length > 1 && <div className="buttons">
+          <button className="btn" onClick={() => {
+            onSelect(0)
+            edit((s) => ({ ...s, custom: removeReading(s.custom!, selected) }))
+          }}>Remove {nameInText(source)} and its parts</button>
+        </div>}
       </Section>
 
       <Section title="Range" key={`range-${scene.kind}-${selected}`}>
@@ -208,8 +253,8 @@ export const Settings = memo(function Settings({ scene, image, theme, edit, sele
         <div className="colors">
           <ColorField label="Face" value={scene.colors[theme].face} onChange={(v) => setColor('face', v)} />
           <ColorField label="Markings" value={scene.colors[theme].marks} onChange={(v) => setColor('marks', v)} />
-          <ColorField label={quad ? (scene.quadStyles.every((s) => s === 'digital') ? 'Bars' : scene.quadStyles.includes('digital') ? 'Needles, bars' : 'Needles') : digital ? 'Bar' : 'Needle'} value={scene.colors[theme].live} onChange={(v) => setColor('live', v)} />
-          {(quad ? scene.quadStyles.some((s) => s !== 'analog') : style !== 'analog') && <ColorField label={quad ? 'Numbers' : 'Number'} value={scene.colors[theme].number} onChange={(v) => setColor('number', v)} />}
+          <ColorField label={custom ? 'Needles, bars' : quad ? (scene.quadStyles.every((s) => s === 'digital') ? 'Bars' : scene.quadStyles.includes('digital') ? 'Needles, bars' : 'Needles') : digital ? 'Bar' : 'Needle'} value={scene.colors[theme].live} onChange={(v) => setColor('live', v)} />
+          {(custom || (quad ? scene.quadStyles.some((s) => s !== 'analog') : style !== 'analog')) && <ColorField label={quad || custom ? 'Numbers' : 'Number'} value={scene.colors[theme].number} onChange={(v) => setColor('number', v)} />}
           <ColorField label="Warning" value={scene.colors[theme].warn} onChange={(v) => setColor('warn', v)} />
         </div>
       </Section>

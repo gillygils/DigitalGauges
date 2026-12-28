@@ -1,8 +1,9 @@
-// The editable settings of a scene: one gauge, or four readings at once.
+// The editable settings of a scene: one gauge, four readings at once, or parts placed freely.
 import { FONTS, type FontId } from './fonts.ts'
+import { MAX_ITEMS, MAX_READINGS, itemOk, type Item } from './items.ts'
 import { convert, getSource, getUnit, type SourceId } from './sources.ts'
 
-export type SceneKind = 'single' | 'quad'
+export type SceneKind = 'single' | 'quad' | 'custom'
 export type Style = 'analog' | 'digital' | 'combo'
 export type Theme = 'day' | 'night'
 /** How a digital gauge shows its bar. */
@@ -32,6 +33,12 @@ export interface Reading {
   bar: BarStyle
 }
 
+/** A design whose parts are placed freely. */
+export interface Custom {
+  readings: Reading[]
+  items: Item[]
+}
+
 export interface Scene {
   version: 2
   kind: SceneKind
@@ -42,17 +49,22 @@ export interface Scene {
   quad: Reading[]
   /** One style per quarter, in the same order. */
   quadStyles: Style[]
+  /** Empty until the user first builds their own. */
+  custom: Custom | null
   colors: Record<Theme, Palette>
   /** 480x480 picture as a data URL. */
   image: string | null
   imageDim: number
 }
 
-/** The readings on screen now. The other kind keeps its own for later. */
-export const activeReadings = (s: Scene): Reading[] => (s.kind === 'quad' ? s.quad : [s.single])
+/** The readings on screen now. The other kinds keep their own for later. */
+export const activeReadings = (s: Scene): Reading[] =>
+  s.kind === 'custom' && s.custom ? s.custom.readings : s.kind === 'quad' ? s.quad : [s.single]
 
 export const editReading = (s: Scene, index: number, make: (r: Reading) => Reading): Scene =>
-  s.kind === 'quad'
+  s.kind === 'custom' && s.custom
+    ? { ...s, custom: { ...s.custom, readings: s.custom.readings.map((r, i) => (i === index ? make(r) : r)) } }
+    : s.kind === 'quad'
     ? { ...s, quad: s.quad.map((r, i) => (i === index ? make(r) : r)) }
     : { ...s, single: make(s.single) }
 
@@ -93,7 +105,7 @@ export function defaultScene(): Scene {
   return {
     version: 2, kind: 'single', style: 'combo', single: defaultReading('boost'),
     quad: (['speed', 'rpm', 'boost', 'oil_pressure'] as const).map(defaultReading),
-    quadStyles: ['digital', 'digital', 'digital', 'digital'],
+    quadStyles: ['digital', 'digital', 'digital', 'digital'], custom: null,
     colors: structuredClone(PRESETS[0].colors), image: null, imageDim: 40,
   }
 }
@@ -140,6 +152,11 @@ function readingOk(r: Reading): boolean {
     r.warnHigh !== undefined && r.warnLow !== undefined && !rangeError(r) && !limitError(r)
 }
 
+const customOk = (c: Custom): boolean =>
+  Array.isArray(c?.readings) && c.readings.length >= 1 && c.readings.length <= MAX_READINGS && c.readings.every(readingOk) &&
+  Array.isArray(c.items) && c.items.length <= MAX_ITEMS && c.items.every((it) => itemOk(it, c.readings.length)) &&
+  new Set(c.items.map((it) => it.id)).size === c.items.length
+
 /** Version 1 had one reading, stored directly in the scene. */
 function upgrade(old: Record<string, unknown>): unknown {
   if (old?.version !== 1) return old
@@ -161,7 +178,7 @@ export function parseScene(text: string | null): Scene | null {
     s.single = fill(s.single)
     s.quad = s.quad.map(fill)
     const ok =
-      ['single', 'quad'].includes(s.kind) &&
+      ['single', 'quad', 'custom'].includes(s.kind) && (s.custom === null ? s.kind !== 'custom' : customOk(s.custom)) &&
       isStyle(s.style) && Array.isArray(s.quadStyles) && s.quadStyles.length === 4 && s.quadStyles.every(isStyle) &&
       readingOk(s.single) && Array.isArray(s.quad) && s.quad.length === 4 && s.quad.every(readingOk) &&
       (['day', 'night'] as const).every((t) =>

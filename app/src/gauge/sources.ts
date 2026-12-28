@@ -64,6 +64,9 @@ export const SOURCES: Source[] = [
 ]
 
 export const getSource = (id: SourceId): Source => SOURCES.find((s) => s.id === id)!
+/** A reading's name in the middle of a sentence. */
+export const nameInText = (s: Source): string => s.name.toLowerCase().replace('rpm', 'RPM')
+
 export const getUnit = (source: Source, id: string): Unit =>
   source.units.find((u) => u.id === id) ?? source.units[0]
 
