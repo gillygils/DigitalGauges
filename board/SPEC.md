@@ -169,11 +169,10 @@ with fault current under 10 mA [15].
 - **Boost sensor on order:** a generic 3-wire sensor (AliExpress 3256807564547543). Its supply
   voltage, output, range and pinout are unknown, so A0 above is not confirmed for it. Do not
   assume 5 V, and do not connect it to 12 V. **[OPEN]** Identify and measure it first.
-- **AFR controller:** budget about $50, not chosen. Candidates that suit A1 are the TinyWB module
-  (0-5 V for 10-20 AFR per one seller, needs a 5 V supply) and the 14point7 Spartan 3 Lite V2
-  (0-5 V for 10-20 AFR by default). Both use a Bosch LSU 4.9 sensor, usually sold separately.
-  Run the sensor's heater from its own fused 12 V feed, not from the gauge. **[OPEN]** TinyWB
-  supply current and wiring; no manual found yet.
+- **AFR source:** the owner already has a 52 mm wideband gauge kit with an LSU 4.9 sensor fitted
+  (sold as FHRHRY, Amazon B09N9CY37T), so no new controller is needed. Resellers list a 0-5 V
+  output for 10-20 AFR, which suits A1. **[OPEN]** Find the output wire in its manual, then
+  measure it against the gauge's own display before trusting the scale.
 - **Temperature sensors** usually change resistance, so each needs a resistor matched to it.
 - Use 0.1% resistors, and 100 nF from each ADC pin to ground. ADC range is +/-4.096 V.
 - **Faults:** 16 V on a sensor wire pushes about 1 mA into the ADC pin, and 35 V about 3 mA.
