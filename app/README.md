@@ -27,12 +27,12 @@ the finished files in `dist/`.
 - Range, units, warning limits, colors for day and night, face picture
 - Simulated values, automatic sweep, lost sensor, and an actual-size view
 - Readability warnings, undo and redo, automatic saving in the browser
+- Several named designs. Save one or all to a `.dgproj` file, and open it on another device
 
 ## Not built yet
 
 - The tach and speed scene
 - Sensor setup
-- Saving designs as files, and keeping more than one design
 - Making the face file and sending it to the gauge
 - iOS and Android apps
 
@@ -40,9 +40,9 @@ the finished files in `dist/`.
 
 | Folder | What it does |
 | --- | --- |
-| `src/gauge` | Readings, scene settings, parts, layout, drawing and checks. No interface code |
+| `src/gauge` | Readings, scene settings, parts, design files, layout, drawing and checks. No interface code |
 | `src/ui` | The editor screens |
-| `test` | Tests for `src/gauge` |
+| `test` | Tests for `src/gauge` and for saving |
 
 The look follows the RGB controller app: black page, white Instrument Sans, and color
 only from the gauge. The other fonts are Barlow Condensed, Oxanium, B612, Chakra Petch,

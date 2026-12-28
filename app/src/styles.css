@@ -28,6 +28,8 @@ header {
   padding: max(10px, env(safe-area-inset-top)) max(var(--gutter), env(safe-area-inset-right)) 10px max(var(--gutter), env(safe-area-inset-left));
 }
 h1 { font-size: 1.4rem; font-weight: 600; letter-spacing: -0.02em; white-space: nowrap; }
+h1 small { display: block; color: var(--muted); font-size: 0.9rem; font-weight: 400; letter-spacing: 0; overflow: hidden; text-overflow: ellipsis; }
+header .buttons { flex: none; }
 h2 { font-size: 1.4rem; font-weight: 600; letter-spacing: -0.02em; }
 h3 { font-size: 1.0625rem; font-weight: 600; }
 .banner { padding: 13px var(--gutter); background: #fff; color: #000; font-weight: 600; }
@@ -141,9 +143,20 @@ input[type='color']::-webkit-color-swatch { border: 0; border-radius: 50%; }
 input[type='color']::-moz-color-swatch { border: 0; border-radius: 50%; }
 .warnings { padding-left: 20px; display: grid; gap: 8px; font-size: 0.95rem; font-weight: 400; line-height: 1.4; }
 
+/* Designs: a panel on a PC, and the whole screen on a phone. */
+.designs { width: min(560px, 100%); max-width: none; max-height: min(86dvh, 860px); margin: auto; border: 0; border-radius: 28px; background: #0d0d0f; color: inherit; }
+.designs::backdrop { background: rgba(0, 0, 0, 0.7); }
+.designs-body { display: grid; gap: 18px; padding: 20px var(--gutter) max(24px, env(safe-area-inset-bottom)); }
+.designs-head { display: flex; align-items: center; justify-content: space-between; }
+.designs .styles span { width: 100%; overflow: hidden; text-overflow: ellipsis; text-align: center; overflow-wrap: anywhere; font-size: 0.95rem; }
+.designs .field { border-top: 0; }
+.designs .field > input { width: min(280px, 68%); text-align: left; }
+.btn.danger { background: var(--red); color: #000; }
+
 @media (max-width: 860px) {
   .app { height: auto; min-height: 100dvh; }
   main { display: block; }
+  header { padding-bottom: 14px; }
   /* The gauge stays in view while the settings scroll under it. */
   .stage { position: sticky; top: 0; z-index: 1; padding-block: 6px 4px; gap: 10px; box-shadow: 0 -12px #000; }
   .stage::after { content: ''; position: absolute; top: 100%; left: 0; right: 0; height: 12px; background: linear-gradient(#000, transparent); pointer-events: none; }
@@ -154,6 +167,10 @@ input[type='color']::-moz-color-swatch { border: 0; border-radius: 50%; }
   .sim { grid-template-columns: 1fr auto; align-items: center; column-gap: 14px; }
   .sim-head, .sim > .segmented { grid-column: 1 / -1; }
   .settings { padding-top: 14px; }
+}
+@media (max-width: 600px) {
+  .designs { height: 100dvh; max-height: none; border-radius: 0; background: #000; }
+  .designs-body { padding-top: max(14px, env(safe-area-inset-top)); }
 }
 @media (max-width: 480px) {
   h1 { font-size: 1.2rem; }

@@ -109,12 +109,13 @@ export function ColorField({ label, value, onChange }: { label: string; value: s
   )
 }
 
-export function FileButton({ children, onFile }: { children: ReactNode; onFile: (f: File) => void }) {
+/** Phones hide files with an ending they do not know, so an empty `accept` shows everything. */
+export function FileButton({ children, onFile, accept = 'image/*' }: { children: ReactNode; accept?: string; onFile: (f: File) => void }) {
   const input = useRef<HTMLInputElement>(null)
   return (
     <>
       <button className="btn" onClick={() => input.current!.click()}>{children}</button>
-      <input ref={input} type="file" accept="image/*" hidden
+      <input ref={input} type="file" accept={accept || undefined} hidden
         onChange={(e) => {
           const f = e.target.files?.[0]
           e.target.value = ''

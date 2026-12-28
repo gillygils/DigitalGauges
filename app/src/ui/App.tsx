@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useState } from 'react'
 import { checkScene } from '../gauge/checks.ts'
-import { activeReadings, defaultScene, type Theme } from '../gauge/scene.ts'
+import { activeReadings, type Theme } from '../gauge/scene.ts'
+import { Designs } from './Designs.tsx'
 import { Settings } from './Settings.tsx'
 import { Stage } from './Stage.tsx'
 import { useImage } from './images.ts'
 import { useScene } from './useScene.ts'
 
 export function App() {
-  const { scene, edit, saved, undo, redo, canUndo, canRedo } = useScene()
+  const { id, name, load, rename, scene, edit, saved, undo, redo, canUndo, canRedo } = useScene()
+  const [listing, setListing] = useState(false)
   const [theme, setTheme] = useState<Theme>('day')
   const [picked, setPicked] = useState(0)
   const selected = Math.min(picked, activeReadings(scene).length - 1)
@@ -28,6 +30,7 @@ export function App() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (listing) return
       const el = e.target as HTMLElement
       const typing = el instanceof HTMLInputElement && !['range', 'checkbox', 'color', 'file'].includes(el.type)
       if (typing || !(e.ctrlKey || e.metaKey)) return
@@ -39,12 +42,12 @@ export function App() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [undo, redo])
+  }, [undo, redo, listing])
 
   return (
     <div className="app">
       <header>
-        <h1>Gauge Studio</h1>
+        <h1>Gauge Studio<small>{name}</small></h1>
         <div className="buttons">
           <button className="round" aria-label="Undo" title="Undo" onClick={undo} disabled={!canUndo}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5 4 10l5 5M4 10h10a6 6 0 0 1 0 12h-2" transform="translate(0 -1.5)" /></svg>
@@ -52,16 +55,18 @@ export function App() {
           <button className="round" aria-label="Redo" title="Redo" onClick={redo} disabled={!canRedo}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5 5 5-5 5M20 10H10a6 6 0 0 0 0 12h2" transform="translate(0 -1.5)" /></svg>
           </button>
-          <button className="btn" onClick={() => edit(defaultScene)}>Start over</button>
+          <button className="btn" onClick={() => setListing(true)}>Designs</button>
         </div>
       </header>
-      {!saved && <p className="banner" role="alert">This design could not be saved in the browser. It will be lost when you close the page.</p>}
+      {!saved && <p className="banner" role="alert">This design could not be saved in the browser. It will be lost when you close the page. Open Designs and save it to a file.</p>}
       <main>
         <Stage scene={scene} image={image} theme={theme} onTheme={setTheme} selected={selected} onSelect={setPicked}
           part={part} onPart={pickPart} edit={edit} />
         <Settings scene={scene} image={image} theme={theme} edit={edit} selected={selected} onSelect={setPicked}
           part={part} onPart={pickPart} warnings={warnings} />
       </main>
+      {listing && <Designs current={{ id, name, scene }} saved={saved} onRename={rename} onClose={() => setListing(false)}
+        onLoad={(d) => { pickPart(null, 0); load(d) }} />}
     </div>
   )
 }

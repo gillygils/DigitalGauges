@@ -1,7 +1,5 @@
-import { memo, useEffect, useRef, useState } from 'react'
-import { SIZE } from '../gauge/layout.ts'
+import { memo, useState } from 'react'
 import { FONTS } from '../gauge/fonts.ts'
-import { GaugePainter } from '../gauge/render.ts'
 import {
   BARS, PRESETS, activeReadings, defaultReading, editReading, limitError, rangeError, withUnit,
   type Palette, type Reading, type Scene, type SceneKind, type Style, type Theme,
@@ -13,6 +11,7 @@ import { addReading, emptyFace, removeReading, unlock } from '../gauge/edit.ts'
 import { Choice, ColorField, FileButton, NumberField, Range, Section, SelectField, Switch } from './fields.tsx'
 import type { PickPart } from './PartEditor.tsx'
 import { PartPanel } from './PartPanel.tsx'
+import { Thumb } from './Thumb.tsx'
 import { importImage } from './images.ts'
 import type { Edit } from './useScene.ts'
 
@@ -22,22 +21,6 @@ const STYLES: { value: Style; label: string }[] = [
 
 const KINDS: { value: SceneKind; label: string }[] = [{ value: 'single', label: 'One gauge' }, { value: 'quad', label: 'Four readings' }, { value: 'custom', label: 'Build your own' }]
 const PLACES = ['Top left', 'Top right', 'Bottom left', 'Bottom right']
-
-function Thumb({ scene, theme, image }: { scene: Scene; theme: Theme; image: HTMLImageElement | null }) {
-  const ref = useRef<HTMLCanvasElement>(null)
-  // Small pictures can wait, so dragging a color stays smooth on the main gauge.
-  useEffect(() => {
-    const later = setTimeout(() => {
-    const frames = activeReadings(scene).map((r) => {
-      const v = r.min + (r.max - r.min) * 0.6
-      return { shown: v, value: v, alerts: { high: false, low: false } }
-    })
-    new GaugePainter(scene, theme, image).paint(ref.current!.getContext('2d', { willReadFrequently: true })!, frames)
-    }, 60)
-    return () => clearTimeout(later)
-  }, [scene, theme, image])
-  return <canvas ref={ref} width={SIZE} height={SIZE} aria-hidden="true" />
-}
 
 interface Props {
   scene: Scene

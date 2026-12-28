@@ -87,8 +87,8 @@ decides it is night is a firmware and wiring decision.
 - a warning shown by color alone
 - anything outside the visible circle
 
-**Saving.** Two files: an editable project (`.dgproj`) and the finished face for
-the gauge (`.dgf`).
+**Saving.** Two files: an editable project (`.dgproj`, done) and the finished face for
+the gauge (`.dgf`). A `.dgproj` file is JSON with one or more named designs, pictures included.
 
 **Left out of version 1:** image needles, animations, peak hold, live car data in
 the app, accounts, cloud storage and a face-sharing library.
@@ -361,7 +361,7 @@ use another 921,600. Together that is about 1.8 MB of the 8 MB.
 1. **Done:** touch-friendly canvas and simulated values, with the single gauge scene in
    analog, digital and combo.
 2. Four-reading scene **(done)**, Build your own **(done)**, day and night **(done)**,
-   readability checks **(done)**, tach and speed scene, gradient backgrounds, project saving.
+   readability checks **(done)**, project saving **(done)**, tach and speed scene, gradient backgrounds.
 3. `.dgf` export, with a checker that reads the file back and redraws it.
 4. USB sending, once the firmware can receive.
 5. Wi-Fi sending, then the iOS and Android apps.
