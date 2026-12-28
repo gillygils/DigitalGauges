@@ -17,4 +17,4 @@
 - Exact sensors and their output ranges
 - Number of analog inputs
 - Vehicle make, model and year
-- Dev board with add-on boards, or a custom PCB
+- Ready-made boards first, or straight to the two-board custom design
