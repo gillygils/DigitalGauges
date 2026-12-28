@@ -2,9 +2,9 @@
 
 | Folder | What it is |
 | --- | --- |
-| [gauge](gauge) | The gauge program. Shows faces from the design app, with simulated readings for now |
+| [gauge](gauge) | The gauge program. Shows faces from the design app, with readings from sensors and CAN |
 | [faces](faces) | Sample faces, made with the app's own drawing code |
-| [tools](tools) | `send_face.html` sends a face over USB. `export_face.ts` turns an app scene into a face file |
+| [tools](tools) | `gauge_tool.html` sends faces, sets up sensors and CAN, and shows live readings, over USB. `export_face.ts` turns an app scene into a face file |
 | [test](test) | Checks that run on a PC, without the gauge |
 | [display_test](display_test) | First test of the screen and its wiring |
 | [lvgl_test](lvgl_test) | Speed test that compared LVGL with our own drawing |
@@ -15,7 +15,7 @@
 2. Under Tools set Board **ESP32S3 Dev Module**, Flash Mode **QIO 80MHz**, Flash Size **16MB**,
    PSRAM **OPI PSRAM**, USB CDC On Boot **Disabled**.
 3. Upload through the board's **UART** port.
-4. Open `tools/send_face.html` in Chrome or Edge, click **Connect** and pick a file from `faces`.
+4. Open `tools/gauge_tool.html` in Chrome or Edge, click **Connect** and pick a file from `faces`.
 
 Keep the project in a short folder such as `C:\Gauges`. Brackets in the folder name, as in
 `Downloads\something (1)`, stop the build on Windows.
@@ -32,7 +32,7 @@ At the 16 MHz screen clock the screen refreshes 52.7 times a second, so each fra
 | 4 needles and 4 numbers | 32.3 ms, 24.9 fps | 3.4 ms, 52.7 fps |
 
 So the gauge draws faces itself and does not use LVGL. The gauge program has not been measured yet.
-It reports its speed every 5 seconds, and `send_face.html` shows it.
+It reports its speed every 5 seconds, and `gauge_tool.html` shows it.
 
 ## Face files
 
@@ -64,8 +64,60 @@ the same as the app's preview.
 5. **Switching faces:** by message for now. A button is undecided.
 6. **Night colors:** by message for now. Backlight brightness is undecided.
 7. **Missing data:** the `nodata` mark above.
-8. **Sensor setup:** not designed yet. 896 KB of flash is set aside for settings.
+8. **Sensor setup:** built, see below.
 9. **LVGL:** not used for faces, so the app's preview does not need it.
+
+## Readings
+
+| Source | From a sensor | From standard OBD2 |
+| --- | --- | --- |
+| Boost | Any 0-5 V sensor | Manifold pressure minus outside air. Tops out near 22 psi, because one byte cannot count higher |
+| AFR (`lambda`) | A wideband gauge's 0-5 V output | Only if the car has a wideband sensor and reports it |
+| Speed, RPM, coolant, battery | Battery through its own divider | Yes, if the car offers it |
+| Fuel pressure | 0-5 V sensor | Few cars |
+| Oil pressure | 0-5 V sensor | No standard reading. It may be in the car's own messages |
+
+- A sensor wins over the car's own messages, which win over OBD2.
+- A reading that is missing, too old or outside its healthy voltage shows as no data, never as a number.
+- A new gauge shows made-up readings until a setup is saved. Real and made-up ones are never mixed.
+- Sensor inputs are read about 60 times a second. OBD2 answers one question at a time, so it asks only for
+  what the face shows.
+
+**CAN is off until you turn it on.** It first listens silently for the car's speed (500 or 250 kbit/s). If it hears
+something it cannot understand, it never sends. In OBD2 mode it only sends requests to read current data
+(service 01). It cannot clear codes or change anything. Listen mode never sends at all.
+
+**Not tested on hardware:** the ADS1115 boards, the CAN transceiver, a real car, and the real AFR and boost sensors.
+0-5 V for 10-20 AFR comes from resellers and must be compared with the AFR gauge's own display.
+
+## Car setup
+
+JSON of up to 3900 bytes. It belongs to the car, not to a face. All values are in the draft contract's base units (kPa, lambda, °C, km/h).
+
+```json
+{
+  "version": 1,
+  "demo": false,
+  "inputs": [
+    { "chip": 0, "pin": 1, "source": "lambda", "divider": 1.666667,
+      "points": [[0, 0.680272], [5, 1.360544]], "zero": 0,
+      "minVolts": 0.05, "maxVolts": 4.95, "smoothMs": 50, "ratiometric": false }
+  ],
+  "can": {
+    "mode": "obd",
+    "signals": [
+      { "source": "oil_pressure", "id": 496, "extended": false, "byte": 4, "bytes": 2,
+        "little": false, "signed": false, "scale": 0.05, "offset": 0, "timeoutMs": 1000 }
+    ]
+  }
+}
+```
+
+- **Inputs:** `chip` 0 to 2 are the ADS1115 boards at 0x48, 0x49 and 0x4A. Volts are at the sensor, before the
+  divider. `points` are 2 to 16 pairs of volts and value, with rising volts. `zero` is taken off the value.
+- **Absolute pressure sensors** need `zero` set to the engine-off reading, which the tool's zero button does.
+- **`"source": "supply"`** measures the sensors' 5 V. Sensors marked `ratiometric` are corrected with it.
+- **CAN:** `mode` is `off`, `listen` or `obd`.
 
 ## Messages
 
@@ -77,16 +129,27 @@ Lines of text ending in a newline, at 921600 baud. The gauge's messages start wi
 | `@SEND <bytes> <crc32 in hex>` | `@READY <block size>`, then see below |
 | `@SHOW <slot>`, `@DELETE <slot>` | `@DONE` |
 | `@NIGHT 0` or `1` | `@DONE` |
+| `@GETSETUP` | `@CURRENT {...}`, the car setup |
+| `@SETUP <bytes> <crc32 in hex>` | Like `@SEND`, for a car setup. Ends with `@SAVED 0` |
+| `@LIVE 1`, repeat at least every 5 seconds | `@LIVE {...}` about 6 times a second |
+| `@WATCH 1`, repeat at least every 5 seconds | `@MSG` and `@PID` lines as they change |
 | `@LOST 0` or `1`, pretends the sensors are gone | `@DONE` |
 
 After `@READY`, send the file in blocks, each followed by its own CRC-32 (4 bytes, low byte first). Wait
 for `@OK <block>` before sending the next, or send the same block again after `@RETRY <block>`. The gauge asks
 again after 3 seconds of silence. After the last block it answers `@SAVING`, then `@SAVED <slot>`.
 
+`@LIVE` has `demo`, `values` and `from` (in the order speed, rpm, coolant_temp, boost, lambda, fuel_pressure, oil_pressure,
+battery), `volts` at each of the 12 ADC pins before the divider is undone, and `can` with `state`, `kbps`, `frames` and
+`pids`, the OBD2 readings the car offers. `null` means no data. `from` is `demo`, `sensor`, `can`, `obd` or empty.
+
+`@MSG <id in hex> <s or l> <data in hex> <count>` is a message from the car, with a short or long id.
+`@PID <code in hex> <data in hex>` is a raw OBD2 answer.
+
 Any request can get `@ERROR <reason>` instead. The old face then stays. `@FPS <frames a second> <slowest ms>`
 arrives every 5 seconds.
 
 ## Tests
 
-`test/face_test.cpp` and `test/link_test.mjs` say at the top how to run them.
+`test/face_test.cpp`, `test/car_test.cpp` and `test/link_test.mjs` say at the top how to run them.
 `tools/make_samples.mjs` rebuilds the sample faces.

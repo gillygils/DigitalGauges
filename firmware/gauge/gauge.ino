@@ -1,15 +1,19 @@
-// The gauge. Shows faces made by the design app, with simulated readings for now.
+// The gauge. Shows faces made by the design app, with readings from sensors and CAN.
+// Until a car setup is saved it shows made-up readings.
 //
 // Arduino IDE settings: Board "ESP32S3 Dev Module", Flash Mode "QIO 80MHz",
 // Flash Size "16MB", PSRAM "OPI PSRAM", USB CDC On Boot "Disabled".
 //
-// Send faces from the PC with firmware/tools/send_face.html. No extra libraries.
+// Send faces and set up sensors from the PC with firmware/tools/gauge_tool.html.
+// No extra libraries.
 
 #include <Arduino.h>
 #include "esp_heap_caps.h"
 #include "panel.h"
 #include "draw.h"
 #include "store.h"
+#include "hardware.h"
+#include "esp_log.h"
 #include "link.h"
 
 static const uint32_t PIXEL_CLOCK_HZ = 16000000;  // 18 MHz glitched on jumper wires
@@ -31,13 +35,88 @@ static void halt(const char *msg) {
 
 // ---------- readings ----------
 
-// Simulated until the CAN and sensor code exists. Same order and units as SOURCE_NAMES.
-static void readSources(float *v) {
+static Preferences setupPrefs;
+static Setup setup_;            // only loop() uses it
+static char setupText[MAX_SETUP_BYTES + 1] = "";
+enum Origin : uint8_t { FROM_NOWHERE, FROM_DEMO, FROM_SENSOR, FROM_SIGNAL, FROM_OBD };
+static const char *const ORIGIN_NAMES[] = {"", "demo", "sensor", "can", "obd"};
+static float readings[SOURCE_COUNT];
+static Origin origins[SOURCE_COUNT];
+
+static void demoReadings() {
   static const float LOW_END[] = {0, 800, 60, -70, 0.78f, 220, 70, 11.4f};
   static const float HIGH_END[] = {230, 7400, 118, 175, 1.2f, 480, 560, 15.4f};
   float t = millis() / 1000.0f;
-  for (int i = 0; i < SOURCE_COUNT; i++)
-    v[i] = lostSensors ? NAN : LOW_END[i] + (HIGH_END[i] - LOW_END[i]) * (0.5f - 0.5f * cosf(t * (0.6f + 0.07f * i) + i));
+  for (int i = 0; i < SOURCE_COUNT; i++) {
+    readings[i] = LOW_END[i] + (HIGH_END[i] - LOW_END[i]) * (0.5f - 0.5f * cosf(t * (0.6f + 0.07f * i) + i));
+    origins[i] = FROM_DEMO;
+  }
+}
+
+// Fills `readings`. A sensor wins over CAN. NAN means no data. Real and made-up
+// readings are never mixed.
+static void readSources() {
+  if (setup_.demo) {
+    demoReadings();
+  } else {
+    float volts[ADC_INPUTS];
+    bool hasSensor[SOURCE_COUNT] = {};
+    for (int i = 0; i < ADC_INPUTS; i++) volts[i] = adcSmooth[i];
+    for (float &v : readings) v = NAN;
+    xSemaphoreTake(carLock, portMAX_DELAY);
+    uint32_t now = millis();
+    for (int i = 0; i < SOURCE_COUNT; i++) {
+      bool own;
+      readings[i] = car.value(i, now, own);
+      origins[i] = own ? FROM_SIGNAL : isnan(readings[i]) ? FROM_NOWHERE : FROM_OBD;
+    }
+    xSemaphoreGive(carLock);
+    sensorValues(setup_, volts, readings, hasSensor);
+    for (int i = 0; i < SOURCE_COUNT; i++)
+      if (hasSensor[i]) origins[i] = FROM_SENSOR;
+  }
+  if (lostSensors)
+    for (float &v : readings) v = NAN;
+}
+
+static bool liveOn = false, watchOn = false;
+static uint32_t liveAt = 0, watchAt = 0;
+
+// Asks the car only for what the face shows and no sensor gives, which keeps those fast.
+static void updateWanted() {
+  uint32_t want = 0;
+  if (liveOn) want = (1u << SOURCE_COUNT) - 1;
+  else if (faceData)
+    for (int i = 0; i < face.channelCount; i++) want |= 1u << face.channels[i].source;
+  for (int i = 0; i < setup_.inputCount; i++)
+    if (setup_.inputs[i].source < SOURCE_COUNT) want &= ~(1u << setup_.inputs[i].source);
+  xSemaphoreTake(carLock, portMAX_DELAY);
+  car.want(want);
+  car.watch(watchOn);
+  xSemaphoreGive(carLock);
+}
+
+static void applySetup(const Setup &s) {
+  setup_ = s;
+  for (int i = 0; i < ADC_INPUTS; i++) adcSmoothMs[i] = 0;
+  for (int i = 0; i < s.inputCount; i++) adcSmoothMs[s.inputs[i].input] = s.inputs[i].smoothMs;
+  xSemaphoreTake(carLock, portMAX_DELAY);
+  car.configure(s, millis());
+  xSemaphoreGive(carLock);
+  updateWanted();
+}
+
+static void loadSetup() {
+  static Setup s;
+  static SetupReader reader;
+  setupPrefs.begin("setup", false);
+  size_t n = setupPrefs.getBytesLength("json");
+  if (n && n <= MAX_SETUP_BYTES) setupPrefs.getBytes("json", setupText, n);
+  s = {};
+  // A new gauge shows made-up readings. A damaged setup shows none.
+  if (!n) s.demo = true;
+  else if (reader.read(setupText, strlen(setupText), s)) s = {};
+  applySetup(s);
 }
 
 // ---------- showing faces ----------
@@ -51,9 +130,8 @@ static void fillScreen(uint16_t color) {
 }
 
 static void redrawAll() {
-  float v[SOURCE_COUNT];
-  readSources(v);
-  drawer.update(v, 1000, nightMode);
+  readSources();
+  drawer.update(readings, 1000, nightMode);
   for (int k = 0; k < 2; k++) {
     int back = onScreen ^ 1;
     drawer.drawAll(fb[back], back);
@@ -74,6 +152,7 @@ static const char *useFace(uint8_t *data, uint32_t size) {
   free(faceData);
   faceData = data;
   drawer.setFace(&face);
+  updateWanted();
   redrawAll();
   return nullptr;
 }
@@ -134,7 +213,6 @@ struct Host : LinkHost {
     if (!p) link->say("@ERROR the gauge is out of memory");
     return p;
   }
-  void faceCancelled(uint8_t *data) override { free(data); }
 
   void faceArrived(uint8_t *data, uint32_t size) override {
     // The new face is checked before anything is changed.
@@ -159,6 +237,49 @@ struct Host : LinkHost {
     currentSlot = slot;
     store.choose(slot);
     link->say("@SAVED %d", slot);
+  }
+
+  void setupArrived(uint8_t *data, uint32_t size) override {
+    static Setup s;
+    static SetupReader reader;
+    static char text[MAX_SETUP_BYTES + 1];
+    for (uint32_t i = 0; i < size; i++) text[i] = data[i] < 32 ? ' ' : (char)data[i];
+    text[size] = 0;
+    free(data);
+    const char *error = reader.read(text, size, s);
+    if (error) {
+      link->say("@ERROR %s", error);
+      return;
+    }
+    fillScreen(0);  // writing flash disturbs the picture
+    bool saved = setupPrefs.putBytes("json", text, size) == size;
+    delay(50);
+    if (saved) {
+      strcpy(setupText, text);
+      applySetup(s);
+    }
+    if (faceData) redrawAll();
+    if (saved) link->say("@SAVED 0");
+    else link->say("@ERROR the setup could not be saved");
+  }
+  void sendSetup() override {
+    Serial.print("@CURRENT ");
+    Serial.print(setupText[0] ? setupText : "{\"version\":1,\"demo\":true,\"inputs\":[],\"can\":{\"mode\":\"off\",\"signals\":[]}}");
+    Serial.print("\n");
+  }
+  void live(bool on) override {
+    liveAt = millis();
+    if (liveOn != on) {
+      liveOn = on;
+      updateWanted();
+    }
+  }
+  void watch(bool on) override {
+    watchAt = millis();
+    if (watchOn != on) {
+      watchOn = on;
+      updateWanted();
+    }
   }
 
   void show(int slot) override {
@@ -206,17 +327,105 @@ static void readSerial() {
   pcLink.tick(millis());
 }
 
+// ---------- live readings for the PC ----------
+
+static void printNumber(float v, int decimals) {
+  if (isnan(v)) Serial.print("null");
+  else Serial.printf("%.*f", decimals, v);
+}
+
+static void sendLive() {
+  Serial.printf("@LIVE {\"demo\":%s,\"values\":[", setup_.demo ? "true" : "false");
+  for (int i = 0; i < SOURCE_COUNT; i++) {
+    if (i) Serial.print(',');
+    printNumber(readings[i], 4);
+  }
+  Serial.print("],\"from\":[");
+  for (int i = 0; i < SOURCE_COUNT; i++) Serial.printf("%s\"%s\"", i ? "," : "", ORIGIN_NAMES[origins[i]]);
+  Serial.print("],\"volts\":[");
+  for (int i = 0; i < ADC_INPUTS; i++) {
+    if (i) Serial.print(',');
+    printNumber(adcSmooth[i], 4);
+  }
+  bool has[128];
+  xSemaphoreTake(carLock, portMAX_DELAY);
+  const char *state = CAR_STATE_NAMES[car.status()];
+  int kbps = car.kbps();
+  uint32_t frames = car.received();
+  bool connected = car.status() == CAR_CONNECTED;
+  for (int i = 0; i < 128; i++) has[i] = connected && i % 32 && car.supports(i);
+  xSemaphoreGive(carLock);
+  Serial.printf("],\"can\":{\"state\":\"%s\",\"kbps\":%d,\"frames\":%u,\"pids\":[", state, kbps, (unsigned)frames);
+  bool first = true;
+  for (int i = 0; i < 128; i++)
+    if (has[i]) {
+      Serial.printf("%s%d", first ? "" : ",", i);
+      first = false;
+    }
+  Serial.print("]}}\n");
+}
+
+// Sends what changed on CAN, a limited number at a time so it cannot swamp the link.
+static void sendWatched() {
+  static SeenMessage out[24];
+  static int next = 0;
+  static uint8_t answers[128][4], lengths[128];
+  int n = 0;
+  xSemaphoreTake(carLock, portMAX_DELAY);
+  int count = car.seenCount();
+  for (int i = 0; i < count && n < 24; i++) {
+    if (next >= count) next = 0;
+    SeenMessage &m = car.seenAt(next++);
+    if (!m.fresh) continue;
+    m.fresh = false;
+    out[n++] = m;
+  }
+  for (int i = 0; i < 128; i++) lengths[i] = car.takePid(i, answers[i]);
+  xSemaphoreGive(carLock);
+  for (int i = 0; i < n; i++) {
+    Serial.printf("@MSG %X %c ", (unsigned)out[i].frame.id, out[i].frame.extended ? 'l' : 's');
+    for (int k = 0; k < out[i].frame.len; k++) Serial.printf("%02X", out[i].frame.data[k]);
+    Serial.printf(" %u\n", (unsigned)out[i].count);
+  }
+  for (int i = 0; i < 128; i++) {
+    if (!lengths[i]) continue;
+    Serial.printf("@PID %02X ", i);
+    for (int k = 0; k < lengths[i]; k++) Serial.printf("%02X", answers[i][k]);
+    Serial.print('\n');
+  }
+}
+
+static void reportToPc() {
+  static uint32_t liveSent = 0, watchSent = 0;
+  uint32_t now = millis();
+  // The PC repeats its request, so a pulled cable ends the reports.
+  if (liveOn && now - liveAt > 5000) host.live(false);
+  if (watchOn && now - watchAt > 5000) host.watch(false);
+  if (pcLink.receiving()) return;
+  if (liveOn && now - liveSent >= 150) {
+    liveSent = now;
+    sendLive();
+  } else if (watchOn && now - watchSent >= 150) {
+    watchSent = now;
+    sendWatched();
+  }
+}
+
 // ---------- main ----------
 
 void setup() {
   host.link = &pcLink;
+  esp_log_level_set("*", ESP_LOG_NONE);  // missing sensor chips would fill the link with errors
   Serial.setRxBufferSize(16384);
+  Serial.setTxBufferSize(8192);  // so sending never delays a frame
   Serial.begin(SERIAL_BAUD);
   delay(300);
   if (!psramFound()) halt("no PSRAM. Set Tools > PSRAM > OPI PSRAM and upload again.");
   if (!store.begin()) halt("the face storage is missing. Upload the whole gauge folder again.");
   esp_err_t err = startPanel(PIXEL_CLOCK_HZ);
   if (err != ESP_OK) halt(esp_err_to_name(err));
+  if (!startHardware()) halt("not enough memory for the sensor and CAN tasks");
+  loadSetup();
   int slot = store.chosen();
   if (slot >= 0) showSlot(slot);
   Serial.println(faceData ? "Gauge ready" : "Gauge ready, no faces stored yet");
@@ -224,6 +433,8 @@ void setup() {
 
 void loop() {
   readSerial();
+  readSources();
+  reportToPc();
   if (!faceData) {
     drawWaiting();
     return;
@@ -233,10 +444,8 @@ void loop() {
   uint32_t start = micros();
   float ms = (start - last) / 1000.0f;
   last = start;
-  float v[SOURCE_COUNT];
-  readSources(v);
   int back = onScreen ^ 1;
-  drawer.update(v, ms > 200 ? 200 : ms, nightMode);
+  drawer.update(readings, ms > 200 ? 200 : ms, nightMode);
   drawer.drawChanges(fb[back], back);
   uint32_t took = micros() - start;
   if (took > worst) worst = took;

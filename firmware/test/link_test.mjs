@@ -1,4 +1,4 @@
-// Tests tools/send_face.html against the gauge's real link code, with some data
+// Tests tools/gauge_tool.html against the gauge's real link code, with some data
 // damaged or lost on the way. Needs Playwright.
 //   g++ -I<cjson> -I../gauge fake_gauge.cpp <cjson>/cJSON.c -o fake_gauge
 //   node link_test.mjs ./fake_gauge [screenshot.png]
@@ -41,7 +41,7 @@ await page.addInitScript(() => {
 })
 page.on('dialog', (d) => d.accept())
 page.on('pageerror', (e) => { throw e })
-await page.goto('file://' + here('../tools/send_face.html'))
+await page.goto('file://' + here('../tools/gauge_tool.html'))
 const status = (text) => page.locator('#status', { hasText: text }).waitFor({ timeout: 25000 })
 
 await page.click('#connect')
@@ -71,6 +71,45 @@ assert.equal(await page.locator('#faces li').count(), 1)
 await page.check('#night')
 await page.waitForTimeout(300)
 assert.equal(await page.locator('#status.bad').count(), 0)
+
+// Sensors
+await page.click('#tab-sensors')
+await page.click('#add-afr')
+await page.locator('.card .big', { hasText: '14.7 AFR' }).waitFor()  // 1.41 V at the chip is 2.35 V at the sensor
+await page.click('#add-boost')
+assert.equal(await page.locator('#inputs .card').count(), 2)
+const boost = page.locator('#inputs .card').nth(1)
+await boost.getByLabel('Use live volts for point 1').click()
+await boost.locator('.big', { hasText: '0.0 psi' }).waitFor()
+await boost.getByLabel('Point 1 psi').fill('-14.7')
+await boost.getByLabel('Point 1 psi').press('Tab')
+await boost.locator('.big', { hasText: '-14.7 psi' }).waitFor()
+await boost.getByText('Set zero').click()
+await status('too far from zero')
+if (process.argv[3]) await page.screenshot({ path: process.argv[3].replace('.png', '-sensors.png'), fullPage: true })
+await page.locator('#sensors-panel .save').click()
+await status('Saved to the gauge')
+
+// The car
+await page.click('#tab-car')
+await page.locator('#pids tr', { hasText: 'Engine RPM' }).locator('td', { hasText: '1726' }).waitFor()
+await page.locator('#messages tr', { hasText: '3E9' }).waitFor()
+await page.locator('#values tr', { hasText: 'Air/fuel' }).locator('td', { hasText: 'Sensor' }).waitFor()
+await page.selectOption('#can-mode', 'obd')
+await page.click('#add-signal')
+await page.getByLabel('Message ID').fill('1F0')
+await page.getByLabel('First byte').fill('7')
+await page.getByLabel('First byte').press('Tab')
+await page.locator('#car-panel .save').first().click()
+await status('outside the message')
+await page.getByLabel('First byte').fill('4')
+await page.getByLabel('First byte').press('Tab')
+await page.locator('#car-panel .save').first().click()
+await status('Saved to the gauge')
+assert.equal(await page.inputValue('#can-mode'), 'obd')
+assert.equal(await page.getByLabel('Message ID').inputValue(), '1F0')
+await page.waitForTimeout(600)
+if (process.argv[3]) await page.screenshot({ path: process.argv[3].replace('.png', '-car.png'), fullPage: true })
 console.log(`link test passed, ${retries} blocks sent again`)
 gauge.kill()
 await browser.close()

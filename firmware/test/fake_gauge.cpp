@@ -16,7 +16,7 @@ struct Host : LinkHost {
   bool isNight = false;
   void send(const char *t) override { printf("%s\n", t); }
   void describe() override {
-    printf("@GAUGE {\"link\":1,\"format\":1,\"screen\":[480,480],\"maxBytes\":%u,\"slots\":8,\"current\":%d,\"night\":%s,\"faces\":[",
+    printf("@GAUGE {\"link\":2,\"format\":1,\"screen\":[480,480],\"maxBytes\":%u,\"slots\":8,\"current\":%d,\"night\":%s,\"faces\":[",
            MAX_FACE_BYTES, current, isNight ? "true" : "false");
     const char *comma = "";
     for (auto &f : faces) {
@@ -26,7 +26,30 @@ struct Host : LinkHost {
     printf("]}\n");
   }
   uint8_t *faceBuffer(uint32_t n) override { return (uint8_t *)malloc(n); }
-  void faceCancelled(uint8_t *d) override { free(d); }
+  std::string setup = "{\"version\":1,\"demo\":true}";
+  bool isLive = false, isWatching = false;
+  void setupArrived(uint8_t *d, uint32_t n) override {
+    static Setup s;
+    std::string text((char *)d, n);
+    free(d);
+    const char *e = SetupReader().read(text.c_str(), n, s);
+    if (e) {
+      printf("@ERROR %s\n", e);
+      return;
+    }
+    setup = text;
+    printf("@SAVED 0\n");
+  }
+  void sendSetup() override { printf("@CURRENT %s\n", setup.c_str()); }
+  void live(bool on) override { isLive = on; }
+  void watch(bool on) override { isWatching = on; }
+  void report() {
+    if (isLive)
+      printf("@LIVE {\"demo\":false,\"values\":[88,1726,90,null,1,null,null,14.1],\"from\":[\"obd\",\"obd\",\"obd\",\"\",\"sensor\",\"\",\"\",\"obd\"],"
+             "\"volts\":[0.6,1.41,0.5,0.5,null,null,null,null,null,null,null,null],"
+             "\"can\":{\"state\":\"connected\",\"kbps\":500,\"frames\":1234,\"pids\":[5,12,13,51,66,99]}}\n");
+    if (isWatching) printf("@MSG 1F0 s 0102FF3810270708 55\n@MSG 3E9 s 00112233 7\n@PID 0C 1AF8\n@PID 05 82\n@PID 63 0190\n");
+  }
   void faceArrived(uint8_t *d, uint32_t n) override {
     static Face f;
     const char *e = FaceReader().read(d, n, f);
@@ -68,5 +91,10 @@ int main() {
       link.feed(in, n, now());
     }
     link.tick(now());
+    static uint32_t last = 0;
+    if (!link.receiving() && now() - last > 150) {
+      last = now();
+      host.report();
+    }
   }
 }

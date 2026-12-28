@@ -4,9 +4,9 @@
 #pragma once
 #include <stdarg.h>
 #include <stdlib.h>
-#include "face.h"
+#include "setup.h"
 
-static const int LINK_VERSION = 1;
+static const int LINK_VERSION = 2;
 static const uint32_t LINK_BLOCK = 4096;
 static const uint32_t LINK_TIMEOUT_MS = 3000;
 
@@ -16,7 +16,10 @@ struct LinkHost {
   virtual void describe() = 0;                              // answer HELLO
   virtual uint8_t *faceBuffer(uint32_t size) = 0;           // null if there is no room
   virtual void faceArrived(uint8_t *data, uint32_t size) = 0;  // now owns the buffer
-  virtual void faceCancelled(uint8_t *data) = 0;
+  virtual void setupArrived(uint8_t *data, uint32_t size) = 0;  // now owns the buffer
+  virtual void sendSetup() = 0;
+  virtual void live(bool on) = 0;
+  virtual void watch(bool on) = 0;
   virtual void show(int slot) = 0;
   virtual void remove(int slot) = 0;
   virtual void night(bool on) = 0;
@@ -27,7 +30,7 @@ class Link {
  public:
   explicit Link(LinkHost &h) : host(h) {}
 
-  bool receiving() const { return face != nullptr; }
+  bool receiving() const { return incoming != nullptr; }
 
   void say(const char *format, ...) {
     char text[160];
@@ -42,7 +45,7 @@ class Link {
   void feed(const uint8_t *p, size_t n, uint32_t now) {
     if (n) lastByte = now;
     while (n) {
-      if (face) {
+      if (incoming) {
         uint32_t want = blockSize() + 4, take = want - filled;
         if (take > n) take = n;
         memcpy(block + filled, p, take);
@@ -68,7 +71,7 @@ class Link {
 
   // Asks again for a block that never finished, and gives up after a few tries.
   void tick(uint32_t now) {
-    if (!face || now - lastByte < LINK_TIMEOUT_MS) return;
+    if (!incoming || now - lastByte < LINK_TIMEOUT_MS) return;
     lastByte = now;
     if (++tries > 3) {
       cancel("the transfer stopped");
@@ -83,7 +86,8 @@ class Link {
   char line[80];
   size_t length = 0;
   bool overflow = false;
-  uint8_t *face = nullptr;
+  uint8_t *incoming = nullptr;  // from malloc
+  bool isSetup = false;
   uint32_t size = 0, received = 0, crc = 0, filled = 0, lastByte = 0;
   int tries = 0;
   uint8_t block[LINK_BLOCK + 4];
@@ -91,9 +95,9 @@ class Link {
   uint32_t blockSize() const { return size - received < LINK_BLOCK ? size - received : LINK_BLOCK; }
 
   void cancel(const char *why) {
-    uint8_t *was = face;
-    face = nullptr;
-    host.faceCancelled(was);
+    uint8_t *was = incoming;
+    incoming = nullptr;
+    free(was);
     say("@ERROR %s", why);
   }
 
@@ -107,18 +111,31 @@ class Link {
       return;
     }
     tries = 0;
-    memcpy(face + received, block, n);
+    memcpy(incoming + received, block, n);
     received += n;
     say("@OK %u", index);
     if (received < size) return;
-    uint8_t *done = face;
-    face = nullptr;
+    uint8_t *done = incoming;
+    incoming = nullptr;
     if (crc32Of(done, size) != crc) {
-      host.faceCancelled(done);
-      say("@ERROR the face arrived damaged");
+      free(done);
+      say("@ERROR the file arrived damaged");
       return;
     }
-    host.faceArrived(done, size);
+    if (isSetup) host.setupArrived(done, size);
+    else host.faceArrived(done, size);
+  }
+
+  // Gets ready for a file. The host explains a missing buffer itself.
+  void expect(uint8_t *buffer, uint32_t bytes, uint32_t check, bool setup) {
+    if (!buffer) return;
+    incoming = buffer;
+    isSetup = setup;
+    size = bytes;
+    crc = check;
+    received = filled = 0;
+    tries = 0;
+    say("@READY %u", (unsigned)LINK_BLOCK);
   }
 
   void command() {
@@ -127,18 +144,17 @@ class Link {
     if (!strcmp(line, "@HELLO")) {
       host.describe();
     } else if (sscanf(line, "@SEND %u %x", &a, &b) == 2) {
-      if (a < FACE_HEADER || a > MAX_FACE_BYTES) {
-        say("@ERROR that face is too big");
-        return;
-      }
-      uint8_t *buffer = host.faceBuffer(a);
-      if (!buffer) return;
-      size = a;
-      crc = b;
-      received = filled = 0;
-      tries = 0;
-      face = buffer;
-      say("@READY %u", (unsigned)LINK_BLOCK);
+      if (a < FACE_HEADER || a > MAX_FACE_BYTES) say("@ERROR that face is too big");
+      else expect(host.faceBuffer(a), a, b, false);
+    } else if (sscanf(line, "@SETUP %u %x", &a, &b) == 2) {
+      if (a < 2 || a > MAX_SETUP_BYTES) say("@ERROR that setup is too big");
+      else expect((uint8_t *)malloc(a), a, b, true);
+    } else if (!strcmp(line, "@GETSETUP")) {
+      host.sendSetup();
+    } else if (sscanf(line, "@LIVE %u", &a) == 1) {
+      host.live(a != 0);
+    } else if (sscanf(line, "@WATCH %u", &a) == 1) {
+      host.watch(a != 0);
     } else if (sscanf(line, "@SHOW %u", &a) == 1) {
       host.show((int)a);
     } else if (sscanf(line, "@DELETE %u", &a) == 1) {
