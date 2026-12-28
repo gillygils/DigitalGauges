@@ -187,10 +187,15 @@ static void loadScene(int scene, uint16_t *bg) {
   }
 }
 
+// The demo motion, shared by both drawing methods.
+static void moveDials(uint32_t ms) {
+  for (int i = 0; i < dialCount; i++) dials[i].value = 0.5f - 0.5f * cosf(ms / (1500.0f + 200.0f * i) + i);
+}
+
 static void updateScene(uint32_t ms) {
+  moveDials(ms);
   for (int i = 0; i < dialCount; i++) {
     Dial &d = dials[i];
-    d.value = 0.5f - 0.5f * cosf(ms / (1500.0f + 200.0f * i) + i);
     Dial before = d;
     placeNeedle(d);
     if (before.tip.x != d.tip.x || before.tip.y != d.tip.y || before.left.x != d.left.x || before.left.y != d.left.y ||

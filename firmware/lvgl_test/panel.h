@@ -16,6 +16,7 @@ static esp_lcd_panel_handle_t panel = nullptr;
 static uint16_t *fb[2] = {nullptr, nullptr};
 static SemaphoreHandle_t frameDone = nullptr;
 static volatile uint32_t refreshCount = 0;
+static int onScreen = 0;  // which buffer is showing
 
 // ---------- startup commands: 3-wire SPI, 9 bits, sampled on rising SCL ----------
 
@@ -141,6 +142,7 @@ static esp_err_t startPanel(uint32_t pixelClockHz) {
 // Shows a finished buffer. Returns once the other one is free to draw in.
 static void showBuffer(void *buf) {
   esp_lcd_panel_draw_bitmap(panel, 0, 0, W, H, buf);
+  onScreen = buf == fb[1] ? 1 : 0;
   xSemaphoreTake(frameDone, 0);  // drop any signal from before this swap
   xSemaphoreTake(frameDone, pdMS_TO_TICKS(100));
 }
