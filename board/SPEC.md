@@ -6,7 +6,7 @@ Status: a paper design from datasheets. Nothing here has been built or tested.
 ## 1. The design in one picture
 
 ```
-Ignition-switched 12 V -> fuse -> spike clamp -> reverse diode -+-> 5 V buck -+-> 3.2 V buck -> ESP32, screen, CAN, ADCs
+Ign 12 V -> fuse -> spike clamp -> reverse diode -+-> 5 V buck -+-> 3.2 V buck -> ESP32, screen, CAN, ADCs
                                                   |             +-> backlight driver -> LED_A / LED_K
                                                   +-> protected 5 V supply -> external sensors
 OBD2 pins 6 / 14 -> CAN transceiver -> ESP32 GPIO 40 / 41
