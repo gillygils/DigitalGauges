@@ -16,7 +16,7 @@ struct Host : LinkHost {
   bool isNight = false;
   void send(const char *t) override { printf("%s\n", t); }
   void describe() override {
-    printf("@GAUGE {\"link\":2,\"format\":1,\"screen\":[480,480],\"maxBytes\":%u,\"slots\":8,\"current\":%d,\"night\":%s,\"faces\":[",
+    printf("@GAUGE {\"link\":3,\"format\":1,\"screen\":[480,480],\"maxBytes\":%u,\"slots\":8,\"current\":%d,\"night\":%s,\"faces\":[",
            MAX_FACE_BYTES, current, isNight ? "true" : "false");
     const char *comma = "";
     for (auto &f : faces) {
@@ -76,6 +76,16 @@ struct Host : LinkHost {
     done(true);
   }
   void lost(bool) override { done(true); }
+  bool wifiOn = false;
+  void sendWifi() override {
+    printf("@WIFI {\"on\":%s,\"running\":%s,\"failed\":false,\"name\":\"Gauge-1A2B\",\"password\":\"k7mq2wxe9t\",\"address\":\"http://192.168.4.1\",\"phones\":0}\n",
+           wifiOn ? "true" : "false", wifiOn ? "true" : "false");
+  }
+  void wifi(bool on) override {
+    wifiOn = on;
+    done(true);
+  }
+  void newPassword() override { done(true); }
 };
 
 int main() {

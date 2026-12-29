@@ -6,6 +6,7 @@ import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
+import { gunzipSync } from 'node:zlib'
 import { fileURLToPath } from 'node:url'
 const { chromium } = createRequire(import.meta.url)('playwright')
 const here = (p) => fileURLToPath(new URL(p, import.meta.url))
@@ -110,6 +111,50 @@ assert.equal(await page.inputValue('#can-mode'), 'obd')
 assert.equal(await page.getByLabel('Message ID').inputValue(), '1F0')
 await page.waitForTimeout(600)
 if (process.argv[3]) await page.screenshot({ path: process.argv[3].replace('.png', '-car.png'), fullPage: true })
+
+// Wi-Fi settings, over USB
+await page.click('#tab-wifi')
+await page.locator('#wifi-state', { hasText: 'Off.' }).waitFor()
+await page.click('#wifi-on')
+await page.locator('#wifi-name', { hasText: 'Gauge-1A2B' }).waitFor()
+await page.waitForFunction(() => !document.getElementById('gauge').inert)
+if (process.argv[3]) await page.screenshot({ path: process.argv[3].replace('.png', '-wifi.png') })
+
+// The page as the gauge serves it to a phone. It must be the same page.
+const packed = readFileSync(here('../gauge/web_page.h'), 'utf8').match(/\{([\s\S]*)\}/)[1]
+const html = gunzipSync(Buffer.from(packed.split(',').filter((x) => x.trim()).map(Number)))
+assert.ok(html.equals(readFileSync(here('../tools/gauge_tool.html'))), 'run tools/make_web_page.mjs')
+
+const airGauge = spawn(process.argv[2])
+const phone = await (await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true })).newPage()
+phone.on('pageerror', (e) => { throw e })
+await phone.route('http://192.168.4.1/', (r) => r.fulfill({ contentType: 'text/html', body: html }))
+let socket, longest = 0
+await phone.routeWebSocket('ws://192.168.4.1/link', (ws) => {
+  socket = ws
+  ws.onMessage((m) => {
+    longest = Math.max(longest, m.length)
+    airGauge.stdin.write(m)
+  })
+})
+airGauge.stdout.on('data', (d) => socket?.send(String(d)))
+const phoneStatus = (text) => phone.locator('#status', { hasText: text }).waitFor({ timeout: 25000 })
+await phone.goto('http://192.168.4.1/')
+await phoneStatus('Connected')  // by itself, without a button
+assert.equal(await phone.locator('#tab-wifi').isVisible(), false)
+await phone.setInputFiles('#file', here('../faces/speed.dgf'))
+await phoneStatus('speed is on the gauge')
+assert.ok(longest <= 4300, 'messages fit the gauge\'s buffer')
+assert.ok(await phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'fits a phone')
+if (process.argv[3]) await phone.screenshot({ path: process.argv[3].replace('.png', '-phone.png') })
+await phone.click('#tab-car')
+await phone.locator('#pids tr', { hasText: 'Engine RPM' }).locator('td', { hasText: '1726' }).waitFor()
+assert.ok(await phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'fits a phone')
+await socket.close()
+await phoneStatus('press Connect')
+await phone.click('#connect')
+await phoneStatus('Connected')
+airGauge.kill()
 console.log(`link test passed, ${retries} blocks sent again`)
 gauge.kill()
 await browser.close()

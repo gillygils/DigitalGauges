@@ -6,6 +6,7 @@
 <title>Gauge tool</title>
 <style>
   :root { color-scheme: dark; font: 17px/1.5 system-ui, sans-serif; background: #000; color: #fff }
+  [hidden] { display: none !important }
   body { max-width: 44rem; margin: 0 auto; padding: 2rem 1.25rem 4rem }
   h1 { font-size: 1.6rem; line-height: 1.2; margin: 0 0 .5rem }
   h2 { font-size: 1.05rem; margin: 2rem 0 .5rem }
@@ -22,7 +23,7 @@
   label.check { display: flex; gap: .6rem; align-items: center; min-height: 44px }
   input[type=checkbox] { width: 1.2rem; height: 1.2rem }
   progress { width: 100%; height: .8rem }
-  nav { display: flex; gap: .5rem; margin: 1.5rem 0 0; border-bottom: 1px solid #4a4a4a }
+  nav { display: flex; flex-wrap: wrap; gap: .5rem; margin: 1.5rem 0 0; border-bottom: 1px solid #4a4a4a }
   nav button { border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: none; color: #b8b8b8 }
   nav button[aria-selected=true] { color: #fff; border-color: #fff }
   select, input[type=text], input[type=number] { font: inherit; color: #fff; background: #1c1c1c; border: 1px solid #4a4a4a;
@@ -44,7 +45,7 @@
 </head>
 <body>
 <h1>Gauge tool</h1>
-<p>Plug the USB cable into the gauge's UART port, and close the Serial Monitor in Arduino IDE first. Use Chrome or Edge on a computer.</p>
+<p id="how">Plug the USB cable into the gauge's UART port, and close the Serial Monitor in Arduino IDE first. Use Chrome or Edge on a computer.</p>
 <p><button id="connect" class="main">Connect</button></p>
 <p id="status" role="status">Not connected.</p>
 <progress id="progress" max="1" value="0" hidden aria-label="Sending"></progress>
@@ -54,6 +55,7 @@
   <button role="tab" id="tab-faces" aria-controls="faces-panel" aria-selected="true">Faces</button>
   <button role="tab" id="tab-sensors" aria-controls="sensors-panel" aria-selected="false">Sensors</button>
   <button role="tab" id="tab-car" aria-controls="car-panel" aria-selected="false">Car (CAN)</button>
+  <button role="tab" id="tab-wifi" aria-controls="wifi-panel" aria-selected="false">Wi-Fi</button>
 </nav>
 <section id="faces-panel" role="tabpanel" aria-labelledby="tab-faces">
   <h2>Send a new face</h2>
@@ -100,12 +102,29 @@
   <div id="signals"></div>
   <p><button id="add-signal">Add a value</button> <button class="main save">Save to the gauge</button></p>
 </section>
+
+<section id="wifi-panel" role="tabpanel" aria-labelledby="tab-wifi" hidden>
+  <p>With Wi-Fi on, the gauge makes its own network, so you can send faces and see readings from a phone.
+    It comes on when the gauge starts, and goes off after 3 minutes with nobody connected.</p>
+  <label class="check"><input type="checkbox" id="wifi-on">Use Wi-Fi</label>
+  <p id="wifi-state"></p>
+  <div id="wifi-details" class="card" hidden>
+    <table><tbody>
+      <tr><th>Network</th><td class="code" id="wifi-name"></td></tr>
+      <tr><th>Password</th><td class="code" id="wifi-password"></td></tr>
+      <tr><th>Then open</th><td class="code" id="wifi-address"></td></tr>
+    </tbody></table>
+    <p>On the phone, join that network. If it warns that there is no internet, choose to stay connected. Then type the
+      address into the browser, starting with http.</p>
+    <p><button id="wifi-new">Make a new password</button></p>
+  </div>
+</section>
 </div>
 
 <script>
 const $ = (id) => document.getElementById(id)
 const BAUD = 921600
-let port, writer, waiting = null, early = [], busy = false, info = null
+let writer, waiting = null, early = [], busy = false, info = null
 
 const say = (text, bad = false) => { $('status').textContent = text; $('status').className = bad ? 'bad' : '' }
 
@@ -146,33 +165,33 @@ async function ask(text, words, ms = 4000) {
   return answer
 }
 
-async function readLines(reader) {
+/** Gives back a function that takes whatever arrives and acts on each full line. */
+function lineReader() {
   const decoder = new TextDecoder()
   let text = ''
-  for (;;) {
-    const { value, done } = await reader.read()
-    if (done) return
-    text += decoder.decode(value, { stream: true })
+  return (bytes) => {
+    text += decoder.decode(bytes, { stream: true })
     const lines = text.split('\n')
-    text = lines.pop().slice(-4000)
-    for (const raw of lines) {
-      const line = raw.trim()
-      if (line.startsWith('@FPS ')) {
-        const [, fps, worst] = line.split(' ')
-        $('fps').textContent = `The gauge is drawing ${fps} frames a second. The slowest took ${worst} ms.`
-      } else if (line.startsWith('STOPPED')) {
-        say('The gauge stopped. ' + line.slice(9), true)
-      } else if (line.startsWith('@LIVE ')) {
-        try { showLive(JSON.parse(line.slice(6))) } catch { /* a garbled line */ }
-      } else if (line.startsWith('@MSG ')) {
-        const [, id, kind, data, count] = line.split(' ')
-        if (count) seen.set(id + kind, { id, data, count })
-      } else if (line.startsWith('@PID ')) {
-        const [, pid, data] = line.split(' ')
-        if (data) pidData.set(parseInt(pid, 16), data.match(/../g).map((h) => parseInt(h, 16)))
-      } else if (line[0] === '@') waiting ? waiting(line) : early.push(line)
-    }
+    text = lines.pop().slice(-8000)
+    for (const raw of lines) takeLine(raw.trim())
   }
+}
+
+function takeLine(line) {
+  if (line.startsWith('@FPS ')) {
+    const [, fps, worst] = line.split(' ')
+    $('fps').textContent = `The gauge is drawing ${fps} frames a second. The slowest took ${worst} ms.`
+  } else if (line.startsWith('STOPPED')) {
+    say('The gauge stopped. ' + line.slice(9), true)
+  } else if (line.startsWith('@LIVE ')) {
+    try { showLive(JSON.parse(line.slice(6))) } catch { /* a garbled line */ }
+  } else if (line.startsWith('@MSG ')) {
+    const [, id, kind, data, count] = line.split(' ')
+    if (count) seen.set(id + kind, { id, data, count })
+  } else if (line.startsWith('@PID ')) {
+    const [, pid, data] = line.split(' ')
+    if (data) pidData.set(parseInt(pid, 16), data.match(/../g).map((h) => parseInt(h, 16)))
+  } else if (line[0] === '@') waiting ? waiting(line) : early.push(line)
 }
 
 async function refresh() {
@@ -473,7 +492,7 @@ function showLive(l) {
 }
 
 function drawTables() {
-  if (!live || tab === 'faces') return
+  if (!live || (tab !== 'sensors' && tab !== 'car')) return
   for (const card of $('inputs').children) card.update()
   if (tab !== 'car') return
   const { state, kbps, frames, pids } = live.can
@@ -490,16 +509,36 @@ function drawTables() {
     .map((m) => [m.id, m.data.replace(/../g, '$& ').trim(), m.count]) : [['', 'Nothing yet.', '']])
 }
 
+async function drawWifi() {
+  const w = JSON.parse((await ask('@GETWIFI', ['@WIFI'])).slice(6))
+  $('wifi-on').checked = w.on
+  $('wifi-details').hidden = !w.running
+  $('wifi-name').textContent = w.name
+  $('wifi-password').textContent = w.password
+  $('wifi-address').textContent = w.address
+  $('wifi-state').textContent = w.running ? (w.phones ? `${w.phones} connected.` : 'On. Nobody is connected.')
+    : w.on ? (w.failed ? 'Wi-Fi could not start.' : 'Off for now, because nobody was connected. Restart the gauge to bring it back.') : 'Off.'
+}
+/** Wi-Fi takes a moment to change, so look again shortly after. */
+const changeWifi = (command) => run(async () => {
+  await ask(command, ['@DONE'])
+  await new Promise((done) => setTimeout(done, 2500))
+  await drawWifi()
+})
+$('wifi-on').onchange = (e) => changeWifi(`@SETWIFI ${e.target.checked ? 1 : 0}`)
+$('wifi-new').onclick = () => confirm('Make a new password? Phones will have to join again.') && changeWifi('@NEWPASSWORD')
+
 /** The gauge stops reporting unless it is asked again every few seconds. */
 async function keepLive() {
   if (busy || waiting) return
-  await sendText(`@LIVE ${tab === 'faces' ? 0 : 1}`).catch(() => {})
+  await sendText(`@LIVE ${tab === 'sensors' || tab === 'car' ? 1 : 0}`).catch(() => {})
   await sendText(`@WATCH ${tab === 'car' ? 1 : 0}`).catch(() => {})
+  if (tab === 'wifi' && !busy && !waiting) await drawWifi().catch(() => {})
 }
 
-for (const name of ['faces', 'sensors', 'car']) $('tab-' + name).onclick = () => {
+for (const name of ['faces', 'sensors', 'car', 'wifi']) $('tab-' + name).onclick = () => {
   tab = name
-  for (const n of ['faces', 'sensors', 'car']) {
+  for (const n of ['faces', 'sensors', 'car', 'wifi']) {
     $(n + '-panel').hidden = n !== name
     $('tab-' + n).setAttribute('aria-selected', n === name)
   }
@@ -528,31 +567,71 @@ $('add-signal').onclick = () => {
 
 // ---------- the page ----------
 
-if (!navigator.serial) {
-  $('connect').disabled = true
-  say('This browser cannot use USB. Open this page in Chrome or Edge on a computer.', true)
-}
+// The gauge serves this same page over Wi-Fi. Then there is no cable.
+const overAir = location.protocol === 'http:' && !['localhost', '127.0.0.1'].includes(location.hostname)
+let started = false
 
-$('connect').onclick = async () => {
-  try {
-    port = await navigator.serial.requestPort()
-  } catch { return }
-  $('connect').disabled = true
+/** Opens the USB port. Returns false if the person changed their mind. */
+async function openUsb() {
+  let port
+  try { port = await navigator.serial.requestPort() } catch { return false }
   try {
     await port.open({ baudRate: BAUD, bufferSize: 16384 })
   } catch {
-    $('connect').disabled = false
-    say('Could not open the port. Close the Serial Monitor in Arduino IDE and try again.', true)
-    return
+    throw new Error('Could not open the port. Close the Serial Monitor in Arduino IDE and try again.')
   }
   await port.setSignals({ dataTerminalReady: false, requestToSend: false }).catch(() => {})
   writer = port.writable.getWriter()
-  readLines(port.readable.getReader()).catch(() => {}).finally(() => {
+  const take = lineReader(), reader = port.readable.getReader()
+  ;(async () => {
+    for (;;) {
+      const { value, done } = await reader.read()
+      if (done) return
+      take(value)
+    }
+  })().catch(() => {}).finally(() => {
     say('The gauge was unplugged. Reload this page to connect again.', true)
     $('gauge').hidden = true
   })
+  return true
+}
+
+/** Connects over Wi-Fi. */
+function openAir() {
+  return new Promise((done, fail) => {
+    const socket = new WebSocket(`ws://${location.host}/link`), take = lineReader()
+    socket.binaryType = 'arraybuffer'
+    socket.onmessage = (e) => take(typeof e.data === 'string' ? new TextEncoder().encode(e.data) : new Uint8Array(e.data))
+    socket.onopen = () => {
+      writer = { async write(bytes) {
+        if (socket.readyState !== WebSocket.OPEN) throw new Error('The connection to the gauge was lost.')
+        socket.send(bytes)
+      } }
+      done(true)
+    }
+    socket.onclose = () => {
+      fail(new Error('Could not reach the gauge. Check that this device is still on the gauge\'s Wi-Fi.'))
+      say('Not connected to the gauge. Check the Wi-Fi, then press Connect.', true)
+      $('gauge').hidden = true
+      $('connect').disabled = false
+    }
+  })
+}
+
+async function connect() {
+  $('connect').disabled = true
+  try {
+    if (!await (overAir ? openAir() : openUsb())) {
+      $('connect').disabled = false
+      return
+    }
+  } catch (e) {
+    $('connect').disabled = false
+    say(e.message, true)
+    return
+  }
   say('Looking for the gauge...')
-  // Opening the port can restart the gauge, so keep trying while it starts.
+  // Opening the USB port can restart the gauge, so keep trying while it starts.
   await sendText('')
   for (let tries = 0; ; tries++) {
     try {
@@ -564,16 +643,32 @@ $('connect').onclick = async () => {
       return
     }
   }
-  if (info.link < 2) {
+  if (info.link < 3) {
     say('The gauge has an older program. Upload the gauge program again, then reload this page.', true)
     return
   }
-  await refresh()
-  await loadSetup()
-  setInterval(keepLive, 1500)
-  setInterval(drawTables, 300)
+  try {
+    await refresh()
+    await loadSetup()
+  } catch (e) { return say(e.message, true) }
+  if (!started) {
+    setInterval(keepLive, 1500)
+    setInterval(drawTables, 300)
+    started = true
+  }
   $('gauge').hidden = false
   say('Connected.')
+}
+$('connect').onclick = connect
+
+if (overAir) {
+  $('how').textContent = 'Connected through the gauge\'s own Wi-Fi. Wi-Fi settings can only be changed over USB.'
+  $('tab-wifi').hidden = true
+  $('file').removeAttribute('accept')  // phones gray out files they do not know
+  connect()
+} else if (!navigator.serial) {
+  $('connect').disabled = true
+  say('This browser cannot use USB. Open this page in Chrome or Edge on a computer.', true)
 }
 
 $('file').onchange = (e) => {

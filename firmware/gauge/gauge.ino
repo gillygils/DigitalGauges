@@ -4,8 +4,8 @@
 // Arduino IDE settings: Board "ESP32S3 Dev Module", Flash Mode "QIO 80MHz",
 // Flash Size "16MB", PSRAM "OPI PSRAM", USB CDC On Boot "Disabled".
 //
-// Send faces and set up sensors from the PC with firmware/tools/gauge_tool.html.
-// No extra libraries.
+// Send faces and set up sensors from the PC with firmware/tools/gauge_tool.html,
+// over USB or Wi-Fi. No extra libraries.
 
 #include <Arduino.h>
 #include "esp_heap_caps.h"
@@ -15,6 +15,7 @@
 #include "hardware.h"
 #include "esp_log.h"
 #include "link.h"
+#include "wireless.h"
 
 static const uint32_t PIXEL_CLOCK_HZ = 16000000;  // 18 MHz glitched on jumper wires
 static const uint32_t SERIAL_BAUD = 921600;
@@ -79,20 +80,20 @@ static void readSources() {
     for (float &v : readings) v = NAN;
 }
 
-static bool liveOn = false, watchOn = false;
-static uint32_t liveAt = 0, watchAt = 0;
+static bool anyLive();
+static bool anyWatch();
 
 // Asks the car only for what the face shows and no sensor gives, which keeps those fast.
 static void updateWanted() {
   uint32_t want = 0;
-  if (liveOn) want = (1u << SOURCE_COUNT) - 1;
+  if (anyLive()) want = (1u << SOURCE_COUNT) - 1;
   else if (faceData)
     for (int i = 0; i < face.channelCount; i++) want |= 1u << face.channels[i].source;
   for (int i = 0; i < setup_.inputCount; i++)
     if (setup_.inputs[i].source < SOURCE_COUNT) want &= ~(1u << setup_.inputs[i].source);
   xSemaphoreTake(carLock, portMAX_DELAY);
   car.want(want);
-  car.watch(watchOn);
+  car.watch(anyWatch());
   xSemaphoreGive(carLock);
 }
 
@@ -180,28 +181,34 @@ static void drawWaiting() {
   showBuffer(out);
 }
 
-// ---------- messages from the PC ----------
+// ---------- messages from the PC or phone ----------
 
 struct Host : LinkHost {
   Link *link = nullptr;
+  Print *out = nullptr;
+  bool usb = false;
+  bool liveOn = false, watchOn = false;
+  uint32_t liveAt = 0, watchAt = 0, liveSent = 0, watchSent = 0;
 
-  void send(const char *text) override { Serial.printf("%s\n", text); }
+  void report();  // sends live readings if they were asked for
+
+  void send(const char *text) override { out->printf("%s\n", text); }
 
   void describe() override {
-    Serial.printf("@GAUGE {\"link\":%d,\"format\":%d,\"screen\":[%d,%d],\"maxBytes\":%u,\"slots\":%d,\"current\":%d,\"night\":%s,\"faces\":[",
+    out->printf("@GAUGE {\"link\":%d,\"format\":%d,\"screen\":[%d,%d],\"maxBytes\":%u,\"slots\":%d,\"current\":%d,\"night\":%s,\"faces\":[",
                   LINK_VERSION, FACE_FORMAT, W, H, (unsigned)MAX_FACE_BYTES, SLOTS, currentSlot, nightMode ? "true" : "false");
     bool first = true;
     for (int i = 0; i < SLOTS; i++) {
       if (!store.used(i)) continue;
-      Serial.printf("%s{\"slot\":%d,\"name\":\"", first ? "" : ",", i);
+      out->printf("%s{\"slot\":%d,\"name\":\"", first ? "" : ",", i);
       for (const char *p = store.name(i); *p; p++) {
-        if (*p == '"' || *p == '\\') Serial.print('\\');
-        if ((uint8_t)*p >= 32) Serial.print(*p);
+        if (*p == '"' || *p == '\\') out->print('\\');
+        if ((uint8_t)*p >= 32) out->print(*p);
       }
-      Serial.print("\"}");
+      out->print("\"}");
       first = false;
     }
-    Serial.print("]}\n");
+    out->print("]}\n");
   }
 
   uint8_t *faceBuffer(uint32_t size) override {
@@ -263,9 +270,9 @@ struct Host : LinkHost {
     else link->say("@ERROR the setup could not be saved");
   }
   void sendSetup() override {
-    Serial.print("@CURRENT ");
-    Serial.print(setupText[0] ? setupText : "{\"version\":1,\"demo\":true,\"inputs\":[],\"can\":{\"mode\":\"off\",\"signals\":[]}}");
-    Serial.print("\n");
+    out->print("@CURRENT ");
+    out->print(setupText[0] ? setupText : "{\"version\":1,\"demo\":true,\"inputs\":[],\"can\":{\"mode\":\"off\",\"signals\":[]}}");
+    out->print("\n");
   }
   void live(bool on) override {
     liveAt = millis();
@@ -311,41 +318,71 @@ struct Host : LinkHost {
     lostSensors = on;
     link->say("@DONE");
   }
+
+  // Only someone with the cable may see or change the Wi-Fi settings.
+  bool needsUsb() {
+    if (!usb) link->say("@ERROR Wi-Fi settings can only be changed over USB");
+    return usb;
+  }
+  void sendWifi() override {
+    if (!needsUsb()) return;
+    out->printf("@WIFI {\"on\":%s,\"running\":%s,\"failed\":%s,\"name\":\"%s\",\"password\":\"%s\",\"address\":\"http://192.168.4.1\",\"phones\":%d}\n",
+                wireless.startsOn ? "true" : "false", wireless.running ? "true" : "false", wireless.failed ? "true" : "false",
+                wireless.name, wireless.password, wireless.phones);
+  }
+  void wifi(bool on) override {
+    if (!needsUsb()) return;
+    wireless.turn(on);
+    link->say("@DONE");
+  }
+  void newPassword() override {
+    if (!needsUsb()) return;
+    wireless.newPassword();
+    link->say("@DONE");
+  }
 };
 
-static Host host;
-static Link pcLink(host);
+static Host usbHost, airHost;
+static Link usbLink(usbHost), airLink(airHost);
+static AirPrint airPrint;
 
-static void readSerial() {
+static bool anyLive() { return usbHost.liveOn || airHost.liveOn; }
+static bool anyWatch() { return usbHost.watchOn || airHost.watchOn; }
+
+static void readLinks() {
   static uint8_t in[1024];
   int n;
   while ((n = Serial.available()) > 0) {
     n = Serial.read(in, n < (int)sizeof in ? n : sizeof in);
     if (n <= 0) break;
-    pcLink.feed(in, n, millis());
+    usbLink.feed(in, n, millis());
   }
-  pcLink.tick(millis());
+  usbLink.tick(millis());
+
+  if (wireless.restarted() || (airLink.receiving() && !wireless.connected())) airLink.reset();
+  while ((n = wireless.read(in, sizeof in)) > 0) airLink.feed(in, n, millis());
+  airLink.tick(millis());
 }
 
-// ---------- live readings for the PC ----------
+// ---------- live readings for the PC or phone ----------
 
-static void printNumber(float v, int decimals) {
-  if (isnan(v)) Serial.print("null");
-  else Serial.printf("%.*f", decimals, v);
+static void printNumber(Print &to, float v, int decimals) {
+  if (isnan(v)) to.print("null");
+  else to.printf("%.*f", decimals, v);
 }
 
-static void sendLive() {
-  Serial.printf("@LIVE {\"demo\":%s,\"values\":[", setup_.demo ? "true" : "false");
+static void sendLive(Print &to) {
+  to.printf("@LIVE {\"demo\":%s,\"values\":[", setup_.demo ? "true" : "false");
   for (int i = 0; i < SOURCE_COUNT; i++) {
-    if (i) Serial.print(',');
-    printNumber(readings[i], 4);
+    if (i) to.print(',');
+    printNumber(to, readings[i], 4);
   }
-  Serial.print("],\"from\":[");
-  for (int i = 0; i < SOURCE_COUNT; i++) Serial.printf("%s\"%s\"", i ? "," : "", ORIGIN_NAMES[origins[i]]);
-  Serial.print("],\"volts\":[");
+  to.print("],\"from\":[");
+  for (int i = 0; i < SOURCE_COUNT; i++) to.printf("%s\"%s\"", i ? "," : "", ORIGIN_NAMES[origins[i]]);
+  to.print("],\"volts\":[");
   for (int i = 0; i < ADC_INPUTS; i++) {
-    if (i) Serial.print(',');
-    printNumber(adcSmooth[i], 4);
+    if (i) to.print(',');
+    printNumber(to, adcSmooth[i], 4);
   }
   bool has[128];
   xSemaphoreTake(carLock, portMAX_DELAY);
@@ -355,18 +392,18 @@ static void sendLive() {
   bool connected = car.status() == CAR_CONNECTED;
   for (int i = 0; i < 128; i++) has[i] = connected && i % 32 && car.supports(i);
   xSemaphoreGive(carLock);
-  Serial.printf("],\"can\":{\"state\":\"%s\",\"kbps\":%d,\"frames\":%u,\"pids\":[", state, kbps, (unsigned)frames);
+  to.printf("],\"can\":{\"state\":\"%s\",\"kbps\":%d,\"frames\":%u,\"pids\":[", state, kbps, (unsigned)frames);
   bool first = true;
   for (int i = 0; i < 128; i++)
     if (has[i]) {
-      Serial.printf("%s%d", first ? "" : ",", i);
+      to.printf("%s%d", first ? "" : ",", i);
       first = false;
     }
-  Serial.print("]}}\n");
+  to.print("]}}\n");
 }
 
 // Sends what changed on CAN, a limited number at a time so it cannot swamp the link.
-static void sendWatched() {
+static void sendWatched(Print &to) {
   static SeenMessage out[24];
   static int next = 0;
   static uint8_t answers[128][4], lengths[128];
@@ -383,38 +420,46 @@ static void sendWatched() {
   for (int i = 0; i < 128; i++) lengths[i] = car.takePid(i, answers[i]);
   xSemaphoreGive(carLock);
   for (int i = 0; i < n; i++) {
-    Serial.printf("@MSG %X %c ", (unsigned)out[i].frame.id, out[i].frame.extended ? 'l' : 's');
-    for (int k = 0; k < out[i].frame.len; k++) Serial.printf("%02X", out[i].frame.data[k]);
-    Serial.printf(" %u\n", (unsigned)out[i].count);
+    to.printf("@MSG %X %c ", (unsigned)out[i].frame.id, out[i].frame.extended ? 'l' : 's');
+    for (int k = 0; k < out[i].frame.len; k++) to.printf("%02X", out[i].frame.data[k]);
+    to.printf(" %u\n", (unsigned)out[i].count);
   }
   for (int i = 0; i < 128; i++) {
     if (!lengths[i]) continue;
-    Serial.printf("@PID %02X ", i);
-    for (int k = 0; k < lengths[i]; k++) Serial.printf("%02X", answers[i][k]);
-    Serial.print('\n');
+    to.printf("@PID %02X ", i);
+    for (int k = 0; k < lengths[i]; k++) to.printf("%02X", answers[i][k]);
+    to.print('\n');
   }
 }
 
-static void reportToPc() {
-  static uint32_t liveSent = 0, watchSent = 0;
+void Host::report() {
   uint32_t now = millis();
-  // The PC repeats its request, so a pulled cable ends the reports.
-  if (liveOn && now - liveAt > 5000) host.live(false);
-  if (watchOn && now - watchAt > 5000) host.watch(false);
-  if (pcLink.receiving()) return;
+  // The page repeats its request, so a lost connection ends the reports.
+  if (liveOn && now - liveAt > 5000) live(false);
+  if (watchOn && now - watchAt > 5000) watch(false);
+  if (link->receiving()) return;
   if (liveOn && now - liveSent >= 150) {
     liveSent = now;
-    sendLive();
+    sendLive(*out);
   } else if (watchOn && now - watchSent >= 150) {
     watchSent = now;
-    sendWatched();
+    sendWatched(*out);
   }
+}
+
+static void reportSpeed(float fps, float worstMs) {
+  for (Host *h : {&usbHost, &airHost})
+    if (!h->link->receiving()) h->out->printf("@FPS %.1f %.1f\n", fps, worstMs);
 }
 
 // ---------- main ----------
 
 void setup() {
-  host.link = &pcLink;
+  usbHost.link = &usbLink;
+  usbHost.out = &Serial;
+  usbHost.usb = true;
+  airHost.link = &airLink;
+  airHost.out = &airPrint;
   esp_log_level_set("*", ESP_LOG_NONE);  // missing sensor chips would fill the link with errors
   Serial.setRxBufferSize(16384);
   Serial.setTxBufferSize(8192);  // so sending never delays a frame
@@ -428,13 +473,16 @@ void setup() {
   loadSetup();
   int slot = store.chosen();
   if (slot >= 0) showSlot(slot);
+  if (!wireless.begin()) halt("not enough memory for Wi-Fi");
   Serial.println(faceData ? "Gauge ready" : "Gauge ready, no faces stored yet");
 }
 
 void loop() {
-  readSerial();
+  readLinks();
   readSources();
-  reportToPc();
+  usbHost.report();
+  airHost.report();
+  wireless.flush();
   if (!faceData) {
     drawWaiting();
     return;
@@ -453,8 +501,7 @@ void loop() {
 
   frames++;
   if (millis() - reported >= 5000) {
-    if (!pcLink.receiving())
-      Serial.printf("@FPS %.1f %.1f\n", frames * 1000.0f / (millis() - reported), worst / 1000.0f);
+    reportSpeed(frames * 1000.0f / (millis() - reported), worst / 1000.0f);
     reported = millis();
     frames = worst = 0;
   }

@@ -4,7 +4,7 @@
 | --- | --- |
 | [gauge](gauge) | The gauge program. Shows faces from the design app, with readings from sensors and CAN |
 | [faces](faces) | Sample faces, made with the app's own drawing code |
-| [tools](tools) | `gauge_tool.html` sends faces, sets up sensors and CAN, and shows live readings, over USB. `export_face.ts` turns an app scene into a face file |
+| [tools](tools) | `gauge_tool.html` sends faces, sets up sensors and CAN, and shows live readings, over USB or Wi-Fi. `export_face.ts` turns an app scene into a face file |
 | [test](test) | Checks that run on a PC, without the gauge |
 | [display_test](display_test) | First test of the screen and its wiring |
 | [lvgl_test](lvgl_test) | Speed test that compared LVGL with our own drawing |
@@ -59,7 +59,7 @@ the same as the app's preview.
 1. **Format:** accepted, with the additions above.
 2. **Storage:** 8 slots of 1.25 MB in their own part of flash (`gauge/partitions.csv`). A new face goes into a
    free slot, so one must be free. A face with the same name replaces the old one after the new one is saved.
-3. **Messages:** below. They work over any byte stream, so Wi-Fi can carry them later.
+3. **Messages:** below. USB and Wi-Fi carry the same ones.
 4. **Writing flash** stops the picture memory from being read, so the screen goes dark while saving.
 5. **Switching faces:** by message for now. A button is undecided.
 6. **Night colors:** by message for now. Backlight brightness is undecided.
@@ -119,9 +119,31 @@ JSON of up to 3900 bytes. It belongs to the car, not to a face. All values are i
 - **`"source": "supply"`** measures the sensors' 5 V. Sensors marked `ratiometric` are corrected with it.
 - **CAN:** `mode` is `off`, `listen` or `obd`.
 
+## Wi-Fi
+
+Off until it is turned on in the tool's Wi-Fi tab, over USB. Then it comes on each time the gauge starts, and
+goes off after 3 minutes with nobody connected.
+
+1. Join the network `Gauge-XXXX` with the password from the Wi-Fi tab. Each gauge makes its own random one.
+2. Open `http://192.168.4.1`. The gauge serves its own copy of `gauge_tool.html`, so phones need no app.
+
+For the app:
+
+- Messages go over a WebSocket at `ws://192.168.4.1/link`. Keep each WebSocket message to 4300 bytes or less, which
+  fits one block and its checksum. The gauge talks to one page at a time, and the newest wins.
+- It accepts pages from the gauge itself, `localhost` and `capacitor://localhost`, and refuses other websites.
+- **The published web app cannot connect this way.** It is an `https` page, browsers normally block those from
+  opening a plain `ws` address, and the gauge refuses its address. It can save a `.dgf` file, which is then sent from
+  the gauge's own page. A phone app made with Capacitor, or the app run on `localhost`, can connect directly.
+- Wi-Fi settings can only be read or changed over USB.
+
+After changing `gauge_tool.html`, run `node firmware/tools/make_web_page.mjs`. The tests check that it was done.
+
+**Not tested on hardware.** Watch for sparkles or a jumping picture while Wi-Fi is on.
+
 ## Messages
 
-Lines of text ending in a newline, at 921600 baud. The gauge's messages start with `@`. Ignore other lines.
+Lines of text ending in a newline, at 921600 baud over USB. The gauge's messages start with `@`. Ignore other lines.
 
 | To the gauge | Answer |
 | --- | --- |
@@ -133,6 +155,8 @@ Lines of text ending in a newline, at 921600 baud. The gauge's messages start wi
 | `@SETUP <bytes> <crc32 in hex>` | Like `@SEND`, for a car setup. Ends with `@SAVED 0` |
 | `@LIVE 1`, repeat at least every 5 seconds | `@LIVE {...}` about 6 times a second |
 | `@WATCH 1`, repeat at least every 5 seconds | `@MSG` and `@PID` lines as they change |
+| `@GETWIFI` (USB only) | `@WIFI {...}` with `on`, `running`, `failed`, `name`, `password`, `address`, `phones` |
+| `@SETWIFI 0` or `1`, `@NEWPASSWORD` (USB only) | `@DONE`. The change takes a second or two |
 | `@LOST 0` or `1`, pretends the sensors are gone | `@DONE` |
 
 After `@READY`, send the file in blocks, each followed by its own CRC-32 (4 bytes, low byte first). Wait

@@ -1,4 +1,4 @@
-// Talks to the design app or tools/send_face.html over the USB serial port.
+// Talks to the design app or tools/gauge_tool.html, over USB or Wi-Fi.
 // The messages are described in README.md. Uses no ESP32 code, so it can be
 // tested on a PC.
 #pragma once
@@ -6,7 +6,7 @@
 #include <stdlib.h>
 #include "setup.h"
 
-static const int LINK_VERSION = 2;
+static const int LINK_VERSION = 3;
 static const uint32_t LINK_BLOCK = 4096;
 static const uint32_t LINK_TIMEOUT_MS = 3000;
 
@@ -24,6 +24,9 @@ struct LinkHost {
   virtual void remove(int slot) = 0;
   virtual void night(bool on) = 0;
   virtual void lost(bool on) = 0;
+  virtual void sendWifi() = 0;
+  virtual void wifi(bool on) = 0;
+  virtual void newPassword() = 0;
 };
 
 class Link {
@@ -67,6 +70,14 @@ class Link {
         }
       }
     }
+  }
+
+  // Forgets anything half received, for when a different page connects.
+  void reset() {
+    free(incoming);
+    incoming = nullptr;
+    length = 0;
+    overflow = false;
   }
 
   // Asks again for a block that never finished, and gives up after a few tries.
@@ -163,6 +174,12 @@ class Link {
       host.night(a != 0);
     } else if (sscanf(line, "@LOST %u", &a) == 1) {
       host.lost(a != 0);
+    } else if (!strcmp(line, "@GETWIFI")) {
+      host.sendWifi();
+    } else if (sscanf(line, "@SETWIFI %u", &a) == 1) {
+      host.wifi(a != 0);
+    } else if (!strcmp(line, "@NEWPASSWORD")) {
+      host.newPassword();
     } else {
       say("@ERROR unknown message");
     }
