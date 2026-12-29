@@ -6,7 +6,7 @@
 #include <stdlib.h>
 #include "setup.h"
 
-static const int LINK_VERSION = 4;
+static const int LINK_VERSION = 6;
 static const uint32_t LINK_BLOCK = 4096;
 static const uint32_t LINK_TIMEOUT_MS = 3000;
 
@@ -24,6 +24,10 @@ struct LinkHost {
   virtual void remove(int slot) = 0;
   virtual void night(bool on) = 0;
   virtual void lost(bool on) = 0;
+  virtual void demo(bool on) = 0;
+  virtual void sendScreen() = 0;
+  virtual void screen(int edge, int mhz, int drive) = 0;
+  virtual void pattern(bool on) = 0;
   virtual void sendRadio() = 0;
   virtual void radio(const char *mode) = 0;
   virtual void newPassword() = 0;
@@ -222,6 +226,16 @@ class Link {
       host.night(a != 0);
     } else if (sscanf(line, "@LOST %u", &a) == 1) {
       host.lost(a != 0);
+    } else if (sscanf(line, "@DEMO %u", &a) == 1) {
+      host.demo(a != 0);
+    } else if (!strcmp(line, "@GETSCREEN")) {
+      host.sendScreen();
+    } else if (sscanf(line, "@SETSCREEN %u %u %u", &a, &b, &c) == 3) {
+      // Decimal, unlike the checksum in @SEND.
+      if (a > 1 || b < 8 || b > 18 || c > 3) say("@ERROR those screen settings are not allowed");
+      else host.screen((int)a, (int)b, (int)c);
+    } else if (sscanf(line, "@PATTERN %u", &a) == 1) {
+      host.pattern(a != 0);
     } else if (!strcmp(line, "@GETRADIO")) {
       host.sendRadio();
     } else if (sscanf(line, "@SETRADIO %11s", word) == 1) {

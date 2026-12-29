@@ -55,6 +55,7 @@
   <button role="tab" id="tab-faces" aria-controls="faces-panel" aria-selected="true">Faces</button>
   <button role="tab" id="tab-sensors" aria-controls="sensors-panel" aria-selected="false">Sensors</button>
   <button role="tab" id="tab-car" aria-controls="car-panel" aria-selected="false">Car (CAN)</button>
+  <button role="tab" id="tab-screen" aria-controls="screen-panel" aria-selected="false">Screen</button>
   <button role="tab" id="tab-wifi" aria-controls="wifi-panel" aria-selected="false">Wireless</button>
 </nav>
 <section id="faces-panel" role="tabpanel" aria-labelledby="tab-faces">
@@ -66,6 +67,7 @@
   <h2>Try it out</h2>
   <label class="check"><input type="checkbox" id="night">Night colors</label>
   <label class="check"><input type="checkbox" id="lost">Pretend the sensors are disconnected</label>
+  <label class="check"><input type="checkbox" id="demo">Demo: sweep with made-up readings, until this is off or the gauge restarts</label>
   <p id="fps"></p>
 </section>
 
@@ -101,6 +103,20 @@
   <p>For readings OBD2 does not have, such as oil pressure. Value = number × scale + offset.</p>
   <div id="signals"></div>
   <p><button id="add-signal">Add a value</button> <button class="main save">Save to the gauge</button></p>
+</section>
+
+<section id="screen-panel" role="tabpanel" aria-labelledby="tab-screen" hidden>
+  <p>For colored dots or lines on pictures. While this tab is open, the gauge shows smooth ramps from dark to
+    bright. Bright dots or lines in them mean the screen is misreading the color wires. Change one setting at a time
+    and look for clean ramps. Each change is kept right away.</p>
+  <div class="row">
+    <label>Clock edge<select id="edge"><option value="1">Flipped (usual)</option><option value="0">Not flipped</option></select></label>
+    <label>Signal strength<select id="drive"><option value="0">Weakest</option><option value="1">Weak</option>
+      <option value="2">Normal</option><option value="3">Strong</option></select></label>
+    <label>Speed<select id="mhz"><option value="18">18 MHz, 59 a second</option><option value="16">16 MHz, 53 a second</option>
+      <option value="14">14 MHz, 46 a second</option><option value="12">12 MHz, 40 a second</option></select></label>
+  </div>
+  <p><button id="screen-reset">Back to the usual settings</button></p>
 </section>
 
 <section id="wifi-panel" role="tabpanel" aria-labelledby="tab-wifi" hidden>
@@ -201,6 +217,7 @@ function takeLine(line) {
 async function refresh() {
   info = JSON.parse((await ask('@HELLO', ['@GAUGE'])).slice(7))
   $('night').checked = info.night
+  $('demo').checked = !!info.demo
   $('faces').replaceChildren(...(info.faces.length ? info.faces.map((f) => {
     const li = document.createElement('li'), name = document.createElement('span')
     name.textContent = f.name + (f.slot === info.current ? ' (showing)' : '')
@@ -492,7 +509,7 @@ function drawSetup() {
 
 function showLive(l) {
   live = l
-  $('demo-note').textContent = l.demo ? 'The gauge is showing made-up readings. Real ones start when you save a sensor or turn on CAN.' : ''
+  $('demo-note').textContent = l.demo ? 'The gauge is showing made-up readings. Real ones need a saved sensor or CAN, and Demo switched off in the Faces tab.' : ''
 }
 
 function drawTables() {
@@ -534,27 +551,42 @@ const changeRadio = (command) => run(async () => {
 $('radio').onchange = (e) => changeRadio(`@SETRADIO ${e.target.value}`)
 $('wifi-new').onclick = () => confirm('Make a new password? Phones will have to join again.') && changeRadio('@NEWPASSWORD')
 
+async function drawScreen() {
+  const s = JSON.parse((await ask('@GETSCREEN', ['@SCREEN'])).slice(8))
+  for (const k of ['edge', 'mhz', 'drive']) $(k).value = s[k]
+}
+const setScreen = (edge, mhz, drive) => run(async () => {
+  await ask(`@SETSCREEN ${edge} ${mhz} ${drive}`, ['@DONE'])
+  await drawScreen()
+  say('Changed.')
+})
+for (const k of ['edge', 'mhz', 'drive']) $(k).onchange = () => setScreen($('edge').value, $('mhz').value, $('drive').value)
+$('screen-reset').onclick = () => setScreen(1, 16, 2)
+
 /** The gauge stops reporting unless it is asked again every few seconds. */
 async function keepLive() {
   if (busy || waiting) return
   await sendText(`@LIVE ${tab === 'sensors' || tab === 'car' ? 1 : 0}`).catch(() => {})
+  await sendText(`@PATTERN ${tab === 'screen' ? 1 : 0}`).catch(() => {})
   await sendText(`@WATCH ${tab === 'car' ? 1 : 0}`).catch(() => {})
   if (tab === 'wifi' && !busy && !waiting) await drawRadio().catch(() => {})
 }
 
-for (const name of ['faces', 'sensors', 'car', 'wifi']) $('tab-' + name).onclick = () => {
+for (const name of ['faces', 'sensors', 'car', 'screen', 'wifi']) $('tab-' + name).onclick = () => {
   tab = name
-  for (const n of ['faces', 'sensors', 'car', 'wifi']) {
+  for (const n of ['faces', 'sensors', 'car', 'screen', 'wifi']) {
     $(n + '-panel').hidden = n !== name
     $('tab-' + n).setAttribute('aria-selected', n === name)
   }
   keepLive()
+  if (name === 'screen') run(drawScreen)
 }
 for (const b of document.querySelectorAll('.save')) b.onclick = saveSetup
 $('can-mode').onchange = (e) => { setup.can.mode = e.target.value }
-// 0-5 V for 10-20 AFR is what resellers list. It has not been checked on the real gauge.
+// 0-5 V for 10-20 AFR matched the owner's gauge within 0.2 AFR in the car. The top limit leaves
+// room for resistor error, so a full 20 AFR is not taken for a fault. A loose wire reads 0 V.
 $('add-afr').onclick = () => {
-  addInput('lambda', { points: [[0, 10 / 14.7], [5, 20 / 14.7]], minVolts: 0.05, maxVolts: 4.95 })
+  addInput('lambda', { points: [[0, 10 / 14.7], [5, 20 / 14.7]], minVolts: 0.05, maxVolts: 5.2 })
   say('Added as 0 V = 10 AFR and 5 V = 20 AFR. Compare it with the number on your AFR gauge before trusting it.')
 }
 $('add-boost').onclick = () => {
@@ -649,7 +681,7 @@ async function connect() {
       return
     }
   }
-  if (info.link < 4) {
+  if (info.link < 6) {
     say('The gauge has an older program. Upload the gauge program again, then reload this page.', true)
     return
   }
@@ -683,6 +715,7 @@ $('file').onchange = (e) => {
   if (file) run(async () => sendFace(new Uint8Array(await file.arrayBuffer()), file.name.replace(/\.dgf$/i, '')))
 }
 $('night').onchange = (e) => run(() => ask(`@NIGHT ${e.target.checked ? 1 : 0}`, ['@DONE']))
+$('demo').onchange = (e) => run(() => ask(`@DEMO ${e.target.checked ? 1 : 0}`, ['@DONE']))
 $('lost').onchange = (e) => run(() => ask(`@LOST ${e.target.checked ? 1 : 0}`, ['@DONE']))
 </script>
 </body>

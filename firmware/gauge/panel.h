@@ -4,6 +4,7 @@
 #include <Arduino.h>
 #include "esp_lcd_panel_ops.h"
 #include "esp_lcd_panel_rgb.h"
+#include "driver/gpio.h"
 #include "esp_rom_gpio.h"
 #include "soc/gpio_sig_map.h"
 #include "board_pins.h"
@@ -83,7 +84,7 @@ static esp_err_t startRgb(uint32_t pixelClockHz) {
   cfg.timings.vsync_front_porch = 10;
   cfg.timings.vsync_back_porch = 10;
   cfg.timings.vsync_pulse_width = 6;
-  cfg.timings.flags.pclk_active_neg = 1;
+  cfg.timings.flags.pclk_active_neg = 1;  // tuneScreen() then turns the clock over
   cfg.data_width = 16;
   cfg.bits_per_pixel = 16;
   cfg.num_fbs = 2;
@@ -137,6 +138,29 @@ static esp_err_t startPanel(uint32_t pixelClockHz) {
   ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
   if (a.err == ESP_OK) sendPanelInit();
   return a.err;
+}
+
+// Fine tuning for the wires between the ESP32 and the screen. Works while it runs.
+//   flipEdge  send the pixel clock upside down, so the screen reads the color
+//             wires half a clock earlier or later
+//   drive     how hard the pins push, 0 (weakest) to 3
+static void tuneScreen(bool flipEdge, int mhz, int drive) {
+  static const int PINS[] = {PIN_PCLK, PIN_DE, PIN_HS, PIN_VS, PIN_B1, PIN_B2, PIN_B3, PIN_B4, PIN_B5, PIN_G0,
+                             PIN_G1,   PIN_G2, PIN_G3, PIN_G4, PIN_G5, PIN_R1, PIN_R2, PIN_R3, PIN_R4, PIN_R5};
+  for (int pin : PINS) gpio_set_drive_capability((gpio_num_t)pin, (gpio_drive_cap_t)drive);
+  esp_rom_gpio_connect_out_signal(PIN_PCLK, LCD_PCLK_IDX, flipEdge, false);
+  esp_lcd_rgb_panel_set_pclk(panel, mhz * 1000000);
+}
+
+// Smooth red, green, blue and gray ramps. Neighboring pixels differ by one step, so
+// any bright dots or lines are pixels the screen read wrongly.
+static void drawRamps(uint16_t *out) {
+  for (int y = 0; y < H; y++)
+    for (int x = 0; x < W; x++) {
+      int v = (x * 235) / (W - 1) + (y % 120) / 6, band = y / 120;
+      uint16_t r = band == 0 || band == 3 ? v >> 3 : 0, g = band == 1 || band == 3 ? v >> 2 : 0, b = band >= 2 ? v >> 3 : 0;
+      out[y * W + x] = r << 11 | g << 5 | b;
+    }
 }
 
 // Shows a finished buffer. Returns once the other one is free to draw in.

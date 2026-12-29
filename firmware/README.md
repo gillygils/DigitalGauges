@@ -87,8 +87,10 @@ the same as the app's preview.
 something it cannot understand, it never sends. In OBD2 mode it only sends requests to read current data
 (service 01). It cannot clear codes or change anything. Listen mode never sends at all.
 
-**Not tested on hardware:** the ADS1115 boards, the CAN transceiver, a real car, and the real AFR and boost sensors.
-0-5 V for 10-20 AFR comes from resellers and must be compared with the AFR gauge's own display.
+**Tested in the car:** AFR, from the owner's wideband gauge through one ADS1115 board and a divider of 10k over 14.7k. It
+stayed within 0.2 AFR of that gauge's own display, using 0-5 V for 10-20 AFR.
+
+**Not tested on hardware:** the CAN transceiver, OBD2 with a real car, and the boost sensor.
 
 ## Car setup
 
@@ -101,7 +103,7 @@ JSON of up to 3900 bytes. It belongs to the car, not to a face. All values are i
   "inputs": [
     { "chip": 0, "pin": 1, "source": "lambda", "divider": 1.666667,
       "points": [[0, 0.680272], [5, 1.360544]], "zero": 0,
-      "minVolts": 0.05, "maxVolts": 4.95, "smoothMs": 50, "ratiometric": false }
+      "minVolts": 0.05, "maxVolts": 5.2, "smoothMs": 50, "ratiometric": false }
   ],
   "can": {
     "mode": "obd",
@@ -118,6 +120,16 @@ JSON of up to 3900 bytes. It belongs to the car, not to a face. All values are i
 - **Absolute pressure sensors** need `zero` set to the engine-off reading, which the tool's zero button does.
 - **`"source": "supply"`** measures the sensors' 5 V. Sensors marked `ratiometric` are corrected with it.
 - **CAN:** `mode` is `off`, `listen` or `obd`.
+
+## Colored dots on pictures
+
+Photos and gradients can show green or red dots along lines where the brightness changes slightly. There, many
+color wires switch at once (31 to 32 is `011111` to `100000`), and the screen reads some of them too early or too late.
+Flat colors never show it. The tool's **Screen** tab shows ramps that reveal it, and changes the clock edge, signal
+strength and speed while the gauge runs. Short wires and a ground wire beside the clock wire help too.
+
+On the owner's gauge, flipping the clock edge removed the dots, on breadboard wires at 16 MHz. That is now the usual setting.
+18 MHz glitched before this was found, and has not been tried since.
 
 ## Wireless
 
@@ -164,7 +176,7 @@ Lines of text ending in a newline, at 921600 baud over USB. The gauge's messages
 
 | To the gauge | Answer |
 | --- | --- |
-| `@HELLO` | `@GAUGE {...}` with `link`, `format`, `screen`, `maxBytes`, `slots`, `current`, `night`, `deflate`, `faces` |
+| `@HELLO` | `@GAUGE {...}` with `link`, `format`, `screen`, `maxBytes`, `slots`, `current`, `night`, `demo`, `deflate`, `faces` |
 | `@SEND <bytes> <crc32 in hex>` | `@READY <block size>`, then see below |
 | `@SENDZ <packed bytes> <crc32 of packed, in hex> <unpacked bytes>` | Like `@SEND`, for a face packed with raw deflate |
 | `@CODE <digits>`, for Bluetooth | `@UNLOCKED` |
@@ -174,6 +186,10 @@ Lines of text ending in a newline, at 921600 baud over USB. The gauge's messages
 | `@SETUP <bytes> <crc32 in hex>` | Like `@SEND`, for a car setup. Ends with `@SAVED 0` |
 | `@LIVE 1`, repeat at least every 5 seconds | `@LIVE {...}` about 6 times a second |
 | `@WATCH 1`, repeat at least every 5 seconds | `@MSG` and `@PID` lines as they change |
+| `@DEMO 0` or `1`, made-up readings until a restart | `@DONE` |
+| `@GETSCREEN` | `@SCREEN {...}` with `edge`, `mhz`, `drive` |
+| `@SETSCREEN <edge 0 or 1> <MHz 8 to 18> <drive 0 to 3>` | `@DONE`. Kept after a restart |
+| `@PATTERN 1`, repeat at least every 5 seconds | Nothing. Shows the test ramps |
 | `@GETRADIO` (USB only) | `@RADIO {...}` with `mode`, `running`, `failed`, `name`, `password`, `address`, `phones` |
 | `@SETRADIO off`, `wifi` or `bluetooth`, and `@NEWPASSWORD` (USB only) | `@DONE`. The change takes a few seconds |
 | `@LOST 0` or `1`, pretends the sensors are gone | `@DONE` |

@@ -70,6 +70,8 @@ await page.getByRole('button', { name: 'Delete Boost' }).click()
 await status('Deleted Boost')
 assert.equal(await page.locator('#faces li').count(), 1)
 await page.check('#night')
+await page.waitForFunction(() => !document.getElementById('gauge').inert)
+await page.check('#demo')
 await page.waitForTimeout(300)
 assert.equal(await page.locator('#status.bad').count(), 0)
 
@@ -111,6 +113,14 @@ assert.equal(await page.inputValue('#can-mode'), 'obd')
 assert.equal(await page.getByLabel('Message ID').inputValue(), '1F0')
 await page.waitForTimeout(600)
 if (process.argv[3]) await page.screenshot({ path: process.argv[3].replace('.png', '-car.png'), fullPage: true })
+
+// Screen tuning
+await page.click('#tab-screen')
+await page.waitForFunction(() => document.getElementById('mhz').value === '16' && document.getElementById('edge').value === '1' && !document.getElementById('gauge').inert)
+await page.selectOption('#edge', '0')
+await status('Changed')
+await page.waitForFunction(() => document.getElementById('edge').value === '0' && document.getElementById('drive').value === '2')
+await page.waitForFunction(() => !document.getElementById('gauge').inert)
 
 // Wi-Fi settings, over USB
 await page.click('#tab-wifi')
