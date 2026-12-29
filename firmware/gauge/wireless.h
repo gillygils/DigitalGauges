@@ -1,44 +1,77 @@
-// Lets a phone or computer reach the gauge over Wi-Fi, without a cable.
+// Lets a phone or computer reach the gauge without a cable, one way at a time:
 //
-// The gauge makes its own password-protected network and serves gauge_tool.html
-// at http://192.168.4.1. That page talks over a WebSocket at /link, with the same
-// messages as USB.
+//   Bluetooth  For the design app. It carries the messages as plain bytes over the
+//              common Nordic UART service. A new connection must first send the
+//              code shown on the gauge's screen.
+//   Wi-Fi      The gauge makes its own password-protected network and serves
+//              gauge_tool.html at http://192.168.4.1. That page talks over a
+//              WebSocket at /link.
 //
-// Wi-Fi is off until it is turned on over USB. After that it comes on each time the
-// gauge starts, and goes off after 3 minutes with nobody connected.
+// The chosen one comes on each time the gauge starts, and goes off after 3 minutes
+// with nobody connected. The choice can only be changed over USB.
 //
-// The Wi-Fi work runs on core 0. Drawing only ever touches two queues, so a slow or
+// The radio work runs on core 0. Drawing only ever touches two queues, so a slow or
 // lost phone cannot hold it up.
 #pragma once
 #include <Arduino.h>
 #include <Preferences.h>
 #include <WiFi.h>
+#include <BLEDevice.h>
+#include "host/ble_hs.h"
 #include "esp_http_server.h"
 #include "esp_mac.h"
 #include "freertos/message_buffer.h"
 #include "freertos/stream_buffer.h"
 #include "web_page.h"
 
-static const uint32_t WIFI_IDLE_MS = 180000;
+static const uint32_t RADIO_IDLE_MS = 180000;
+static const uint32_t CODE_MS = 60000;  // how long a phone has to send the code
+static const int CODE_TRIES = 3;
 static const size_t AIR_FRAME = 4300;  // the longest message either way
 
-class Wireless {
+enum Radio : uint8_t { RADIO_OFF, RADIO_WIFI, RADIO_BLUETOOTH };
+static const char *const RADIO_NAMES[] = {"off", "wifi", "bluetooth"};
+
+class Wireless : public BLEServerCallbacks, public BLECharacteristicCallbacks {
  public:
   // Set by the wireless task, read by loop().
-  volatile bool startsOn = false, running = false, failed = false;
+  volatile Radio mode = RADIO_BLUETOOTH;
+  volatile bool running = false, failed = false;
   volatile int phones = 0;
   char name[20] = "", password[16] = "";
 
   bool begin() {
     serverLock = xSemaphoreCreateMutex();
-    return serverLock && xTaskCreatePinnedToCore([](void *me) { ((Wireless *)me)->task(); }, "wireless", 6144, this, 2, nullptr, 0) == pdPASS;
+    return serverLock && xTaskCreatePinnedToCore([](void *me) { ((Wireless *)me)->task(); }, "wireless", 8192, this, 2, &taskHandle, 0) == pdPASS;
   }
 
   // Requests from loop(). The task does the work.
-  void turn(bool on) { request = on ? TURN_ON : TURN_OFF; }
+  void choose(Radio r) {
+    wantedMode = r;
+    request = NEW_MODE;
+  }
   void newPassword() { request = NEW_PASSWORD; }
 
   bool connected() const { return client >= 0; }
+
+  // ---------- the Bluetooth code ----------
+
+  volatile bool moving = false;  // set by loop(). Nobody may connect while the car moves
+  bool locked() const { return lockedOut; }
+  void askForCode() { codeAsked = true; }
+  bool showingCode() const { return client >= 0 && lockedOut && codeAsked; }
+  uint32_t code() const { return secret; }
+  bool tryCode(uint32_t c) {
+    if (!lockedOut || client < 0) return false;
+    if (codeAsked && c == secret) {
+      lockedOut = false;
+      wrongCodes = 0;
+      return true;
+    }
+    wrongCodes = wrongCodes + 1;
+    dropAt = millis() | 1;  // let the answer go out first
+    return false;
+  }
 
   // Call from loop() before read(). True means a new page has connected and
   // anything half received from the last one must be forgotten.
@@ -58,6 +91,10 @@ class Wireless {
   // Call from loop() to send what is queued.
   void flush() {
     if (client < 0 || pumping || xMessageBufferIsEmpty(outgoing)) return;
+    if (mode == RADIO_BLUETOOTH) {
+      xTaskNotifyGive(taskHandle);
+      return;
+    }
     // Never waits: if the server is being stopped, there is nothing to send to.
     if (xSemaphoreTake(serverLock, 0) != pdTRUE) return;
     if (server) {
@@ -68,57 +105,187 @@ class Wireless {
   }
 
  private:
-  enum Request : uint8_t { NOTHING, TURN_ON, TURN_OFF, NEW_PASSWORD };
+  enum Request : uint8_t { NOTHING, NEW_MODE, NEW_PASSWORD };
   volatile Request request = NOTHING;
-  volatile int client = -1;
+  volatile Radio wantedMode = RADIO_OFF;
+  volatile int client = -1;  // a socket for Wi-Fi, a connection number for Bluetooth
   volatile bool resetWanted = false, pumping = false;
   httpd_handle_t server = nullptr;
   StreamBufferHandle_t incoming = nullptr;
   MessageBufferHandle_t outgoing = nullptr;
   SemaphoreHandle_t serverLock = nullptr;  // held while the server is stopped
   Preferences prefs;
+  TaskHandle_t taskHandle = nullptr;
+
+  volatile bool lockedOut = false, codeAsked = false;
+  volatile uint32_t secret = 0, connectedAt = 0, dropAt = 0;
+  volatile int wrongCodes = 0;
+  volatile uint16_t packet = 20;  // bytes in one notification
+  uint16_t notifyHandle = 0;
 
   // ---------- turning on and off ----------
 
   void task() {
-    prefs.begin("wifi", false);
-    startsOn = prefs.getBool("on", false);
+    prefs.begin("radio", false);
+    uint8_t saved = prefs.getUChar("mode", RADIO_BLUETOOTH);
+    mode = saved <= RADIO_BLUETOOTH ? (Radio)saved : RADIO_OFF;
     uint8_t mac[6];
     esp_read_mac(mac, ESP_MAC_WIFI_SOFTAP);
     snprintf(name, sizeof name, "Gauge-%02X%02X", mac[4], mac[5]);
     prefs.getString("password", password, sizeof password);
     uint32_t busyAt = millis();
-    if (startsOn) start();
+    start();
     while (true) {
-      vTaskDelay(pdMS_TO_TICKS(250));
+      ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(250));  // flush() wakes it early
       Request r = request;
       request = NOTHING;
-      if (r == TURN_ON || r == TURN_OFF) {
-        startsOn = r == TURN_ON;
-        prefs.putBool("on", startsOn);
-        if (startsOn && !running) start();
-        if (!startsOn) stop();
+      if (r == NEW_MODE) {
+        stop();
+        mode = wantedMode;
+        prefs.putUChar("mode", mode);
+        wrongCodes = 0;
+        start();
         busyAt = millis();
       } else if (r == NEW_PASSWORD) {
-        bool was = running;
-        stop();
+        bool was = running && mode == RADIO_WIFI;
+        if (was) stop();
         password[0] = 0;
         prefs.remove("password");
         if (was) start();
         busyAt = millis();
       }
       if (!running) continue;
-      phones = WiFi.softAPgetStationNum();
+      if (mode == RADIO_BLUETOOTH) runBluetooth();
+      phones = mode == RADIO_WIFI ? WiFi.softAPgetStationNum() : client >= 0 ? 1 : 0;
       if (phones > 0) busyAt = millis();
-      else if (millis() - busyAt > WIFI_IDLE_MS) stop();
+      else if (millis() - busyAt > RADIO_IDLE_MS || (mode == RADIO_BLUETOOTH && wrongCodes >= CODE_TRIES)) stop();
     }
   }
 
   void start() {
+    if (mode == RADIO_OFF) {
+      failed = false;
+      return;
+    }
     failed = true;
     if (!incoming) incoming = xStreamBufferCreate(AIR_FRAME * 2, 1);
     if (!outgoing) outgoing = xMessageBufferCreate(AIR_FRAME * 2 + 1024);
     if (!incoming || !outgoing) return;
+    if (mode == RADIO_WIFI) startWifi();
+    else startBluetooth();
+  }
+
+  void stop() {
+    bool bluetooth = mode == RADIO_BLUETOOTH && BLEDevice::getInitialized();
+    running = false;
+    client = -1;
+    phones = 0;
+    if (bluetooth) {
+      BLEDevice::deinit(false);
+      return;
+    }
+    if (mode != RADIO_WIFI) return;
+    xSemaphoreTake(serverLock, portMAX_DELAY);
+    if (server) httpd_stop(server);
+    server = nullptr;
+    pumping = false;
+    xSemaphoreGive(serverLock);
+    WiFi.softAPdisconnect(true);
+    WiFi.mode(WIFI_OFF);
+  }
+
+  // ---------- Bluetooth ----------
+
+  void startBluetooth() {
+    if (!BLEDevice::init(name)) return;
+    BLEDevice::setMTU(256);
+    BLEServer *s = BLEDevice::createServer();
+    s->setCallbacks(this);
+    s->advertiseOnDisconnect(false);  // runBluetooth() does it
+    BLEService *service = s->createService("6e400001-b5a3-f393-e0a9-e50e24dcca9e");
+    BLECharacteristic *in = service->createCharacteristic("6e400002-b5a3-f393-e0a9-e50e24dcca9e",
+                                                          BLECharacteristic::PROPERTY_WRITE | BLECharacteristic::PROPERTY_WRITE_NR);
+    BLECharacteristic *out = service->createCharacteristic("6e400003-b5a3-f393-e0a9-e50e24dcca9e", BLECharacteristic::PROPERTY_NOTIFY);
+    in->setCallbacks(this);
+    service->start();
+    BLEAdvertising *ad = BLEDevice::getAdvertising();
+    ad->addServiceUUID("6e400001-b5a3-f393-e0a9-e50e24dcca9e");
+    ad->setScanResponse(true);  // the name does not fit beside the service id
+    BLEDevice::startAdvertising();
+    notifyHandle = out->getHandle();
+    failed = false;
+    running = true;
+  }
+
+  void runBluetooth() {
+    uint32_t now = millis();
+    int c = client;
+    if (c < 0) {
+      if (wrongCodes < CODE_TRIES && !ble_gap_adv_active()) BLEDevice::startAdvertising();
+      return;
+    }
+    sendQueued(c);
+    bool tooSlow = lockedOut && now - connectedAt > CODE_MS;
+    if (tooSlow && codeAsked) wrongCodes = wrongCodes + 1;
+    if (tooSlow || (lockedOut && moving) || (dropAt && now - dropAt > 500)) {
+      dropAt = 0;
+      client = -1;
+      ble_gap_terminate(c, BLE_ERR_REM_USER_CONN_TERM);
+    }
+  }
+
+  void sendQueued(int c) {
+    static uint8_t data[AIR_FRAME];
+    size_t n;
+    while (client == c && !resetWanted && (n = xMessageBufferReceive(outgoing, data, sizeof data, 0)) > 0) {
+      for (size_t at = 0; at < n && client == c;) {
+        size_t part = n - at < packet ? n - at : packet;
+        // The phone takes packets at its own pace. Wait for room, but not forever.
+        int tries = 0;
+        while (client == c) {
+          os_mbuf *m = ble_hs_mbuf_from_flat(data + at, part);
+          if (m && ble_gatts_notify_custom(c, notifyHandle, m) == 0) break;
+          if (++tries > 400) {
+            client = -1;
+            ble_gap_terminate(c, BLE_ERR_REM_USER_CONN_TERM);
+            return;
+          }
+          vTaskDelay(pdMS_TO_TICKS(5));
+        }
+        at += part;
+      }
+    }
+  }
+
+  // These three run in the Bluetooth task.
+  void onConnect(BLEServer *, ble_gap_conn_desc *d) override {
+    if (client >= 0 || moving || !running) {
+      ble_gap_terminate(d->conn_handle, BLE_ERR_REM_USER_CONN_TERM);
+      return;
+    }
+    packet = 20;
+    secret = esp_random() % 1000000;
+    codeAsked = false;
+    lockedOut = true;
+    dropAt = 0;
+    connectedAt = millis();
+    resetWanted = true;  // loop() forgets the last phone
+    client = d->conn_handle;
+  }
+  void onDisconnect(BLEServer *, ble_gap_conn_desc *d) override {
+    if (client == d->conn_handle) client = -1;
+  }
+  void onMtuChanged(BLEServer *, ble_gap_conn_desc *, uint16_t mtu) override { packet = mtu > 247 ? 244 : mtu - 3; }
+
+  void onWrite(BLECharacteristic *c, ble_gap_conn_desc *d) override {
+    if (d->conn_handle != client) return;
+    for (int i = 0; resetWanted && i < 300; i++) vTaskDelay(pdMS_TO_TICKS(10));
+    if (!resetWanted) xStreamBufferSend(incoming, c->getData(), c->getLength(), pdMS_TO_TICKS(3000));
+  }
+
+  // ---------- Wi-Fi ----------
+
+  void startWifi() {
     WiFi.persistent(false);
     if (!WiFi.mode(WIFI_AP)) return;
     if (strlen(password) < 8) makePassword();  // the radio is on, so the numbers are truly random
@@ -156,19 +323,6 @@ class Wireless {
     }
     failed = false;
     running = true;
-  }
-
-  void stop() {
-    running = false;
-    client = -1;
-    phones = 0;
-    xSemaphoreTake(serverLock, portMAX_DELAY);
-    if (server) httpd_stop(server);
-    server = nullptr;
-    pumping = false;
-    xSemaphoreGive(serverLock);
-    WiFi.softAPdisconnect(true);
-    WiFi.mode(WIFI_OFF);
   }
 
   void makePassword() {
@@ -220,6 +374,7 @@ class Wireless {
       w.resetWanted = true;
       for (int i = 0; w.resetWanted && i < 1500; i++) vTaskDelay(pdMS_TO_TICKS(10));
       if (w.resetWanted) return ESP_FAIL;
+      w.lockedOut = false;  // the Wi-Fi password has done that job
       w.client = fd;
       return ESP_OK;
     }

@@ -5,6 +5,7 @@
 #include <poll.h>
 #include <unistd.h>
 #include "link.h"
+#include "unpack.h"
 
 static uint32_t now() {
   return (uint32_t)std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
@@ -16,7 +17,7 @@ struct Host : LinkHost {
   bool isNight = false;
   void send(const char *t) override { printf("%s\n", t); }
   void describe() override {
-    printf("@GAUGE {\"link\":3,\"format\":1,\"screen\":[480,480],\"maxBytes\":%u,\"slots\":8,\"current\":%d,\"night\":%s,\"faces\":[",
+    printf("@GAUGE {\"link\":4,\"deflate\":true,\"format\":1,\"screen\":[480,480],\"maxBytes\":%u,\"slots\":8,\"current\":%d,\"night\":%s,\"faces\":[",
            MAX_FACE_BYTES, current, isNight ? "true" : "false");
     const char *comma = "";
     for (auto &f : faces) {
@@ -76,22 +77,32 @@ struct Host : LinkHost {
     done(true);
   }
   void lost(bool) override { done(true); }
-  bool wifiOn = false;
-  void sendWifi() override {
-    printf("@WIFI {\"on\":%s,\"running\":%s,\"failed\":false,\"name\":\"Gauge-1A2B\",\"password\":\"k7mq2wxe9t\",\"address\":\"http://192.168.4.1\",\"phones\":0}\n",
-           wifiOn ? "true" : "false", wifiOn ? "true" : "false");
+  std::string mode = "off";
+  bool isLocked = false, shown = false;
+  void sendRadio() override {
+    printf("@RADIO {\"mode\":\"%s\",\"running\":%s,\"failed\":false,\"name\":\"Gauge-1A2B\",\"password\":\"k7mq2wxe9t\",\"address\":\"http://192.168.4.1\",\"phones\":0}\n",
+           mode.c_str(), mode == "off" ? "false" : "true");
   }
-  void wifi(bool on) override {
-    wifiOn = on;
+  void radio(const char *m) override {
+    mode = m;
     done(true);
   }
+  bool locked() override { return isLocked; }
+  void askForCode() override { shown = true; }
+  bool tryCode(uint32_t c) override {
+    if (shown && c == 12345) isLocked = false;  // shown as 012345
+    return !isLocked;
+  }
+  bool unpackFace(const uint8_t *in, uint32_t n, uint8_t *out, uint32_t outSize) override { return unpack(in, n, out, outSize); }
   void newPassword() override { done(true); }
 };
 
-int main() {
+// Pass "locked" to act like a new Bluetooth connection.
+int main(int argc, char **) {
   setvbuf(stdout, nullptr, _IONBF, 0);
   Host host;
   static Link link(host);
+  host.isLocked = argc > 1;
   uint8_t in[1024];
   for (;;) {
     pollfd p = {0, POLLIN, 0};

@@ -1,4 +1,4 @@
-// Talks to the design app or tools/gauge_tool.html, over USB or Wi-Fi.
+// Talks to the design app or tools/gauge_tool.html, over USB, Wi-Fi or Bluetooth.
 // The messages are described in README.md. Uses no ESP32 code, so it can be
 // tested on a PC.
 #pragma once
@@ -6,7 +6,7 @@
 #include <stdlib.h>
 #include "setup.h"
 
-static const int LINK_VERSION = 3;
+static const int LINK_VERSION = 4;
 static const uint32_t LINK_BLOCK = 4096;
 static const uint32_t LINK_TIMEOUT_MS = 3000;
 
@@ -24,9 +24,14 @@ struct LinkHost {
   virtual void remove(int slot) = 0;
   virtual void night(bool on) = 0;
   virtual void lost(bool on) = 0;
-  virtual void sendWifi() = 0;
-  virtual void wifi(bool on) = 0;
+  virtual void sendRadio() = 0;
+  virtual void radio(const char *mode) = 0;
   virtual void newPassword() = 0;
+  // Over Bluetooth, nothing works until the code on the gauge's screen is sent.
+  virtual bool locked() = 0;
+  virtual void askForCode() = 0;  // show it
+  virtual bool tryCode(uint32_t code) = 0;
+  virtual bool unpackFace(const uint8_t *in, uint32_t size, uint8_t *out, uint32_t outSize) = 0;
 };
 
 class Link {
@@ -98,7 +103,8 @@ class Link {
   size_t length = 0;
   bool overflow = false;
   uint8_t *incoming = nullptr;  // from malloc
-  bool isSetup = false;
+  enum Kind : uint8_t { FACE, PACKED_FACE, SETUP } kind = FACE;
+  uint32_t unpackedSize = 0;
   uint32_t size = 0, received = 0, crc = 0, filled = 0, lastByte = 0;
   int tries = 0;
   uint8_t block[LINK_BLOCK + 4];
@@ -133,15 +139,28 @@ class Link {
       say("@ERROR the file arrived damaged");
       return;
     }
-    if (isSetup) host.setupArrived(done, size);
+    if (kind == SETUP) host.setupArrived(done, size);
+    else if (kind == PACKED_FACE) unpackArrived(done);
     else host.faceArrived(done, size);
   }
 
+  void unpackArrived(uint8_t *packed) {
+    uint8_t *data = host.faceBuffer(unpackedSize);
+    bool good = data && host.unpackFace(packed, size, data, unpackedSize);
+    free(packed);
+    if (good) {
+      host.faceArrived(data, unpackedSize);
+    } else if (data) {
+      free(data);
+      say("@ERROR the face could not be unpacked");
+    }
+  }
+
   // Gets ready for a file. The host explains a missing buffer itself.
-  void expect(uint8_t *buffer, uint32_t bytes, uint32_t check, bool setup) {
+  void expect(uint8_t *buffer, uint32_t bytes, uint32_t check, Kind what) {
     if (!buffer) return;
     incoming = buffer;
-    isSetup = setup;
+    kind = what;
     size = bytes;
     crc = check;
     received = filled = 0;
@@ -151,15 +170,44 @@ class Link {
 
   void command() {
     if (line[0] != '@') return;
-    unsigned a = 0, b = 0;
+    unsigned a = 0, b = 0, c = 0;
+    char word[12];
+    if (host.locked()) {
+      if (sscanf(line, "@CODE %u", &a) == 1) {
+        if (host.tryCode(a)) say("@UNLOCKED");
+        else say("@ERROR that is not the code on the gauge");
+        return;
+      }
+      if (!strcmp(line, "@HELLO")) {
+        host.askForCode();
+        say("@LOCKED");
+      }
+      say("@ERROR the gauge is waiting for the code on its screen");
+      return;
+    }
     if (!strcmp(line, "@HELLO")) {
       host.describe();
     } else if (sscanf(line, "@SEND %u %x", &a, &b) == 2) {
       if (a < FACE_HEADER || a > MAX_FACE_BYTES) say("@ERROR that face is too big");
-      else expect(host.faceBuffer(a), a, b, false);
+      else expect(host.faceBuffer(a), a, b, FACE);
+    } else if (sscanf(line, "@SENDZ %u %x %u", &a, &b, &c) == 3) {
+      if (a < 2 || a > MAX_FACE_BYTES || c < FACE_HEADER || c > MAX_FACE_BYTES) {
+        say("@ERROR that face is too big");
+      } else {
+        // Asking for the full size now finds a full gauge before anything is sent.
+        uint8_t *room = host.faceBuffer(c);
+        free(room);
+        if (!room) return;
+        unpackedSize = c;
+        uint8_t *buffer = (uint8_t *)malloc(a);
+        if (buffer) expect(buffer, a, b, PACKED_FACE);
+        else say("@ERROR the gauge is out of memory");
+      }
+    } else if (sscanf(line, "@CODE %u", &a) == 1) {
+      say("@UNLOCKED");
     } else if (sscanf(line, "@SETUP %u %x", &a, &b) == 2) {
       if (a < 2 || a > MAX_SETUP_BYTES) say("@ERROR that setup is too big");
-      else expect((uint8_t *)malloc(a), a, b, true);
+      else expect((uint8_t *)malloc(a), a, b, SETUP);
     } else if (!strcmp(line, "@GETSETUP")) {
       host.sendSetup();
     } else if (sscanf(line, "@LIVE %u", &a) == 1) {
@@ -174,10 +222,10 @@ class Link {
       host.night(a != 0);
     } else if (sscanf(line, "@LOST %u", &a) == 1) {
       host.lost(a != 0);
-    } else if (!strcmp(line, "@GETWIFI")) {
-      host.sendWifi();
-    } else if (sscanf(line, "@SETWIFI %u", &a) == 1) {
-      host.wifi(a != 0);
+    } else if (!strcmp(line, "@GETRADIO")) {
+      host.sendRadio();
+    } else if (sscanf(line, "@SETRADIO %11s", word) == 1) {
+      host.radio(word);
     } else if (!strcmp(line, "@NEWPASSWORD")) {
       host.newPassword();
     } else {

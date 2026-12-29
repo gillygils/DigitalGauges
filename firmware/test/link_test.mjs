@@ -1,12 +1,12 @@
 // Tests tools/gauge_tool.html against the gauge's real link code, with some data
 // damaged or lost on the way. Needs Playwright.
-//   g++ -I<cjson> -I../gauge fake_gauge.cpp <cjson>/cJSON.c -o fake_gauge
+//   g++ -I<cjson> -I<miniz> -I../gauge fake_gauge.cpp <cjson>/cJSON.c <miniz>/miniz.c -o fake_gauge
 //   node link_test.mjs ./fake_gauge [screenshot.png]
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
-import { gunzipSync } from 'node:zlib'
+import { crc32, deflateRawSync, gunzipSync } from 'node:zlib'
 import { fileURLToPath } from 'node:url'
 const { chromium } = createRequire(import.meta.url)('playwright')
 const here = (p) => fileURLToPath(new URL(p, import.meta.url))
@@ -114,15 +114,15 @@ if (process.argv[3]) await page.screenshot({ path: process.argv[3].replace('.png
 
 // Wi-Fi settings, over USB
 await page.click('#tab-wifi')
-await page.locator('#wifi-state', { hasText: 'Off.' }).waitFor()
-await page.click('#wifi-on')
+await page.locator('#wifi-state', { hasText: 'cannot connect' }).waitFor()
+await page.selectOption('#radio', 'wifi')
 await page.locator('#wifi-name', { hasText: 'Gauge-1A2B' }).waitFor()
 await page.waitForFunction(() => !document.getElementById('gauge').inert)
 if (process.argv[3]) await page.screenshot({ path: process.argv[3].replace('.png', '-wifi.png') })
 
 // The page as the gauge serves it to a phone. It must be the same page.
-const packed = readFileSync(here('../gauge/web_page.h'), 'utf8').match(/\{([\s\S]*)\}/)[1]
-const html = gunzipSync(Buffer.from(packed.split(',').filter((x) => x.trim()).map(Number)))
+const pageBytes = readFileSync(here('../gauge/web_page.h'), 'utf8').match(/\{([\s\S]*)\}/)[1]
+const html = gunzipSync(Buffer.from(pageBytes.split(',').filter((x) => x.trim()).map(Number)))
 assert.ok(html.equals(readFileSync(here('../tools/gauge_tool.html'))), 'run tools/make_web_page.mjs')
 
 const airGauge = spawn(process.argv[2])
@@ -155,6 +155,61 @@ await phoneStatus('press Connect')
 await phone.click('#connect')
 await phoneStatus('Connected')
 airGauge.kill()
+
+// Bluetooth: locked until the code is sent, and faces arrive packed in small pieces
+const ble = spawn(process.argv[2], ['locked'])
+let heard = ''
+ble.stdout.on('data', (d) => { heard += d })
+const hear = async (text) => {
+  for (let i = 0; !heard.includes(text); i++) {
+    assert.ok(i < 500, `expected ${text}, got ${heard.slice(-200)}`)
+    await new Promise((done) => setTimeout(done, 10))
+  }
+  heard = heard.slice(heard.indexOf(text) + text.length)
+}
+const write = (b) => ble.stdin.write(b)
+write('@GETSETUP\n')
+await hear('@ERROR the gauge is waiting for the code')
+write('@CODE 12345\n')
+await hear('@ERROR that is not the code')  // it was not shown yet
+write('@HELLO\n')
+await hear('@LOCKED')
+write('@SEND 5000 0\n@DELETE 0\n@CODE 999999\n')
+await hear('@ERROR that is not the code')
+assert.ok(!heard.includes('@READY') && !heard.includes('@DONE'))
+write('@CODE 012345\n')
+await hear('@UNLOCKED')
+write('@HELLO\n')
+await hear('"deflate":true')
+
+async function sendPacked(packed, unpackedSize) {
+  write(`@SENDZ ${packed.length} ${crc32(packed).toString(16)} ${unpackedSize}\n`)
+  await hear('@READY 4096')
+  for (let i = 0; i * 4096 < packed.length; i++) {
+    const data = packed.subarray(i * 4096, (i + 1) * 4096), sum = Buffer.alloc(4)
+    sum.writeUInt32LE(crc32(data))
+    const block = Buffer.concat([data, sum])
+    for (let at = 0; at < block.length; at += 180) write(block.subarray(at, at + 180))
+    await hear(`@OK ${i}`)
+  }
+}
+for (const id of ['boost', 'tach', 'speed', 'four', 'mixed']) {
+  const face = readFileSync(here(`../faces/${id}.dgf`)), packed = deflateRawSync(face)
+  await sendPacked(packed, face.length)
+  await hear('@SAVED')
+}
+const face = readFileSync(here('../faces/boost.dgf')), packed = deflateRawSync(face)
+await sendPacked(packed, face.length - 1)  // would overflow
+await hear('@ERROR the face could not be unpacked')
+await sendPacked(packed, face.length + 1)
+await hear('@ERROR the face could not be unpacked')
+await sendPacked(packed.subarray(0, packed.length / 2), face.length)
+await hear('@ERROR the face could not be unpacked')
+await sendPacked(Buffer.alloc(3000, 0xA5), face.length)
+await hear('@ERROR the face could not be unpacked')
+write(`@SENDZ 5000 0 99999999\n`)
+await hear('@ERROR that face is too big')
+ble.kill()
 console.log(`link test passed, ${retries} blocks sent again`)
 gauge.kill()
 await browser.close()

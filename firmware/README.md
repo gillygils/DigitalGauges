@@ -4,7 +4,7 @@
 | --- | --- |
 | [gauge](gauge) | The gauge program. Shows faces from the design app, with readings from sensors and CAN |
 | [faces](faces) | Sample faces, made with the app's own drawing code |
-| [tools](tools) | `gauge_tool.html` sends faces, sets up sensors and CAN, and shows live readings, over USB or Wi-Fi. `export_face.ts` turns an app scene into a face file |
+| [tools](tools) | `gauge_tool.html` sends faces, sets up sensors and CAN, and shows live readings, over USB or Wi-Fi. The design app connects over Bluetooth. `export_face.ts` turns an app scene into a face file |
 | [test](test) | Checks that run on a PC, without the gauge |
 | [display_test](display_test) | First test of the screen and its wiring |
 | [lvgl_test](lvgl_test) | Speed test that compared LVGL with our own drawing |
@@ -59,7 +59,7 @@ the same as the app's preview.
 1. **Format:** accepted, with the additions above.
 2. **Storage:** 8 slots of 1.25 MB in their own part of flash (`gauge/partitions.csv`). A new face goes into a
    free slot, so one must be free. A face with the same name replaces the old one after the new one is saved.
-3. **Messages:** below. USB and Wi-Fi carry the same ones.
+3. **Messages:** below. USB, Wi-Fi and Bluetooth carry the same ones.
 4. **Writing flash** stops the picture memory from being read, so the screen goes dark while saving.
 5. **Switching faces:** by message for now. A button is undecided.
 6. **Night colors:** by message for now. Backlight brightness is undecided.
@@ -119,12 +119,29 @@ JSON of up to 3900 bytes. It belongs to the car, not to a face. All values are i
 - **`"source": "supply"`** measures the sensors' 5 V. Sensors marked `ratiometric` are corrected with it.
 - **CAN:** `mode` is `off`, `listen` or `obd`.
 
-## Wi-Fi
+## Wireless
 
-Off until it is turned on in the tool's Wi-Fi tab, over USB. Then it comes on each time the gauge starts, and
-goes off after 3 minutes with nobody connected.
+One way at a time: Bluetooth (the setting on a new gauge), Wi-Fi or off. Change it in the tool's Wireless tab, over
+USB. It comes on each time the gauge starts, and goes off after 3 minutes with nobody connected. Restart the gauge to
+bring it back.
 
-1. Join the network `Gauge-XXXX` with the password from the Wi-Fi tab. Each gauge makes its own random one.
+The gauge program fills 98% of the space Arduino IDE allows with its default partition setting. If the IDE says the
+sketch is too big, set Tools > Partition Scheme to **Custom**. The gauge's own `partitions.csv` gives it 2.5 MB either way.
+
+### Bluetooth
+
+- The Nordic UART service, `6e400001-b5a3-f393-e0a9-e50e24dcca9e`, with that id in the advertisement. Write to `6e400002`
+  (with or without response), and get notifications from `6e400003`. The bytes are the messages below, cut anywhere.
+- **The code:** a new connection is locked. `@HELLO` makes the gauge show a 6-digit code and answer `@LOCKED`, followed
+  by an `@ERROR` line for older apps. Send `@CODE <digits>`. The answer is `@UNLOCKED`, or `@ERROR` and the gauge hangs up.
+  Then send `@HELLO` again. Everything else gets `@ERROR` while locked.
+- The code is new for every connection and lasts 60 seconds. After 3 failures Bluetooth stays off until the gauge restarts.
+- Nobody can connect while the car is moving, if the gauge has a speed reading, so a stranger cannot cover the face.
+- **The radio link itself is not encrypted.** Someone nearby with the right equipment could listen in while a face is sent.
+
+### Wi-Fi
+
+1. Join the network `Gauge-XXXX` with the password from the Wireless tab. Each gauge makes its own random one.
 2. Open `http://192.168.4.1`. The gauge serves its own copy of `gauge_tool.html`, so phones need no app.
 
 For the app:
@@ -133,13 +150,13 @@ For the app:
   fits one block and its checksum. The gauge talks to one page at a time, and the newest wins.
 - It accepts pages from the gauge itself, `localhost` and `capacitor://localhost`, and refuses other websites.
 - **The published web app cannot connect this way.** It is an `https` page, browsers normally block those from
-  opening a plain `ws` address, and the gauge refuses its address. It can save a `.dgf` file, which is then sent from
+  opening a plain `ws` address, and the gauge refuses its address. It can use Bluetooth instead, or save a `.dgf` file to send from
   the gauge's own page. A phone app made with Capacitor, or the app run on `localhost`, can connect directly.
-- Wi-Fi settings can only be read or changed over USB.
+- Wireless settings can only be read or changed over USB.
 
 After changing `gauge_tool.html`, run `node firmware/tools/make_web_page.mjs`. The tests check that it was done.
 
-**Not tested on hardware.** Watch for sparkles or a jumping picture while Wi-Fi is on.
+**Not tested on hardware.** Watch for sparkles or a jumping picture while Bluetooth or Wi-Fi is on.
 
 ## Messages
 
@@ -147,16 +164,18 @@ Lines of text ending in a newline, at 921600 baud over USB. The gauge's messages
 
 | To the gauge | Answer |
 | --- | --- |
-| `@HELLO` | `@GAUGE {...}` with `link`, `format`, `screen`, `maxBytes`, `slots`, `current`, `night`, `faces` |
+| `@HELLO` | `@GAUGE {...}` with `link`, `format`, `screen`, `maxBytes`, `slots`, `current`, `night`, `deflate`, `faces` |
 | `@SEND <bytes> <crc32 in hex>` | `@READY <block size>`, then see below |
+| `@SENDZ <packed bytes> <crc32 of packed, in hex> <unpacked bytes>` | Like `@SEND`, for a face packed with raw deflate |
+| `@CODE <digits>`, for Bluetooth | `@UNLOCKED` |
 | `@SHOW <slot>`, `@DELETE <slot>` | `@DONE` |
 | `@NIGHT 0` or `1` | `@DONE` |
 | `@GETSETUP` | `@CURRENT {...}`, the car setup |
 | `@SETUP <bytes> <crc32 in hex>` | Like `@SEND`, for a car setup. Ends with `@SAVED 0` |
 | `@LIVE 1`, repeat at least every 5 seconds | `@LIVE {...}` about 6 times a second |
 | `@WATCH 1`, repeat at least every 5 seconds | `@MSG` and `@PID` lines as they change |
-| `@GETWIFI` (USB only) | `@WIFI {...}` with `on`, `running`, `failed`, `name`, `password`, `address`, `phones` |
-| `@SETWIFI 0` or `1`, `@NEWPASSWORD` (USB only) | `@DONE`. The change takes a second or two |
+| `@GETRADIO` (USB only) | `@RADIO {...}` with `mode`, `running`, `failed`, `name`, `password`, `address`, `phones` |
+| `@SETRADIO off`, `wifi` or `bluetooth`, and `@NEWPASSWORD` (USB only) | `@DONE`. The change takes a few seconds |
 | `@LOST 0` or `1`, pretends the sensors are gone | `@DONE` |
 
 After `@READY`, send the file in blocks, each followed by its own CRC-32 (4 bytes, low byte first). Wait

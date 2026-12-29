@@ -5,7 +5,7 @@
 // Flash Size "16MB", PSRAM "OPI PSRAM", USB CDC On Boot "Disabled".
 //
 // Send faces and set up sensors from the PC with firmware/tools/gauge_tool.html,
-// over USB or Wi-Fi. No extra libraries.
+// over USB or Wi-Fi, or from the design app over Bluetooth. No extra libraries.
 
 #include <Arduino.h>
 #include "esp_heap_caps.h"
@@ -16,6 +16,8 @@
 #include "esp_log.h"
 #include "link.h"
 #include "wireless.h"
+#include "unpack.h"
+#include "code_screen.h"
 
 static const uint32_t PIXEL_CLOCK_HZ = 16000000;  // 18 MHz glitched on jumper wires
 static const uint32_t SERIAL_BAUD = 921600;
@@ -195,7 +197,7 @@ struct Host : LinkHost {
   void send(const char *text) override { out->printf("%s\n", text); }
 
   void describe() override {
-    out->printf("@GAUGE {\"link\":%d,\"format\":%d,\"screen\":[%d,%d],\"maxBytes\":%u,\"slots\":%d,\"current\":%d,\"night\":%s,\"faces\":[",
+    out->printf("@GAUGE {\"link\":%d,\"format\":%d,\"screen\":[%d,%d],\"maxBytes\":%u,\"slots\":%d,\"current\":%d,\"night\":%s,\"deflate\":true,\"faces\":[",
                   LINK_VERSION, FACE_FORMAT, W, H, (unsigned)MAX_FACE_BYTES, SLOTS, currentSlot, nightMode ? "true" : "false");
     bool first = true;
     for (int i = 0; i < SLOTS; i++) {
@@ -319,21 +321,31 @@ struct Host : LinkHost {
     link->say("@DONE");
   }
 
-  // Only someone with the cable may see or change the Wi-Fi settings.
+  bool locked() override { return !usb && wireless.locked(); }
+  void askForCode() override { wireless.askForCode(); }
+  bool tryCode(uint32_t code) override { return wireless.tryCode(code); }
+  bool unpackFace(const uint8_t *in, uint32_t size, uint8_t *to, uint32_t toSize) override { return unpack(in, size, to, toSize); }
+
+  // Only someone with the cable may see or change the wireless settings.
   bool needsUsb() {
-    if (!usb) link->say("@ERROR Wi-Fi settings can only be changed over USB");
+    if (!usb) link->say("@ERROR wireless settings can only be changed over USB");
     return usb;
   }
-  void sendWifi() override {
+  void sendRadio() override {
     if (!needsUsb()) return;
-    out->printf("@WIFI {\"on\":%s,\"running\":%s,\"failed\":%s,\"name\":\"%s\",\"password\":\"%s\",\"address\":\"http://192.168.4.1\",\"phones\":%d}\n",
-                wireless.startsOn ? "true" : "false", wireless.running ? "true" : "false", wireless.failed ? "true" : "false",
-                wireless.name, wireless.password, wireless.phones);
+    out->printf("@RADIO {\"mode\":\"%s\",\"running\":%s,\"failed\":%s,\"name\":\"%s\",\"password\":\"%s\",\"address\":\"http://192.168.4.1\",\"phones\":%d}\n",
+                RADIO_NAMES[wireless.mode], wireless.running ? "true" : "false", wireless.failed ? "true" : "false", wireless.name,
+                wireless.password, wireless.phones);
   }
-  void wifi(bool on) override {
+  void radio(const char *mode) override {
     if (!needsUsb()) return;
-    wireless.turn(on);
-    link->say("@DONE");
+    for (int i = 0; i < 3; i++)
+      if (!strcmp(mode, RADIO_NAMES[i])) {
+        wireless.choose((Radio)i);
+        link->say("@DONE");
+        return;
+      }
+    link->say("@ERROR unknown choice");
   }
   void newPassword() override {
     if (!needsUsb()) return;
@@ -473,7 +485,7 @@ void setup() {
   loadSetup();
   int slot = store.chosen();
   if (slot >= 0) showSlot(slot);
-  if (!wireless.begin()) halt("not enough memory for Wi-Fi");
+  if (!wireless.begin()) halt("not enough memory for the wireless task");
   Serial.println(faceData ? "Gauge ready" : "Gauge ready, no faces stored yet");
 }
 
@@ -483,6 +495,24 @@ void loop() {
   usbHost.report();
   airHost.report();
   wireless.flush();
+  wireless.moving = !setup_.demo && readings[0] > 5;
+
+  static bool codeShown = false;
+  if (wireless.showingCode()) {
+    if (!codeShown)
+      for (int k = 0; k < 2; k++) {
+        int back = onScreen ^ 1;
+        drawCode(fb[back], wireless.code());
+        showBuffer(fb[back]);
+      }
+    codeShown = true;
+    delay(10);
+    return;
+  }
+  if (codeShown) {
+    codeShown = false;
+    if (faceData) redrawAll();
+  }
   if (!faceData) {
     drawWaiting();
     return;

@@ -55,7 +55,7 @@
   <button role="tab" id="tab-faces" aria-controls="faces-panel" aria-selected="true">Faces</button>
   <button role="tab" id="tab-sensors" aria-controls="sensors-panel" aria-selected="false">Sensors</button>
   <button role="tab" id="tab-car" aria-controls="car-panel" aria-selected="false">Car (CAN)</button>
-  <button role="tab" id="tab-wifi" aria-controls="wifi-panel" aria-selected="false">Wi-Fi</button>
+  <button role="tab" id="tab-wifi" aria-controls="wifi-panel" aria-selected="false">Wireless</button>
 </nav>
 <section id="faces-panel" role="tabpanel" aria-labelledby="tab-faces">
   <h2>Send a new face</h2>
@@ -104,9 +104,13 @@
 </section>
 
 <section id="wifi-panel" role="tabpanel" aria-labelledby="tab-wifi" hidden>
-  <p>With Wi-Fi on, the gauge makes its own network, so you can send faces and see readings from a phone.
-    It comes on when the gauge starts, and goes off after 3 minutes with nobody connected.</p>
-  <label class="check"><input type="checkbox" id="wifi-on">Use Wi-Fi</label>
+  <p>How phones reach the gauge. It comes on when the gauge starts, and goes off after 3 minutes with nobody connected.</p>
+  <p class="row"><label>Wireless
+    <select id="radio">
+      <option value="bluetooth">Bluetooth, for the design app</option>
+      <option value="wifi">Wi-Fi, for this page on a phone</option>
+      <option value="off">Off</option>
+    </select></label></p>
   <p id="wifi-state"></p>
   <div id="wifi-details" class="card" hidden>
     <table><tbody>
@@ -509,31 +513,33 @@ function drawTables() {
     .map((m) => [m.id, m.data.replace(/../g, '$& ').trim(), m.count]) : [['', 'Nothing yet.', '']])
 }
 
-async function drawWifi() {
-  const w = JSON.parse((await ask('@GETWIFI', ['@WIFI'])).slice(6))
-  $('wifi-on').checked = w.on
-  $('wifi-details').hidden = !w.running
+async function drawRadio() {
+  const w = JSON.parse((await ask('@GETRADIO', ['@RADIO'])).slice(7))
+  $('radio').value = w.mode
+  $('wifi-details').hidden = !(w.running && w.mode === 'wifi')
   $('wifi-name').textContent = w.name
   $('wifi-password').textContent = w.password
   $('wifi-address').textContent = w.address
-  $('wifi-state').textContent = w.running ? (w.phones ? `${w.phones} connected.` : 'On. Nobody is connected.')
-    : w.on ? (w.failed ? 'Wi-Fi could not start.' : 'Off for now, because nobody was connected. Restart the gauge to bring it back.') : 'Off.'
+  $('wifi-state').textContent = w.mode === 'off' ? 'Phones cannot connect.'
+    : w.running ? (w.phones ? 'On. A phone is connected.' : 'On. Nobody is connected.') +
+      (w.mode === 'bluetooth' ? ` In the app, choose ${w.name}, then type the code shown on the gauge.` : '')
+    : w.failed ? 'It could not start.' : 'Off for now. Restart the gauge to bring it back.'
 }
-/** Wi-Fi takes a moment to change, so look again shortly after. */
-const changeWifi = (command) => run(async () => {
+/** The radio takes a moment to change, so look again shortly after. */
+const changeRadio = (command) => run(async () => {
   await ask(command, ['@DONE'])
-  await new Promise((done) => setTimeout(done, 2500))
-  await drawWifi()
+  await new Promise((done) => setTimeout(done, 3000))
+  await drawRadio()
 })
-$('wifi-on').onchange = (e) => changeWifi(`@SETWIFI ${e.target.checked ? 1 : 0}`)
-$('wifi-new').onclick = () => confirm('Make a new password? Phones will have to join again.') && changeWifi('@NEWPASSWORD')
+$('radio').onchange = (e) => changeRadio(`@SETRADIO ${e.target.value}`)
+$('wifi-new').onclick = () => confirm('Make a new password? Phones will have to join again.') && changeRadio('@NEWPASSWORD')
 
 /** The gauge stops reporting unless it is asked again every few seconds. */
 async function keepLive() {
   if (busy || waiting) return
   await sendText(`@LIVE ${tab === 'sensors' || tab === 'car' ? 1 : 0}`).catch(() => {})
   await sendText(`@WATCH ${tab === 'car' ? 1 : 0}`).catch(() => {})
-  if (tab === 'wifi' && !busy && !waiting) await drawWifi().catch(() => {})
+  if (tab === 'wifi' && !busy && !waiting) await drawRadio().catch(() => {})
 }
 
 for (const name of ['faces', 'sensors', 'car', 'wifi']) $('tab-' + name).onclick = () => {
@@ -643,7 +649,7 @@ async function connect() {
       return
     }
   }
-  if (info.link < 3) {
+  if (info.link < 4) {
     say('The gauge has an older program. Upload the gauge program again, then reload this page.', true)
     return
   }
@@ -662,7 +668,7 @@ async function connect() {
 $('connect').onclick = connect
 
 if (overAir) {
-  $('how').textContent = 'Connected through the gauge\'s own Wi-Fi. Wi-Fi settings can only be changed over USB.'
+  $('how').textContent = 'Connected through the gauge\'s own Wi-Fi. Wireless settings can only be changed over USB.'
   $('tab-wifi').hidden = true
   $('file').removeAttribute('accept')  // phones gray out files they do not know
   connect()
