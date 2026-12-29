@@ -1,0 +1,689 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gauge tool</title>
+<style>
+  :root { color-scheme: dark; font: 17px/1.5 system-ui, sans-serif; background: #000; color: #fff }
+  [hidden] { display: none !important }
+  body { max-width: 44rem; margin: 0 auto; padding: 2rem 1.25rem 4rem }
+  h1 { font-size: 1.6rem; line-height: 1.2; margin: 0 0 .5rem }
+  h2 { font-size: 1.05rem; margin: 2rem 0 .5rem }
+  p { margin: .5rem 0; color: #b8b8b8 }
+  button, .file { font: inherit; color: #fff; background: #1c1c1c; border: 1px solid #4a4a4a; border-radius: 8px;
+    padding: .5rem 1rem; min-height: 44px; cursor: pointer; display: inline-block; box-sizing: border-box }
+  button.main, .file { background: #fff; color: #000; border-color: #fff }
+  button:disabled, .file.off { opacity: .4; cursor: default }
+  button:focus-visible, .file:focus-within, label.check:focus-within { outline: 3px solid #5aa9ff; outline-offset: 2px }
+  .file input { position: absolute; opacity: 0; width: 1px; height: 1px }
+  ul { list-style: none; margin: 0; padding: 0 }
+  li { display: flex; align-items: center; gap: .5rem; padding: .5rem 0; border-top: 1px solid #2a2a2a }
+  li span { flex: 1; min-width: 0; overflow-wrap: anywhere }
+  label.check { display: flex; gap: .6rem; align-items: center; min-height: 44px }
+  input[type=checkbox] { width: 1.2rem; height: 1.2rem }
+  progress { width: 100%; height: .8rem }
+  nav { display: flex; flex-wrap: wrap; gap: .5rem; margin: 1.5rem 0 0; border-bottom: 1px solid #4a4a4a }
+  nav button { border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: none; color: #b8b8b8 }
+  nav button[aria-selected=true] { color: #fff; border-color: #fff }
+  select, input[type=text], input[type=number] { font: inherit; color: #fff; background: #1c1c1c; border: 1px solid #4a4a4a;
+    border-radius: 8px; padding: .4rem .6rem; min-height: 44px; box-sizing: border-box; max-width: 100% }
+  input[type=number], input.short { width: 6.5rem }
+  select:focus-visible, input:focus-visible { outline: 3px solid #5aa9ff; outline-offset: 2px }
+  .card { border: 1px solid #4a4a4a; border-radius: 8px; padding: 1rem; margin: 1rem 0 }
+  .row { display: flex; flex-wrap: wrap; gap: .75rem; align-items: end; margin: .75rem 0 }
+  .row label, .field { display: grid; gap: .2rem; color: #b8b8b8; font-size: .9rem }
+  .big { font-size: 1.5rem; color: #fff; font-variant-numeric: tabular-nums; margin: .25rem 0 }
+  table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums }
+  th, td { text-align: left; padding: .4rem .75rem .4rem 0; border-top: 1px solid #2a2a2a; vertical-align: top }
+  th { color: #b8b8b8; font-weight: 500 }
+  td.code { font-family: ui-monospace, Consolas, monospace }
+  .scroll { overflow-x: auto; max-height: 24rem }
+  #status { color: #fff; min-height: 1.5em; position: sticky; top: 0; background: #000; padding: .5rem 0; z-index: 1 }
+  #status.bad { color: #ff8a80 }
+</style>
+</head>
+<body>
+<h1>Gauge tool</h1>
+<p id="how">Plug the USB cable into the gauge's UART port, and close the Serial Monitor in Arduino IDE first. Use Chrome or Edge on a computer.</p>
+<p><button id="connect" class="main">Connect</button></p>
+<p id="status" role="status">Not connected.</p>
+<progress id="progress" max="1" value="0" hidden aria-label="Sending"></progress>
+
+<div id="gauge" hidden>
+<nav role="tablist">
+  <button role="tab" id="tab-faces" aria-controls="faces-panel" aria-selected="true">Faces</button>
+  <button role="tab" id="tab-sensors" aria-controls="sensors-panel" aria-selected="false">Sensors</button>
+  <button role="tab" id="tab-car" aria-controls="car-panel" aria-selected="false">Car (CAN)</button>
+  <button role="tab" id="tab-wifi" aria-controls="wifi-panel" aria-selected="false">Wireless</button>
+</nav>
+<section id="faces-panel" role="tabpanel" aria-labelledby="tab-faces">
+  <h2>Send a new face</h2>
+  <label class="file" id="pick"><input id="file" type="file" accept=".dgf">Choose a .dgf file</label>
+  <p>A face with the same name replaces the old one.</p>
+  <h2>Faces on the gauge</h2>
+  <ul id="faces"></ul>
+  <h2>Try it out</h2>
+  <label class="check"><input type="checkbox" id="night">Night colors</label>
+  <label class="check"><input type="checkbox" id="lost">Pretend the sensors are disconnected</label>
+  <p id="fps"></p>
+</section>
+
+<section id="sensors-panel" role="tabpanel" aria-labelledby="tab-sensors" hidden>
+  <p id="demo-note"></p>
+  <p>Tell the gauge what is wired to each input. The voltage shown is live, so you can check it against a multimeter.
+    Only connect sensor wires through the voltage dividers.</p>
+  <div id="inputs"></div>
+  <p class="row"><button id="add-afr">Add my AFR gauge</button> <button id="add-boost">Add a boost sensor</button>
+    <button id="add-other">Add another sensor</button></p>
+  <p><button class="main save">Save to the gauge</button></p>
+</section>
+
+<section id="car-panel" role="tabpanel" aria-labelledby="tab-car" hidden>
+  <h2>Connection</h2>
+  <p class="row"><label>What the gauge does
+    <select id="can-mode">
+      <option value="off">Nothing</option>
+      <option value="listen">Listen only, never send</option>
+      <option value="obd">Ask the car for standard readings (OBD2)</option>
+    </select></label>
+    <button class="main save">Save to the gauge</button></p>
+  <p id="can-state"></p>
+  <h2>Readings now</h2>
+  <table><thead><tr><th>Reading</th><th>Value</th><th>Comes from</th></tr></thead><tbody id="values"></tbody></table>
+  <h2>Everything the car offers</h2>
+  <p>Standard OBD2 readings your car says it has.</p>
+  <div class="scroll"><table><thead><tr><th>Code</th><th>Reading</th><th>Value</th></tr></thead><tbody id="pids"></tbody></table></div>
+  <h2>Messages on the car's network</h2>
+  <p>What the car sends by itself. Their meaning differs between cars. Watch which bytes move when you rev the engine.</p>
+  <div class="scroll"><table><thead><tr><th>ID</th><th>Data</th><th>Count</th></tr></thead><tbody id="messages"></tbody></table></div>
+  <h2>Use a value from those messages</h2>
+  <p>For readings OBD2 does not have, such as oil pressure. Value = number × scale + offset.</p>
+  <div id="signals"></div>
+  <p><button id="add-signal">Add a value</button> <button class="main save">Save to the gauge</button></p>
+</section>
+
+<section id="wifi-panel" role="tabpanel" aria-labelledby="tab-wifi" hidden>
+  <p>How phones reach the gauge. It comes on when the gauge starts, and goes off after 3 minutes with nobody connected.</p>
+  <p class="row"><label>Wireless
+    <select id="radio">
+      <option value="bluetooth">Bluetooth, for the design app</option>
+      <option value="wifi">Wi-Fi, for this page on a phone</option>
+      <option value="off">Off</option>
+    </select></label></p>
+  <p id="wifi-state"></p>
+  <div id="wifi-details" class="card" hidden>
+    <table><tbody>
+      <tr><th>Network</th><td class="code" id="wifi-name"></td></tr>
+      <tr><th>Password</th><td class="code" id="wifi-password"></td></tr>
+      <tr><th>Then open</th><td class="code" id="wifi-address"></td></tr>
+    </tbody></table>
+    <p>On the phone, join that network. If it warns that there is no internet, choose to stay connected. Then type the
+      address into the browser, starting with http.</p>
+    <p><button id="wifi-new">Make a new password</button></p>
+  </div>
+</section>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id)
+const BAUD = 921600
+let writer, waiting = null, early = [], busy = false, info = null
+
+const say = (text, bad = false) => { $('status').textContent = text; $('status').className = bad ? 'bad' : '' }
+
+const CRC = Uint32Array.from({ length: 256 }, (_, i) => {
+  for (let k = 0; k < 8; k++) i = i & 1 ? 0xedb88320 ^ (i >>> 1) : i >>> 1
+  return i >>> 0
+})
+function crc32(bytes) {
+  let c = 0xffffffff
+  for (const b of bytes) c = CRC[(c ^ b) & 255] ^ (c >>> 8)
+  return (c ^ 0xffffffff) >>> 0
+}
+
+// ---------- the link ----------
+
+const sendText = (text) => writer.write(new TextEncoder().encode(text + '\n'))
+
+/** Waits for a line starting with one of `words`. An @ERROR line always ends the wait. */
+function reply(words, ms) {
+  return new Promise((done, fail) => {
+    const timer = setTimeout(() => { waiting = null; fail(new Error('The gauge did not answer.')) }, ms)
+    waiting = (line) => {
+      const error = line.startsWith('@ERROR ')
+      if (!error && !words.some((w) => line === w || line.startsWith(w + ' '))) return
+      clearTimeout(timer)
+      waiting = null
+      error ? fail(new Error('The gauge said: ' + line.slice(7) + '.')) : done(line)
+    }
+    // Two answers can arrive together, before anyone waits for the second.
+    while (waiting && early.length) waiting(early.shift())
+  })
+}
+async function ask(text, words, ms = 4000) {
+  early = []
+  const answer = reply(words, ms)
+  answer.catch(() => {})
+  await sendText(text)
+  return answer
+}
+
+/** Gives back a function that takes whatever arrives and acts on each full line. */
+function lineReader() {
+  const decoder = new TextDecoder()
+  let text = ''
+  return (bytes) => {
+    text += decoder.decode(bytes, { stream: true })
+    const lines = text.split('\n')
+    text = lines.pop().slice(-8000)
+    for (const raw of lines) takeLine(raw.trim())
+  }
+}
+
+function takeLine(line) {
+  if (line.startsWith('@FPS ')) {
+    const [, fps, worst] = line.split(' ')
+    $('fps').textContent = `The gauge is drawing ${fps} frames a second. The slowest took ${worst} ms.`
+  } else if (line.startsWith('STOPPED')) {
+    say('The gauge stopped. ' + line.slice(9), true)
+  } else if (line.startsWith('@LIVE ')) {
+    try { showLive(JSON.parse(line.slice(6))) } catch { /* a garbled line */ }
+  } else if (line.startsWith('@MSG ')) {
+    const [, id, kind, data, count] = line.split(' ')
+    if (count) seen.set(id + kind, { id, data, count })
+  } else if (line.startsWith('@PID ')) {
+    const [, pid, data] = line.split(' ')
+    if (data) pidData.set(parseInt(pid, 16), data.match(/../g).map((h) => parseInt(h, 16)))
+  } else if (line[0] === '@') waiting ? waiting(line) : early.push(line)
+}
+
+async function refresh() {
+  info = JSON.parse((await ask('@HELLO', ['@GAUGE'])).slice(7))
+  $('night').checked = info.night
+  $('faces').replaceChildren(...(info.faces.length ? info.faces.map((f) => {
+    const li = document.createElement('li'), name = document.createElement('span')
+    name.textContent = f.name + (f.slot === info.current ? ' (showing)' : '')
+    const show = document.createElement('button'), del = document.createElement('button')
+    show.textContent = 'Show'
+    show.setAttribute('aria-label', 'Show ' + f.name)
+    show.disabled = f.slot === info.current
+    show.onclick = () => run(async () => { await ask(`@SHOW ${f.slot}`, ['@DONE']); await refresh(); say(`Showing ${f.name}.`) })
+    del.textContent = 'Delete'
+    del.setAttribute('aria-label', 'Delete ' + f.name)
+    del.onclick = () => confirm(`Delete ${f.name} from the gauge?`) &&
+      run(async () => { await ask(`@DELETE ${f.slot}`, ['@DONE']); await refresh(); say(`Deleted ${f.name}.`) })
+    li.append(name, show, del)
+    return li
+  }) : [Object.assign(document.createElement('li'), { textContent: 'None yet.' })]))
+}
+
+/** Sends a file in checked blocks. Gives back a promise for the moment it is saved. */
+async function sendBytes(command, bytes) {
+  const ready = await ask(`@${command} ${bytes.length} ${crc32(bytes).toString(16)}`, ['@READY'])
+  const size = Number(ready.split(' ')[1]), blocks = Math.ceil(bytes.length / size)
+  let saved
+  for (let i = 0; i < blocks; i++) {
+    const data = bytes.subarray(i * size, (i + 1) * size), packet = new Uint8Array(data.length + 4)
+    packet.set(data)
+    new DataView(packet.buffer).setUint32(data.length, crc32(data), true)
+    for (;;) {
+      // The gauge asks again after 3 seconds of silence, so wait longer than that.
+      const answer = reply(['@OK', '@RETRY'], 8000)
+      answer.catch(() => {})
+      await writer.write(packet)
+      if (await answer === `@OK ${i}`) break
+    }
+    if (i === blocks - 1) {
+      saved = reply(['@SAVED'], 60000)
+      saved.catch(() => {})
+    }
+    $('progress').value = (i + 1) / blocks
+  }
+  return { done: saved }
+}
+
+async function sendFace(bytes, name) {
+  if (bytes.length < 32 || new TextDecoder().decode(bytes.subarray(0, 4)) !== 'DGF1') throw new Error('That is not a face file.')
+  if (bytes.length > info.maxBytes) throw new Error('That face is too big for the gauge.')
+  say(`Sending ${name}...`)
+  $('progress').hidden = false
+  const saved = await sendBytes('SEND', bytes)
+  say('Saving. The screen goes dark for a few seconds...')
+  await saved.done
+  await refresh()
+  say(`${name} is on the gauge.`)
+}
+
+/** Runs one job at a time and shows what went wrong. */
+async function run(job) {
+  if (busy) return
+  busy = true
+  $('gauge').inert = true
+  $('pick').classList.add('off')
+  try { await job() } catch (e) { say(e.message, true) }
+  $('progress').hidden = true
+  $('progress').value = 0
+  $('gauge').inert = false
+  $('pick').classList.remove('off')
+  busy = false
+}
+
+// ---------- sensors and the car ----------
+
+// In the gauge's order. shown = base * scale + offset.
+const SOURCES = [
+  { id: 'speed', name: 'Speed', unit: 'mph', scale: 0.621371, offset: 0, digits: 0 },
+  { id: 'rpm', name: 'Engine RPM', unit: 'rpm', scale: 1, offset: 0, digits: 0 },
+  { id: 'coolant_temp', name: 'Coolant temperature', unit: '°F', scale: 1.8, offset: 32, digits: 0 },
+  { id: 'boost', name: 'Boost', unit: 'psi', scale: 0.145038, offset: 0, digits: 1 },
+  { id: 'lambda', name: 'Air/fuel ratio', unit: 'AFR', scale: 14.7, offset: 0, digits: 1 },
+  { id: 'fuel_pressure', name: 'Fuel pressure', unit: 'psi', scale: 0.145038, offset: 0, digits: 1 },
+  { id: 'oil_pressure', name: 'Oil pressure', unit: 'psi', scale: 0.145038, offset: 0, digits: 1 },
+  { id: 'battery', name: 'Battery', unit: 'V', scale: 1, offset: 0, digits: 1 },
+]
+const SUPPLY = { id: 'supply', name: 'Sensor 5 V supply (for correction)', unit: 'V', scale: 1, offset: 0, digits: 2 }
+const sourceOf = (id) => [...SOURCES, SUPPLY].find((s) => s.id === id)
+const DIVIDERS = [[5 / 3, '0-5 V input (10k / 15k)'], [5.7, 'Battery (47k / 10k)'], [1, 'None, 3 V at most']]
+const FROM = { demo: 'Made up', sensor: 'Sensor', can: "Car's own messages", obd: 'OBD2', '': '' }
+const CAN_STATES = { off: 'CAN is off.', searching: 'Looking for the car...', 'no-answer': 'The car is not answering. Check the wiring and that the ignition is on. Trying again.',
+  'unknown-bus': 'There is something on the wires that the gauge cannot understand, so it is staying silent. Check that CAN High and CAN Low are not swapped.',
+  listening: 'Listening only.', connected: 'Connected to the car.', fault: 'The CAN connection failed. Check the transceiver board. Trying again.' }
+// Name and how to show the raw bytes. [a, b] are the first two bytes.
+const two = (a, b) => a * 256 + b, percent = (a) => (a / 2.55).toFixed(0) + ' %', trim = (a) => (a / 1.28 - 100).toFixed(1) + ' %'
+const fahrenheit = (c) => (c * 1.8 + 32).toFixed(0) + ' °F'
+const o2 = (a, b) => `lambda ${(two(a, b) / 32768).toFixed(3)}, AFR ${(two(a, b) / 32768 * 14.7).toFixed(1)}`
+const PIDS = {
+  0x04: ['Engine load', percent], 0x05: ['Coolant temperature', (a) => fahrenheit(a - 40)],
+  0x06: ['Short fuel trim, bank 1', trim], 0x07: ['Long fuel trim, bank 1', trim], 0x08: ['Short fuel trim, bank 2', trim], 0x09: ['Long fuel trim, bank 2', trim],
+  0x0a: ['Fuel pressure', (a) => (a * 3 * 0.145038).toFixed(0) + ' psi'], 0x0b: ['Manifold pressure, absolute', (a) => a + ' kPa'],
+  0x0c: ['Engine RPM', (a, b) => (two(a, b) / 4).toFixed(0)], 0x0d: ['Speed', (a) => (a * 0.621371).toFixed(0) + ' mph'],
+  0x0e: ['Ignition timing', (a) => (a / 2 - 64).toFixed(1) + '°'], 0x0f: ['Intake air temperature', (a) => fahrenheit(a - 40)],
+  0x10: ['Air flow', (a, b) => (two(a, b) / 100).toFixed(1) + ' g/s'], 0x11: ['Throttle', percent],
+  0x1f: ['Time since engine start', (a, b) => two(a, b) + ' s'], 0x23: ['Fuel rail pressure', (a, b) => (two(a, b) * 10 * 0.145038).toFixed(0) + ' psi'],
+  0x24: ['Wideband oxygen sensor 1', o2], 0x34: ['Wideband oxygen sensor 1', o2], 0x2f: ['Fuel level', percent], 0x33: ['Outside air pressure', (a) => a + ' kPa'],
+  0x42: ['Computer voltage', (a, b) => (two(a, b) / 1000).toFixed(1) + ' V'], 0x44: ['Air/fuel ratio the car is aiming for', o2],
+  0x46: ['Outside temperature', (a) => fahrenheit(a - 40)], 0x5c: ['Oil temperature', (a) => fahrenheit(a - 40)],
+}
+
+let setup = null, live = null, tab = 'faces'
+const seen = new Map(), pidData = new Map()
+const make = (tag, props = {}, ...children) => {
+  const e = Object.assign(document.createElement(tag), props)
+  e.append(...children)
+  return e
+}
+const inputName = (chip, pin) => 'ABC'[chip] + pin
+const tidy = (n, digits = 6) => Number(n.toFixed(digits))
+
+async function loadSetup() {
+  setup = JSON.parse((await ask('@GETSETUP', ['@CURRENT'])).slice(9))
+  setup.inputs ??= []
+  setup.can ??= { mode: 'off' }
+  setup.can.signals ??= []
+  drawSetup()
+}
+
+const saveSetup = () => run(async () => {
+  // Real readings start once there is something to read.
+  setup.demo = setup.inputs.length === 0 && setup.can.mode === 'off'
+  setup.version = 1
+  say('Saving. The screen blinks...')
+  const saved = await sendBytes('SETUP', new TextEncoder().encode(JSON.stringify(setup)))
+  await saved.done
+  await loadSetup()
+  say('Saved to the gauge.')
+})
+
+/** The same sum the gauge does, before the zero is taken off. Null when the voltage is not trusted. */
+function reading(s, volts) {
+  if (volts === null || volts < s.minVolts || volts > s.maxVolts) return null
+  if (s.ratiometric) {
+    const supply = setup.inputs.find((i) => i.source === 'supply'), v = supply && liveVolts(supply)
+    if (v) volts *= 5 / v
+  }
+  const p = s.points
+  let i = 1
+  while (i < p.length - 1 && volts > p[i][0]) i++
+  return p[i - 1][1] + (volts - p[i - 1][0]) / (p[i][0] - p[i - 1][0]) * (p[i][1] - p[i - 1][1])
+}
+const liveVolts = (s) => {
+  const v = live?.volts[s.chip * 4 + s.pin]
+  return v === null || v === undefined ? null : v * s.divider
+}
+const show = (id, base) => {
+  const s = sourceOf(id)
+  return base === null ? 'No data' : `${(base * s.scale + s.offset).toFixed(s.digits)} ${s.unit}`
+}
+
+function addInput(source, more) {
+  const taken = setup.inputs.map((i) => i.chip * 4 + i.pin)
+  const usual = { boost: 0, lambda: 1, fuel_pressure: 2, oil_pressure: 3, battery: 4, supply: 5 }[source] ?? 8
+  const spot = [usual, 8, 9, 10, 11, 0, 1, 2, 3, 4, 5, 6, 7].find((i) => !taken.includes(i))
+  if (spot === undefined) return say('All inputs are in use.', true)
+  setup.inputs.push({ chip: spot >> 2, pin: spot & 3, source, divider: tidy(5 / 3), points: [[0.5, 0], [4.5, 1]],
+    zero: 0, minVolts: 0.2, maxVolts: 4.8, smoothMs: 50, ratiometric: false, ...more })
+  drawSetup()
+}
+
+const labeled = (text, control) => make('label', {}, text, control)
+function numberBox(value, set, props = {}) {
+  const box = make('input', { type: 'number', step: 'any', value, ...props })
+  box.onchange = () => { if (Number.isFinite(box.valueAsNumber)) set(box.valueAsNumber); else box.value = value }
+  return box
+}
+function picker(options, value, set) {
+  const s = make('select')
+  for (const [v, text] of options) s.append(make('option', { value: v, textContent: text, selected: String(v) === String(value) }))
+  s.onchange = () => { set(s.value); drawSetup() }
+  return s
+}
+
+function inputCard(s) {
+  const src = sourceOf(s.source)
+  const card = make('div', { className: 'card' })
+  const now = make('p', { className: 'big' }), raw = make('p')
+  card.update = () => {
+    const volts = liveVolts(s), base = reading(s, volts)
+    now.textContent = show(s.source, base === null ? null : base - s.zero)
+    raw.textContent = volts === null ? `Nothing is answering on input ${inputName(s.chip, s.pin)}. Check the ADS1115 board.`
+      : `${volts.toFixed(3)} V at the sensor` + (base === null ? `, outside the ${s.minVolts} to ${s.maxVolts} V it should give` : '')
+  }
+  card.update()
+  const used = setup.inputs.filter((i) => i !== s)
+  card.append(
+    make('div', { className: 'row' },
+      labeled('Measures', picker([...SOURCES, SUPPLY].filter((x) => !used.some((i) => i.source === x.id)).map((x) => [x.id, x.name]), s.source, (v) => {
+        s.source = v
+        s.zero = 0
+      })),
+      labeled('Input', picker(Array.from({ length: 12 }, (_, i) => [i, inputName(i >> 2, i & 3)])
+        .filter(([i]) => !used.some((u) => u.chip * 4 + u.pin === i)), s.chip * 4 + s.pin, (v) => { s.chip = v >> 2; s.pin = v & 3 })),
+      labeled('Voltage divider', picker(DIVIDERS.map(([v, text]) => [tidy(v), text]), tidy(s.divider), (v) => { s.divider = Number(v) }))),
+    now, raw)
+
+  const table = make('table', {}, make('thead', {}, make('tr', {}, make('th', { textContent: 'Volts' }),
+    make('th', { textContent: src.unit }), make('th'))))
+  const body = make('tbody')
+  s.points.forEach((p, i) => {
+    const use = make('button', { textContent: 'Use live volts' })
+    use.setAttribute('aria-label', `Use live volts for point ${i + 1}`)
+    use.onclick = () => {
+      const v = liveVolts(s)
+      if (v === null) return say('There is no live voltage on that input.', true)
+      p[0] = tidy(v, 3)
+      drawSetup()
+    }
+    const drop = make('button', { textContent: 'Remove', disabled: s.points.length <= 2 })
+    drop.setAttribute('aria-label', `Remove point ${i + 1}`)
+    drop.onclick = () => { s.points.splice(i, 1); drawSetup() }
+    const volts = numberBox(p[0], (v) => { p[0] = v; card.update() }), value = numberBox(tidy(p[1] * src.scale + src.offset, 3),
+      (v) => { p[1] = (v - src.offset) / src.scale; card.update() })
+    volts.setAttribute('aria-label', `Point ${i + 1} volts`)
+    value.setAttribute('aria-label', `Point ${i + 1} ${src.unit}`)
+    body.append(make('tr', {}, make('td', {}, volts), make('td', {}, value), make('td', {}, use, ' ', drop)))
+  })
+  table.append(body)
+  const more = make('button', { textContent: 'Add a point', disabled: s.points.length >= 16 })
+  more.onclick = () => {
+    const last = s.points.at(-1)
+    s.points.push([tidy(last[0] + 0.1, 3), last[1]])
+    drawSetup()
+  }
+  card.append(make('div', { className: 'scroll' }, table), make('p', {}, more))
+
+  card.append(make('div', { className: 'row' },
+    labeled('Lowest healthy volts', numberBox(s.minVolts, (v) => { s.minVolts = v; card.update() })),
+    labeled('Highest healthy volts', numberBox(s.maxVolts, (v) => { s.maxVolts = v; card.update() })),
+    labeled('Smoothing (ms)', numberBox(s.smoothMs ?? 50, (v) => { s.smoothMs = v }, { min: 0, max: 5000 }))))
+  const scales = make('input', { type: 'checkbox', checked: !!s.ratiometric })
+  scales.onchange = () => { s.ratiometric = scales.checked; card.update() }
+  if (s.source !== 'supply') card.append(make('label', { className: 'check' }, scales, 'Output scales with the 5 V supply'))
+
+  const zero = make('button', { textContent: 'Set zero with the engine off' })
+  zero.onclick = () => {
+    const base = reading(s, liveVolts(s))
+    if (base === null) return say('There is no healthy voltage to zero from.', true)
+    // A sensor that counts from vacuum rests at outside air pressure, about 60 to 105 kPa.
+    if (Math.abs(base) > 20 && !(s.source === 'boost' && base > 55 && base < 110))
+      return say(`It reads ${show(s.source, base)} at rest, which is too far from zero to be a small error. Check the points and wiring.`, true)
+    s.zero = tidy(base, 3)
+    card.update()
+    say('Zero set. Save to keep it.')
+  }
+  const remove = make('button', { textContent: 'Remove sensor' })
+  remove.onclick = () => { setup.inputs.splice(setup.inputs.indexOf(s), 1); drawSetup() }
+  card.append(make('p', { className: 'row' }, ...(s.source.endsWith('pressure') || s.source === 'boost' ? [zero] : []), remove))
+  return card
+}
+
+function signalCard(s) {
+  const src = sourceOf(s.source)
+  const id = make('input', { type: 'text', className: 'short', value: s.id.toString(16).toUpperCase() })
+  id.onchange = () => {
+    const v = parseInt(id.value, 16)
+    if (Number.isFinite(v)) s.id = v
+    id.value = s.id.toString(16).toUpperCase()
+  }
+  const remove = make('button', { textContent: 'Remove value' })
+  remove.onclick = () => { setup.can.signals.splice(setup.can.signals.indexOf(s), 1); drawSetup() }
+  const tick = (key, text) => {
+    const box = make('input', { type: 'checkbox', checked: !!s[key] })
+    box.onchange = () => { s[key] = box.checked }
+    return make('label', { className: 'check' }, box, text)
+  }
+  const base = { speed: 'km/h', coolant_temp: '°C', lambda: 'lambda', rpm: 'rpm', battery: 'V' }[s.source] ?? 'kPa'
+  return make('div', { className: 'card' },
+    make('div', { className: 'row' }, labeled('Reading', picker(SOURCES.map((x) => [x.id, x.name]), src.id, (v) => { s.source = v })),
+      labeled('Message ID', id), labeled('First byte (0-7)', numberBox(s.byte, (v) => { s.byte = v }, { min: 0, max: 7 })),
+      labeled('Bytes', numberBox(s.bytes, (v) => { s.bytes = v }, { min: 1, max: 4 }))),
+    make('div', { className: 'row' }, labeled(`Scale, to ${base}`, numberBox(s.scale, (v) => { s.scale = v })),
+      labeled('Offset', numberBox(s.offset, (v) => { s.offset = v }))),
+    tick('extended', 'Long (29-bit) ID'), tick('little', 'Low byte first'), tick('signed', 'Can be negative'), make('p', {}, remove))
+}
+
+function drawSetup() {
+  $('inputs').replaceChildren(...setup.inputs.map(inputCard))
+  $('signals').replaceChildren(...setup.can.signals.map(signalCard))
+  $('can-mode').value = setup.can.mode
+  $('add-afr').disabled = setup.inputs.some((i) => i.source === 'lambda')
+  $('add-boost').disabled = setup.inputs.some((i) => i.source === 'boost')
+}
+
+function showLive(l) {
+  live = l
+  $('demo-note').textContent = l.demo ? 'The gauge is showing made-up readings. Real ones start when you save a sensor or turn on CAN.' : ''
+}
+
+function drawTables() {
+  if (!live || (tab !== 'sensors' && tab !== 'car')) return
+  for (const card of $('inputs').children) card.update()
+  if (tab !== 'car') return
+  const { state, kbps, frames, pids } = live.can
+  $('can-state').textContent = (CAN_STATES[state] ?? state) + (frames ? ` ${kbps} kbit/s, ${frames} messages so far.` : '')
+  const rows = (id, list) => $(id).replaceChildren(...list.map((cells) => make('tr', {}, ...cells.map((c, i) =>
+    make('td', { textContent: c, className: id !== 'values' && i !== 1 || id === 'messages' ? 'code' : '' })))))
+  rows('values', SOURCES.map((s, i) => [s.name, live.values[i] === null ? 'No data' : show(s.id, live.values[i]), FROM[live.from[i]] ?? '']))
+  rows('pids', pids.length ? pids.map((p) => {
+    const d = pidData.get(p), known = PIDS[p]
+    const bytes = d?.map((b) => b.toString(16).padStart(2, '0').toUpperCase()).join(' ')
+    return [p.toString(16).padStart(2, '0').toUpperCase(), known?.[0] ?? 'Other', !d ? '...' : known ? known[1](...d) : bytes]
+  }) : [['', 'Nothing yet.', '']])
+  rows('messages', seen.size ? [...seen.values()].sort((a, b) => parseInt(a.id, 16) - parseInt(b.id, 16))
+    .map((m) => [m.id, m.data.replace(/../g, '$& ').trim(), m.count]) : [['', 'Nothing yet.', '']])
+}
+
+async function drawRadio() {
+  const w = JSON.parse((await ask('@GETRADIO', ['@RADIO'])).slice(7))
+  $('radio').value = w.mode
+  $('wifi-details').hidden = !(w.running && w.mode === 'wifi')
+  $('wifi-name').textContent = w.name
+  $('wifi-password').textContent = w.password
+  $('wifi-address').textContent = w.address
+  $('wifi-state').textContent = w.mode === 'off' ? 'Phones cannot connect.'
+    : w.running ? (w.phones ? 'On. A phone is connected.' : 'On. Nobody is connected.') +
+      (w.mode === 'bluetooth' ? ` In the app, choose ${w.name}, then type the code shown on the gauge.` : '')
+    : w.failed ? 'It could not start.' : 'Off for now. Restart the gauge to bring it back.'
+}
+/** The radio takes a moment to change, so look again shortly after. */
+const changeRadio = (command) => run(async () => {
+  await ask(command, ['@DONE'])
+  await new Promise((done) => setTimeout(done, 3000))
+  await drawRadio()
+})
+$('radio').onchange = (e) => changeRadio(`@SETRADIO ${e.target.value}`)
+$('wifi-new').onclick = () => confirm('Make a new password? Phones will have to join again.') && changeRadio('@NEWPASSWORD')
+
+/** The gauge stops reporting unless it is asked again every few seconds. */
+async function keepLive() {
+  if (busy || waiting) return
+  await sendText(`@LIVE ${tab === 'sensors' || tab === 'car' ? 1 : 0}`).catch(() => {})
+  await sendText(`@WATCH ${tab === 'car' ? 1 : 0}`).catch(() => {})
+  if (tab === 'wifi' && !busy && !waiting) await drawRadio().catch(() => {})
+}
+
+for (const name of ['faces', 'sensors', 'car', 'wifi']) $('tab-' + name).onclick = () => {
+  tab = name
+  for (const n of ['faces', 'sensors', 'car', 'wifi']) {
+    $(n + '-panel').hidden = n !== name
+    $('tab-' + n).setAttribute('aria-selected', n === name)
+  }
+  keepLive()
+}
+for (const b of document.querySelectorAll('.save')) b.onclick = saveSetup
+$('can-mode').onchange = (e) => { setup.can.mode = e.target.value }
+// 0-5 V for 10-20 AFR is what resellers list. It has not been checked on the real gauge.
+$('add-afr').onclick = () => {
+  addInput('lambda', { points: [[0, 10 / 14.7], [5, 20 / 14.7]], minVolts: 0.05, maxVolts: 4.95 })
+  say('Added as 0 V = 10 AFR and 5 V = 20 AFR. Compare it with the number on your AFR gauge before trusting it.')
+}
+$('add-boost').onclick = () => {
+  addInput('boost', { points: [[0.5, 0], [4.5, 100 / 0.145038]] })
+  say('These points are placeholders. Measure your sensor and enter its real voltages.')
+}
+$('add-other').onclick = () => {
+  const free = SOURCES.find((s) => !setup.inputs.some((i) => i.source === s.id) && !['speed', 'rpm'].includes(s.id))
+  if (free) addInput(free.id, free.id === 'battery' ? { divider: 5.7, points: [[0, 0], [20, 20]], minVolts: 5, maxVolts: 18 } : {})
+}
+$('add-signal').onclick = () => {
+  if (setup.can.signals.length >= 12) return say('The gauge can use 12 values at most.', true)
+  setup.can.signals.push({ source: 'oil_pressure', id: 0x100, extended: false, byte: 0, bytes: 2, little: false, signed: false, scale: 1, offset: 0, timeoutMs: 1000 })
+  drawSetup()
+}
+
+// ---------- the page ----------
+
+// The gauge serves this same page over Wi-Fi. Then there is no cable.
+const overAir = location.protocol === 'http:' && !['localhost', '127.0.0.1'].includes(location.hostname)
+let started = false
+
+/** Opens the USB port. Returns false if the person changed their mind. */
+async function openUsb() {
+  let port
+  try { port = await navigator.serial.requestPort() } catch { return false }
+  try {
+    await port.open({ baudRate: BAUD, bufferSize: 16384 })
+  } catch {
+    throw new Error('Could not open the port. Close the Serial Monitor in Arduino IDE and try again.')
+  }
+  await port.setSignals({ dataTerminalReady: false, requestToSend: false }).catch(() => {})
+  writer = port.writable.getWriter()
+  const take = lineReader(), reader = port.readable.getReader()
+  ;(async () => {
+    for (;;) {
+      const { value, done } = await reader.read()
+      if (done) return
+      take(value)
+    }
+  })().catch(() => {}).finally(() => {
+    say('The gauge was unplugged. Reload this page to connect again.', true)
+    $('gauge').hidden = true
+  })
+  return true
+}
+
+/** Connects over Wi-Fi. */
+function openAir() {
+  return new Promise((done, fail) => {
+    const socket = new WebSocket(`ws://${location.host}/link`), take = lineReader()
+    socket.binaryType = 'arraybuffer'
+    socket.onmessage = (e) => take(typeof e.data === 'string' ? new TextEncoder().encode(e.data) : new Uint8Array(e.data))
+    socket.onopen = () => {
+      writer = { async write(bytes) {
+        if (socket.readyState !== WebSocket.OPEN) throw new Error('The connection to the gauge was lost.')
+        socket.send(bytes)
+      } }
+      done(true)
+    }
+    socket.onclose = () => {
+      fail(new Error('Could not reach the gauge. Check that this device is still on the gauge\'s Wi-Fi.'))
+      say('Not connected to the gauge. Check the Wi-Fi, then press Connect.', true)
+      $('gauge').hidden = true
+      $('connect').disabled = false
+    }
+  })
+}
+
+async function connect() {
+  $('connect').disabled = true
+  try {
+    if (!await (overAir ? openAir() : openUsb())) {
+      $('connect').disabled = false
+      return
+    }
+  } catch (e) {
+    $('connect').disabled = false
+    say(e.message, true)
+    return
+  }
+  say('Looking for the gauge...')
+  // Opening the USB port can restart the gauge, so keep trying while it starts.
+  await sendText('')
+  for (let tries = 0; ; tries++) {
+    try {
+      info = JSON.parse((await ask('@HELLO', ['@GAUGE'], 1000)).slice(7))
+      break
+    } catch {
+      if (tries < 14) continue
+      say('The gauge did not answer. Check that the gauge program is uploaded and this is the right port, then reload this page.', true)
+      return
+    }
+  }
+  if (info.link < 4) {
+    say('The gauge has an older program. Upload the gauge program again, then reload this page.', true)
+    return
+  }
+  try {
+    await refresh()
+    await loadSetup()
+  } catch (e) { return say(e.message, true) }
+  if (!started) {
+    setInterval(keepLive, 1500)
+    setInterval(drawTables, 300)
+    started = true
+  }
+  $('gauge').hidden = false
+  say('Connected.')
+}
+$('connect').onclick = connect
+
+if (overAir) {
+  $('how').textContent = 'Connected through the gauge\'s own Wi-Fi. Wireless settings can only be changed over USB.'
+  $('tab-wifi').hidden = true
+  $('file').removeAttribute('accept')  // phones gray out files they do not know
+  connect()
+} else if (!navigator.serial) {
+  $('connect').disabled = true
+  say('This browser cannot use USB. Open this page in Chrome or Edge on a computer.', true)
+}
+
+$('file').onchange = (e) => {
+  const file = e.target.files[0]
+  e.target.value = ''
+  if (file) run(async () => sendFace(new Uint8Array(await file.arrayBuffer()), file.name.replace(/\.dgf$/i, '')))
+}
+$('night').onchange = (e) => run(() => ask(`@NIGHT ${e.target.checked ? 1 : 0}`, ['@DONE']))
+$('lost').onchange = (e) => run(() => ask(`@LOST ${e.target.checked ? 1 : 0}`, ['@DONE']))
+</script>
+</body>
+</html>

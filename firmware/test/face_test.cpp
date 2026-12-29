@@ -1,0 +1,162 @@
+// Tests gauge/face.h and gauge/draw.h on a PC. Needs cJSON.c and cJSON.h.
+//   g++ -fsanitize=address,undefined -I<cjson> -I../gauge face_test.cpp <cjson>/cJSON.c -o face_test
+//   ./face_test ../faces [folder with previews from make_samples.mjs]
+#include <stdlib.h>
+#include <string>
+#include <vector>
+#include "draw.h"
+
+static uint16_t buffers[2][SCREEN * SCREEN], full[SCREEN * SCREEN];
+static int failures = 0;
+
+static std::vector<uint8_t> load(const std::string &path) {
+  std::vector<uint8_t> v;
+  if (FILE *f = fopen(path.c_str(), "rb")) {
+    uint8_t b[65536];
+    for (size_t n; (n = fread(b, 1, sizeof b, f)) > 0;) v.insert(v.end(), b, b + n);
+    fclose(f);
+  }
+  return v;
+}
+
+static void check(bool ok, const char *what, const std::string &id) {
+  if (!ok) {
+    failures++;
+    printf("FAIL %s: %s\n", id.c_str(), what);
+  }
+}
+
+// speed, rpm, coolant_temp, boost, lambda, fuel_pressure, oil_pressure, battery
+static const float LOW[] = {0, 600, 40, -80, 0.7f, 100, 40, 10.5f}, HIGH[] = {250, 7800, 130, 200, 1.3f, 600, 650, 15.8f};
+
+static void savePpm(const std::string &path, const uint16_t *p) {
+  FILE *f = fopen(path.c_str(), "wb");
+  fprintf(f, "P6 480 480 255\n");
+  for (int i = 0; i < SCREEN * SCREEN; i++) {
+    int r = p[i] >> 11, g = p[i] >> 5 & 63, b = p[i] & 31;
+    uint8_t c[3] = {(uint8_t)(r << 3 | r >> 2), (uint8_t)(g << 2 | g >> 4), (uint8_t)(b << 3 | b >> 2)};
+    fwrite(c, 1, 3, f);
+  }
+  fclose(f);
+}
+
+static void againstPreview(const std::string &id, const Face &face, const std::string &dir) {
+  struct { const char *name; bool night; float v[8]; } cases[] = {
+      {"middle", false, {105, 4200, 90, 60, 0.95f, 300, 310, 13.8f}},
+      {"warning", true, {240, 7000, 120, 180, 1.2f, 100, 60, 11.2f}},
+      {"lost", false, {NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN}}};
+  for (auto &c : cases) {
+    std::vector<uint8_t> want = load(dir + "/" + id + "." + c.name + ".rgba");
+    if (want.empty()) continue;
+    static FaceDrawer d;
+    d.setFace(&face);
+    d.update(c.v, 1000, c.night);
+    d.drawAll(full, 0);
+    // Whole-pixel digits can sit half a pixel from the app's, which moves edges by up to half of full brightness.
+    int far = 0;
+    for (int i = 1; i < SCREEN * SCREEN - 1; i++) {
+      int got[3] = {(full[i] >> 11) << 3, (full[i] >> 5 & 63) << 2, (full[i] & 31) << 3}, best = 255;
+      for (int side = -1; side <= 1; side++) {
+        int worst = 0;
+        for (int k = 0; k < 3; k++) worst = std::max(worst, abs(got[k] - (want[(i + side) * 4 + k] & 0xF8)));
+        best = std::min(best, worst);
+      }
+      if (best > 128) far++;
+    }
+    printf("  %-6s %-8s clearly different pixels: %d\n", id.c_str(), c.name, far);
+    check(far < 20, "does not match the app preview", id);
+    savePpm(dir + "/" + id + "." + c.name + ".ppm", full);
+  }
+}
+
+static void partialEqualsFull(const std::string &id, const Face &face) {
+  static FaceDrawer d;
+  d.setFace(&face);
+  float v[8];
+  memcpy(v, LOW, sizeof v);
+  bool night = false;
+  d.update(v, 16, night);
+  d.drawAll(buffers[0], 0);
+  d.drawAll(buffers[1], 1);
+  uint64_t total = 0;
+  uint32_t most = 0;
+  int bad = 0;
+  for (int f = 0; f < 1500; f++) {
+    for (int i = 0; i < 8; i++) {
+      v[i] = LOW[i] + (HIGH[i] - LOW[i]) * (0.5f - 0.5f * cosf(f / (60.0f + 9 * i) + i));
+      if (f % 400 > 370) v[i] = NAN;
+    }
+    if (f % 300 == 299) {
+      night = !night;
+      d.update(v, 19, night);
+      d.drawAll(buffers[0], 0);
+      d.drawAll(buffers[1], 1);
+      continue;
+    }
+    d.update(v, f % 50 == 0 ? 400 : 19, night);
+    d.pixels = 0;
+    FaceDrawer before = d;
+    d.drawChanges(buffers[f & 1], f & 1);
+    total += d.pixels;
+    most = std::max(most, d.pixels);
+    if (f % 3 == 0) {
+      before.drawAll(full, 0);
+      if (memcmp(full, buffers[f & 1], sizeof full)) bad++;
+    }
+  }
+  printf("  %-6s redraws %u pixels a frame on average, %u at most\n", id.c_str(), (unsigned)(total / 1500), most);
+  check(bad == 0, "partial redraw differs from a full one", id);
+}
+
+static void setCrc(std::vector<uint8_t> &f) {
+  uint32_t c = crc32Of(f.data() + 32, f.size() - 32);
+  memcpy(&f[12], &c, 4);
+}
+
+// Damaged files with a corrected checksum. None may crash, whether refused or not.
+static void survivesDamage(const std::string &id, const std::vector<uint8_t> &good) {
+  static Face face;
+  static FaceDrawer d;
+  std::vector<uint8_t> f = good;
+  f[good.size() / 2] ^= 1;
+  check(FaceReader().read(f.data(), f.size(), face) != nullptr, "accepted a wrong checksum", id);
+  uint32_t at = read32(&good[16]), len = read32(&good[20]);
+  int refused = 0;
+  srand(7);
+  for (int n = 0; n < 250; n++) {
+    f = good;
+    int edits = 1 + rand() % 3;
+    for (int k = 0; k < edits; k++) {
+      uint32_t p = n % 10 == 0 ? rand() % 32 : at + rand() % len;
+      f[p] = n % 3 ? "0123456789-.,:{}[]\"e"[rand() % 20] : rand();
+    }
+    setCrc(f);
+    if (FaceReader().read(f.data(), f.size(), face)) {
+      refused++;
+      continue;
+    }
+    d.setFace(&face);
+    d.update(HIGH, 19, true);
+    d.drawAll(buffers[0], 0);
+    d.update(LOW, 400, true);
+    d.drawChanges(buffers[0], 0);
+  }
+  printf("  %-6s 250 damaged copies: %d refused, none crashed\n", id.c_str(), refused);
+}
+
+int main(int argc, char **argv) {
+  for (std::string id : {"boost", "tach", "speed", "four", "mixed"}) {
+    std::vector<uint8_t> file = load(std::string(argv[1]) + "/" + id + ".dgf");
+    static Face face;
+    const char *error = FaceReader().read(file.data(), file.size(), face);
+    if (error) printf("%s\n", error);
+    check(!error, "refused a good face", id);
+    if (error) continue;
+    printf("%s \"%s\", %d moving parts\n", id.c_str(), face.name, face.elementCount);
+    if (argc > 2) againstPreview(id, face, argv[2]);
+    partialEqualsFull(id, face);
+    survivesDamage(id, file);
+  }
+  printf(failures ? "%d FAILED\n" : "all passed\n", failures);
+  return failures != 0;
+}

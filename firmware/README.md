@@ -1,0 +1,198 @@
+# Firmware
+
+| Folder | What it is |
+| --- | --- |
+| [gauge](gauge) | The gauge program. Shows faces from the design app, with readings from sensors and CAN |
+| [faces](faces) | Sample faces, made with the app's own drawing code |
+| [tools](tools) | `gauge_tool.html` sends faces, sets up sensors and CAN, and shows live readings, over USB or Wi-Fi. The design app connects over Bluetooth. `export_face.ts` turns an app scene into a face file |
+| [test](test) | Checks that run on a PC, without the gauge |
+| [display_test](display_test) | First test of the screen and its wiring |
+| [lvgl_test](lvgl_test) | Speed test that compared LVGL with our own drawing |
+
+## Put the gauge program on the board
+
+1. Open `gauge/gauge.ino` in Arduino IDE (ESP32 core 3.3.13). It needs no libraries.
+2. Under Tools set Board **ESP32S3 Dev Module**, Flash Mode **QIO 80MHz**, Flash Size **16MB**,
+   PSRAM **OPI PSRAM**, USB CDC On Boot **Disabled**.
+3. Upload through the board's **UART** port.
+4. Open `tools/gauge_tool.html` in Chrome or Edge, click **Connect** and pick a file from `faces`.
+
+Keep the project in a short folder such as `C:\Gauges`. Brackets in the folder name, as in
+`Downloads\something (1)`, stop the build on Windows.
+
+## Measured on the hardware
+
+At the 16 MHz screen clock the screen refreshes 52.7 times a second, so each frame has 19 ms.
+18 MHz glitched on jumper wires.
+
+| Face | LVGL 9.6 | Our own drawing |
+| --- | --- | --- |
+| 1 needle | 10.5 ms | 1.4 ms |
+| Needle and number | 14.6 ms, frames missed | 2.2 ms |
+| 4 needles and 4 numbers | 32.3 ms, 24.9 fps | 3.4 ms, 52.7 fps |
+
+So the gauge draws faces itself and does not use LVGL. The gauge program has not been measured yet.
+It reports its speed every 5 seconds, and `gauge_tool.html` shows it.
+
+## Face files
+
+The gauge reads format 1 as drafted in [app/PLAN.md](../app/PLAN.md), JSON included, with these additions:
+
+- **Cap ring:** a needle's `cap` can have `"inner": { "r", "color" }`, drawn on top of the cap. The app's
+  needles need it.
+- **No-data mark:** `{ "type": "nodata", "channel", "x", "y", "image", "color" }` shows an `a4` picture
+  while there is no reading. Every channel needs a `number` or a `nodata`, or the gauge refuses the face.
+- **Positions:** `cx` and `cy` count as on a web canvas, where 240 is the line between two pixels.
+- **Marker bars:** the file gives the marker's real `rInner` and `rOuter`. The app draws it 5 px further in
+  and 3 px further out than the track, so the exporter adds that.
+- **Segments:** each piece is `sweepDeg / segments` wide, with half the gap taken from each side.
+- **Limits:** 1.25 MB a file, 8 channels, 20 moving parts, 4 zones a part, 16 characters a font. Fonts need all
+  ten digits and `-`.
+
+Zone colors have no hysteresis; only alerts do.
+
+`tools/export_face.ts` writes these files from the app's scenes. The tests check that the gauge draws them
+the same as the app's preview.
+
+## Answers for the app
+
+1. **Format:** accepted, with the additions above.
+2. **Storage:** 8 slots of 1.25 MB in their own part of flash (`gauge/partitions.csv`). A new face goes into a
+   free slot, so one must be free. A face with the same name replaces the old one after the new one is saved.
+3. **Messages:** below. USB, Wi-Fi and Bluetooth carry the same ones.
+4. **Writing flash** stops the picture memory from being read, so the screen goes dark while saving.
+5. **Switching faces:** by message for now. A button is undecided.
+6. **Night colors:** by message for now. Backlight brightness is undecided.
+7. **Missing data:** the `nodata` mark above.
+8. **Sensor setup:** built, see below.
+9. **LVGL:** not used for faces, so the app's preview does not need it.
+
+## Readings
+
+| Source | From a sensor | From standard OBD2 |
+| --- | --- | --- |
+| Boost | Any 0-5 V sensor | Manifold pressure minus outside air. Tops out near 22 psi, because one byte cannot count higher |
+| AFR (`lambda`) | A wideband gauge's 0-5 V output | Only if the car has a wideband sensor and reports it |
+| Speed, RPM, coolant, battery | Battery through its own divider | Yes, if the car offers it |
+| Fuel pressure | 0-5 V sensor | Few cars |
+| Oil pressure | 0-5 V sensor | No standard reading. It may be in the car's own messages |
+
+- A sensor wins over the car's own messages, which win over OBD2.
+- A reading that is missing, too old or outside its healthy voltage shows as no data, never as a number.
+- A new gauge shows made-up readings until a setup is saved. Real and made-up ones are never mixed.
+- Sensor inputs are read about 60 times a second. OBD2 answers one question at a time, so it asks only for
+  what the face shows.
+
+**CAN is off until you turn it on.** It first listens silently for the car's speed (500 or 250 kbit/s). If it hears
+something it cannot understand, it never sends. In OBD2 mode it only sends requests to read current data
+(service 01). It cannot clear codes or change anything. Listen mode never sends at all.
+
+**Not tested on hardware:** the ADS1115 boards, the CAN transceiver, a real car, and the real AFR and boost sensors.
+0-5 V for 10-20 AFR comes from resellers and must be compared with the AFR gauge's own display.
+
+## Car setup
+
+JSON of up to 3900 bytes. It belongs to the car, not to a face. All values are in the draft contract's base units (kPa, lambda, °C, km/h).
+
+```json
+{
+  "version": 1,
+  "demo": false,
+  "inputs": [
+    { "chip": 0, "pin": 1, "source": "lambda", "divider": 1.666667,
+      "points": [[0, 0.680272], [5, 1.360544]], "zero": 0,
+      "minVolts": 0.05, "maxVolts": 4.95, "smoothMs": 50, "ratiometric": false }
+  ],
+  "can": {
+    "mode": "obd",
+    "signals": [
+      { "source": "oil_pressure", "id": 496, "extended": false, "byte": 4, "bytes": 2,
+        "little": false, "signed": false, "scale": 0.05, "offset": 0, "timeoutMs": 1000 }
+    ]
+  }
+}
+```
+
+- **Inputs:** `chip` 0 to 2 are the ADS1115 boards at 0x48, 0x49 and 0x4A. Volts are at the sensor, before the
+  divider. `points` are 2 to 16 pairs of volts and value, with rising volts. `zero` is taken off the value.
+- **Absolute pressure sensors** need `zero` set to the engine-off reading, which the tool's zero button does.
+- **`"source": "supply"`** measures the sensors' 5 V. Sensors marked `ratiometric` are corrected with it.
+- **CAN:** `mode` is `off`, `listen` or `obd`.
+
+## Wireless
+
+One way at a time: Bluetooth (the setting on a new gauge), Wi-Fi or off. Change it in the tool's Wireless tab, over
+USB. It comes on each time the gauge starts, and goes off after 3 minutes with nobody connected. Restart the gauge to
+bring it back.
+
+The gauge program fills 98% of the space Arduino IDE allows with its default partition setting. If the IDE says the
+sketch is too big, set Tools > Partition Scheme to **Custom**. The gauge's own `partitions.csv` gives it 2.5 MB either way.
+
+### Bluetooth
+
+- The Nordic UART service, `6e400001-b5a3-f393-e0a9-e50e24dcca9e`, with that id in the advertisement. Write to `6e400002`
+  (with or without response), and get notifications from `6e400003`. The bytes are the messages below, cut anywhere.
+- **The code:** a new connection is locked. `@HELLO` makes the gauge show a 6-digit code and answer `@LOCKED`, followed
+  by an `@ERROR` line for older apps. Send `@CODE <digits>`. The answer is `@UNLOCKED`, or `@ERROR` and the gauge hangs up.
+  Then send `@HELLO` again. Everything else gets `@ERROR` while locked.
+- The code is new for every connection and lasts 60 seconds. After 3 failures Bluetooth stays off until the gauge restarts.
+- Nobody can connect while the car is moving, if the gauge has a speed reading, so a stranger cannot cover the face.
+- **The radio link itself is not encrypted.** Someone nearby with the right equipment could listen in while a face is sent.
+
+### Wi-Fi
+
+1. Join the network `Gauge-XXXX` with the password from the Wireless tab. Each gauge makes its own random one.
+2. Open `http://192.168.4.1`. The gauge serves its own copy of `gauge_tool.html`, so phones need no app.
+
+For the app:
+
+- Messages go over a WebSocket at `ws://192.168.4.1/link`. Keep each WebSocket message to 4300 bytes or less, which
+  fits one block and its checksum. The gauge talks to one page at a time, and the newest wins.
+- It accepts pages from the gauge itself, `localhost` and `capacitor://localhost`, and refuses other websites.
+- **The published web app cannot connect this way.** It is an `https` page, browsers normally block those from
+  opening a plain `ws` address, and the gauge refuses its address. It can use Bluetooth instead, or save a `.dgf` file to send from
+  the gauge's own page. A phone app made with Capacitor, or the app run on `localhost`, can connect directly.
+- Wireless settings can only be read or changed over USB.
+
+After changing `gauge_tool.html`, run `node firmware/tools/make_web_page.mjs`. The tests check that it was done.
+
+**Not tested on hardware.** Watch for sparkles or a jumping picture while Bluetooth or Wi-Fi is on.
+
+## Messages
+
+Lines of text ending in a newline, at 921600 baud over USB. The gauge's messages start with `@`. Ignore other lines.
+
+| To the gauge | Answer |
+| --- | --- |
+| `@HELLO` | `@GAUGE {...}` with `link`, `format`, `screen`, `maxBytes`, `slots`, `current`, `night`, `deflate`, `faces` |
+| `@SEND <bytes> <crc32 in hex>` | `@READY <block size>`, then see below |
+| `@SENDZ <packed bytes> <crc32 of packed, in hex> <unpacked bytes>` | Like `@SEND`, for a face packed with raw deflate |
+| `@CODE <digits>`, for Bluetooth | `@UNLOCKED` |
+| `@SHOW <slot>`, `@DELETE <slot>` | `@DONE` |
+| `@NIGHT 0` or `1` | `@DONE` |
+| `@GETSETUP` | `@CURRENT {...}`, the car setup |
+| `@SETUP <bytes> <crc32 in hex>` | Like `@SEND`, for a car setup. Ends with `@SAVED 0` |
+| `@LIVE 1`, repeat at least every 5 seconds | `@LIVE {...}` about 6 times a second |
+| `@WATCH 1`, repeat at least every 5 seconds | `@MSG` and `@PID` lines as they change |
+| `@GETRADIO` (USB only) | `@RADIO {...}` with `mode`, `running`, `failed`, `name`, `password`, `address`, `phones` |
+| `@SETRADIO off`, `wifi` or `bluetooth`, and `@NEWPASSWORD` (USB only) | `@DONE`. The change takes a few seconds |
+| `@LOST 0` or `1`, pretends the sensors are gone | `@DONE` |
+
+After `@READY`, send the file in blocks, each followed by its own CRC-32 (4 bytes, low byte first). Wait
+for `@OK <block>` before sending the next, or send the same block again after `@RETRY <block>`. The gauge asks
+again after 3 seconds of silence. After the last block it answers `@SAVING`, then `@SAVED <slot>`.
+
+`@LIVE` has `demo`, `values` and `from` (in the order speed, rpm, coolant_temp, boost, lambda, fuel_pressure, oil_pressure,
+battery), `volts` at each of the 12 ADC pins before the divider is undone, and `can` with `state`, `kbps`, `frames` and
+`pids`, the OBD2 readings the car offers. `null` means no data. `from` is `demo`, `sensor`, `can`, `obd` or empty.
+
+`@MSG <id in hex> <s or l> <data in hex> <count>` is a message from the car, with a short or long id.
+`@PID <code in hex> <data in hex>` is a raw OBD2 answer.
+
+Any request can get `@ERROR <reason>` instead. The old face then stays. `@FPS <frames a second> <slowest ms>`
+arrives every 5 seconds.
+
+## Tests
+
+`test/face_test.cpp`, `test/car_test.cpp` and `test/link_test.mjs` say at the top how to run them.
+`tools/make_samples.mjs` rebuilds the sample faces.
