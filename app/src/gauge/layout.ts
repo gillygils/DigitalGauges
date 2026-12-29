@@ -3,7 +3,7 @@
 // gauge draws itself, using the same fields as the draft face file.
 import { getFont, textWidth, wordsFont, type FontId } from './fonts.ts'
 import type { Item, ItemOf, OwnColor } from './items.ts'
-import { activeReadings, type BarStyle, type Palette, type Reading, type Scene, type Style } from './scene.ts'
+import { activeReadings, type BarStyle, type Palette, type Reading, type Scene, type Style, type WarnStyle } from './scene.ts'
 import { getSource, getUnit } from './sources.ts'
 
 export const SIZE = 480
@@ -30,7 +30,9 @@ export interface Zone { from: number; to: number }
 export type LivePart = { reading: number; own?: OwnColor } & (
   | { type: 'needle'; center: Point; min: number; max: number; start: number; sweep: number; tail: number; length: number; baseWidth: number; tipWidth: number; capR: number }
   /** A negative sweep fills counterclockwise. */
-  | { type: 'arc'; center: Point; min: number; max: number; start: number; sweep: number; rInner: number; rOuter: number; look?: BarLook }
+  | { type: 'arc'; center: Point; min: number; max: number; start: number; sweep: number; rInner: number; rOuter: number; look?: BarLook; warn: WarnStyle
+      /** Where a high warning begins, for a bar that only changes past it. */
+      limit: number | null }
   | { type: 'number'; x: number; y: number; size: number; decimals: number; maxChars: number; font: FontId }
   | { type: 'alert'; x: number; y: number; size: number; text: string; above?: number; below?: number; font: FontId }
   | { type: 'nodata'; x: number; y: number; size: number; text: string; font: FontId }
@@ -150,7 +152,9 @@ function barParts(it: ItemOf<'bar'>, s: Reading): Parts {
       ...(it.marks ? ticks(s.min, s.max, s.step) : []).map((v): StaticPart => ({ type: 'tick', center, r0: Math.max(0, r0 - 18), r1: Math.max(1, r0 - 5),
         angle: at(v), width: 3, color: zones.some((z) => v >= z.from && v <= z.to) ? 'warn' : 'marks' })),
     ],
-    live: [{ type: 'arc', reading: it.reading, own: it.own, center, min: s.min, max: s.max, start, sweep, rInner: r0, rOuter: r1, look }],
+    live: [{ type: 'arc', reading: it.reading, own: it.own, center, min: s.min, max: s.max, start, sweep, rInner: r0, rOuter: r1, look,
+      // A marker is too short to be split.
+      warn: s.warnBar === 'past' && look?.marker ? 'whole' : s.warnBar, limit: s.warnHigh }],
   }
 }
 

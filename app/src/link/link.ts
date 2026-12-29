@@ -24,6 +24,10 @@ export interface GaugeInfo {
   faces: GaugeFace[]
   /** Set by firmware that accepts `@SENDZ`, a face packed with raw deflate. */
   deflate?: boolean
+  /** Whether the readings are made up. Older firmware leaves it out. */
+  demo?: boolean
+  /** Ways a bar can show a warning. Older firmware only knows "whole". */
+  warnStyles?: string[]
 }
 
 interface Waiting { words: string[]; done: (line: string) => void; fail: (e: Error) => void; timer: ReturnType<typeof setTimeout> }
@@ -154,6 +158,8 @@ export class GaugeLink {
   show = (slot: number) => this.turn(() => this.ask(`@SHOW ${slot}`, ['@DONE'], 10000))
   remove = (slot: number) => this.turn(() => this.ask(`@DELETE ${slot}`, ['@DONE'], 20000))
   night = (on: boolean) => this.turn(() => this.ask(`@NIGHT ${on ? 1 : 0}`, ['@DONE']))
+  /** Made-up readings, until the gauge restarts. */
+  demo = (on: boolean) => this.turn(() => this.ask(`@DEMO ${on ? 1 : 0}`, ['@DONE']))
   readSetup = () => this.turn(async () => (await this.ask('@GETSETUP', ['@CURRENT'])).slice(9))
 
   /** Sends a face, packed smaller when the gauge can unpack it. */

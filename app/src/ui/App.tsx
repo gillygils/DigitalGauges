@@ -159,7 +159,7 @@ export function App() {
     if (!info || setupText === null) return { same: true, demo: false, theirs: null }
     try {
       const theirs = unpackSetup(setupText)
-      return { same: sameSetup(theirs, car.setup), demo: JSON.parse(setupText).demo === true, theirs }
+      return { same: sameSetup(theirs, car.setup), demo: info.demo ?? JSON.parse(setupText).demo === true, theirs }
     } catch {
       return { same: false, demo: false, theirs: null }
     }
@@ -168,7 +168,8 @@ export function App() {
   const tip = !info ? null : !setupState.same ? (noSetup && setupState.theirs
     ? <Tip text="The gauge has a sensor setup that is not in this app." action="Use it" disabled={busy} onClick={() => car.setSetup(setupState.theirs!)} />
     : <Tip text="Your sensor setup is not on the gauge yet." action="Send it" disabled={busy} onClick={() => gauge.sendSetup(packSetup(car.setup))} />)
-    : setupState.demo && tab === 'faces' ? <Tip text="The gauge is in demo mode, so its readings are made up. Set up your sensors to see real ones." action="Sensors" onClick={() => setTab('sensors')} /> : null
+    : setupState.demo && tab === 'faces' ? <Tip text={`The gauge is in demo mode, so its readings are made up.${noSetup ? ' Set up your sensors to see real ones.' : ''}`} action={noSetup ? 'Sensors' : 'Turn off'} disabled={busy}
+      onClick={() => (noSetup ? setTab('sensors') : gauge.act('', async (l) => { await l.demo(false); return null }))} /> : null
 
   const there = onGauge(current, info, gauge.sent)
   const upToDate = there.state === 'ready' && there.showing

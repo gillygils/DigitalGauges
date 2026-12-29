@@ -13,6 +13,8 @@ export interface Frame {
   /** Newest reading, or null when the sensor is not answering. */
   value: number | null
   alerts: AlertState
+  /** How far a fading bar has changed, from 0 to 1. Left out, it is done. */
+  fade?: number
 }
 
 type Ctx = CanvasRenderingContext2D
@@ -35,8 +37,14 @@ function band(ctx: Ctx, r0: number, r1: number, from: number, to: number, [cx, c
   ctx.fill()
 }
 
-/** Draws a bar from its start to a share (0 to 1) of its full sweep. */
-function bar(ctx: Ctx, r0: number, r1: number, start: number, sweep: number, share: number, look: BarLook = {}, center?: Point) {
+/** A color between two others. */
+function mix(a: string, b: string, share: number): string {
+  const [x, y] = [hexToRgb(a), hexToRgb(b)]
+  return `rgb(${x.map((v, i) => Math.round(v + (y[i] - v) * share)).join(',')})`
+}
+
+/** Draws a bar up to a share (0 to 1) of its full sweep. `begin` leaves out the part before it. */
+function bar(ctx: Ctx, r0: number, r1: number, start: number, sweep: number, share: number, look: BarLook = {}, center?: Point, begin = 0) {
   const dir = Math.sign(sweep)
   if (look.marker) {
     const mid = start + sweep * share
@@ -44,10 +52,11 @@ function bar(ctx: Ctx, r0: number, r1: number, start: number, sweep: number, sha
   } else if (look.segments) {
     const each = sweep / look.segments
     const gap = ((look.gap ?? 0) / 2) * dir
-    for (let i = 0; i < Math.round(share * look.segments); i++)
+    // A piece is never split. It is past `begin` if its middle is.
+    for (let i = Math.max(0, Math.ceil(begin * look.segments - 0.5)); i < Math.round(share * look.segments); i++)
       band(ctx, r0, r1, start + each * i + gap, start + each * (i + 1) - gap, center)
-  } else {
-    band(ctx, r0, r1, start, start + sweep * share, center)
+  } else if (share > begin) {
+    band(ctx, r0, r1, start + sweep * begin, start + sweep * share, center)
   }
 }
 
@@ -134,8 +143,19 @@ export function drawLive(ctx: Ctx, layout: Layout, p: Palette, theme: Theme, fra
       ctx.fill()
     } else if (part.type === 'arc') {
       if (f.value === null) continue
-      ctx.fillStyle = warning ? p.warn : part.own?.[theme] ?? p.live
-      bar(ctx, part.rInner, part.rOuter, part.start, part.sweep, valueToAngle(f.shown, part.min, part.max, 0, 1), part.look, part.center)
+      const color = part.own?.[theme] ?? p.live
+      const share = (v: number) => valueToAngle(v, part.min, part.max, 0, 1)
+      const draw = (begin?: number) => bar(ctx, part.rInner, part.rOuter, part.start, part.sweep, share(f.shown), part.look, part.center, begin)
+      if (part.warn === 'past' && part.limit !== null && part.limit > part.min) {
+        // The bar always passes through a low warning, so that one still changes all of it.
+        ctx.fillStyle = f.alerts.low ? p.warn : color
+        draw()
+        ctx.fillStyle = p.warn
+        if (part.limit < part.max) draw(share(part.limit))
+      } else {
+        ctx.fillStyle = part.warn === 'fade' ? mix(color, p.warn, f.fade ?? (warning ? 1 : 0)) : warning ? p.warn : color
+        draw()
+      }
     } else if (part.type === 'number') {
       const text = f.value === null ? '--' : formatValue(f.value, part.decimals)
       ctx.fillStyle = warning ? p.warn : part.own?.[theme] ?? p.number

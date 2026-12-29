@@ -76,6 +76,10 @@ export function faceProblem(scene: Scene): string | null {
   return null
 }
 
+/** Whether a gauge with an older program would show this face's warnings differently. */
+export const needsWarnStyles = (scene: Scene, known: string[] = []): boolean =>
+  buildLayout(scene).live.some((p) => p.type === 'arc' && p.warn !== 'whole' && !known.includes(p.warn))
+
 /** Throws a message for the user when the gauge could not show the design. */
 export function exportFace(name: string, scene: Scene, image: CanvasImageSource | null = null): Uint8Array {
   const problem = faceProblem(scene)
@@ -160,7 +164,7 @@ export function exportFace(name: string, scene: Scene, image: CanvasImageSource 
       const wide = p.look?.marker !== undefined
       return { ...base, cx: p.center[0], cy: p.center[1], min: p.min, max: p.max, startDeg: p.start, sweepDeg: p.sweep,
         rInner: Math.max(0, p.rInner - (wide ? 5 : 0)), rOuter: p.rOuter + (wide ? 3 : 0), color: ownOr(p.own, 'live'), zones,
-        ...(p.look ? { look: p.look } : {}) }
+        ...(p.look ? { look: p.look } : {}), ...(p.warn === 'whole' ? {} : { warn: p.warn }) }
     }
     if (p.type === 'number') {
       const f = digits(p.font, p.size)

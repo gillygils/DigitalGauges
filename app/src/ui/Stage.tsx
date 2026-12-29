@@ -13,6 +13,9 @@ const SCREEN_MM = 53.3
 const CARD_MM = 53.98
 const CARD_KEY = 'gauge-studio.px-per-mm'
 const GLIDE_MS = 60
+/** The gauge fades a bar in 5 steps, 50 ms apart. */
+const FADE_MS = 250
+const FADE_STEPS = 5
 
 const loadScale = () => {
   try {
@@ -56,7 +59,7 @@ export function Stage({ scene, image, theme, onTheme, selected, onSelect, part, 
   const change = (patch: Partial<Sim>) => setSims((all) => all.map((s, i) => (i === selected ? { ...s, ...patch } : s)))
 
   const painter = useMemo(() => new GaugePainter(scene, theme, image), [scene, theme, image])
-  const frames = useRef<(Frame & { key: string })[]>([])
+  const frames = useRef<(Frame & { key: string; faded: number })[]>([])
   const last = useRef(0)
 
   useEffect(() => {
@@ -67,11 +70,14 @@ export function Stage({ scene, image, theme, onTheme, selected, onSelect, part, 
       const { key, value, lost } = sims[i]
       const old = frames.current[i]?.key === key ? frames.current[i] : null
       const reading = lost ? null : value
-      return { key, shown: old?.shown ?? value, value: reading, alerts: nextAlerts(old?.alerts ?? { high: false, low: false }, reading, r) }
+      const alerts = nextAlerts(old?.alerts ?? { high: false, low: false }, reading, r)
+      const faded = old?.faded ?? (alerts.high || alerts.low ? 1 : 0)
+      return { key, shown: old?.shown ?? value, value: reading, alerts, faded, fade: Math.round(faded * FADE_STEPS) / FADE_STEPS }
     })
     last.current = performance.now()
     const paint = (now: number) => {
-      const step = 1 - Math.exp(-Math.max(0, now - last.current) / GLIDE_MS)
+      const ms = Math.max(0, now - last.current)
+      const step = 1 - Math.exp(-ms / GLIDE_MS)
       last.current = now
       let moving = false
       activeReadings(scene).forEach((r, i) => {
@@ -80,6 +86,12 @@ export function Stage({ scene, image, theme, onTheme, selected, onSelect, part, 
         f.shown += (goal - f.shown) * step
         if (Math.abs(goal - f.shown) < (r.max - r.min) / 2000) f.shown = goal
         else moving = true
+        const to = f.alerts.high || f.alerts.low ? 1 : 0
+        if (f.faded !== to) {
+          f.faded = to ? Math.min(1, f.faded + ms / FADE_MS) : Math.max(0, f.faded - ms / FADE_MS)
+          f.fade = Math.round(f.faded * FADE_STEPS) / FADE_STEPS
+          moving = true
+        }
       })
       painter.paint(ctx, frames.current)
       if (moving) raf = requestAnimationFrame(paint)

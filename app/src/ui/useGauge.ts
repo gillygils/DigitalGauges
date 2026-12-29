@@ -2,7 +2,7 @@ import { useCallback, useRef, useState } from 'react'
 import { openBluetooth } from '../link/bluetooth.ts'
 import { GaugeLink, LockedError, type GaugeInfo } from '../link/link.ts'
 import { openUsb } from '../link/usb.ts'
-import { exportFace, faceName, faceProblem } from '../gauge/face.ts'
+import { exportFace, faceName, faceProblem, needsWarnStyles } from '../gauge/face.ts'
 import { onGauge, sentMark } from '../gauge/match.ts'
 import { decodeImage } from './decode.ts'
 import { readSent, writeSent } from './sent.ts'
@@ -146,7 +146,7 @@ export function useGauge() {
         if (share === 1) setNote({ text: 'Saving. The gauge goes dark for a few seconds.', bad: false })
       })
       setSent((list) => writeSent(list, faceName(d.name), sentMark(d)))
-      return `"${d.name}" is on the gauge.`
+      return `"${d.name}" is on the gauge.${needsWarnStyles(d.scene, i.warnStyles) ? ' Its program is older, so bars change color all at once. Update the gauge program to see your choice.' : ''}`
     })
     setMoving(null)
   }

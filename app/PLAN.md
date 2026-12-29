@@ -322,6 +322,7 @@ A boost gauge with a needle, a number and a warning:
   negative `sweepDeg` fills counterclockwise, which the four-reading scene needs. An optional `look` changes
   the bar: `segments` and `gap` (degrees) split it into equal pieces, lit up to the
   nearest whole piece, and `marker` (degrees) shows only a short piece at the value.
+  An optional `warn` is `whole`, `past` or `fade`, as the firmware README describes.
 - **Order:** elements are drawn in list order, over the background.
 - **Colors:** written as `#RRGGBB` and cut to RGB565 by dropping low bits, as
   the display test's `rgb()` does.

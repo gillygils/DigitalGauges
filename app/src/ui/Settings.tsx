@@ -1,8 +1,8 @@
 import { memo, useState, type ReactNode } from 'react'
 import { FONTS } from '../gauge/fonts.ts'
 import {
-  BARS, PRESETS, activeReadings, defaultReading, editReading, limitError, rangeError, withUnit,
-  type Palette, type Reading, type Scene, type SceneKind, type Style, type Theme,
+  BARS, PRESETS, WARN_STYLES, activeReadings, defaultReading, editReading, limitError, rangeError, withUnit,
+  type Palette, type Reading, type Scene, type SceneKind, type Style, type Theme, type WarnStyle,
 } from '../gauge/scene.ts'
 import { SOURCES, getSource, getUnit, nameInText, roundTo, type SourceId } from '../gauge/sources.ts'
 import type { Item } from '../gauge/items.ts'
@@ -149,6 +149,8 @@ export const Settings = memo(function Settings({ scene, image, theme, edit, sele
               </button>
             ))}
           </div>
+          <SelectField label="In a warning" value={reading.warnBar} options={WARN_STYLES.map((w) => ({ value: w.id, label: w.name }))}
+            onChange={(v) => edit((s) => withLook(s, { warnBar: v as WarnStyle }))} />
         </>}
         <h3>Lettering</h3>
         <div className="fonts">
@@ -176,7 +178,7 @@ export const Settings = memo(function Settings({ scene, image, theme, edit, sele
         </>}
         <div>
           <SelectField label="Show" value={reading.source} options={SOURCES.map((s) => ({ value: s.id, label: s.name }))}
-            onChange={(v) => change((r) => ({ ...defaultReading(v as SourceId), font: r.font, bar: r.bar }))} />
+            onChange={(v) => change((r) => ({ ...defaultReading(v as SourceId), font: r.font, bar: r.bar, warnBar: r.warnBar }))} />
           <SelectField label="Unit" value={unit.id}
             options={source.units.map((u) => ({ value: u.id, label: u.divideLabels ? 'rpm' : u.id === 'afr' ? 'AFR (gasoline)' : u.id === 'lambda' ? 'Lambda' : u.label }))}
             onChange={(v) => change((r) => withUnit(r, v))} />

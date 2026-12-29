@@ -20,7 +20,7 @@ export function GaugePage({ gauge, setup, setSetup, setupState, children }: {
     <main className="page">
       {children}
       <Section title="On the gauge">
-        {demo && <p className="hint">The gauge is in demo mode, so its readings are made up. Real ones start when it gets a sensor setup.</p>}
+        {info.demo === undefined ? demo && <p className="hint">The gauge is in demo mode, so its readings are made up. Real ones start when it gets a sensor setup.</p> : null}
         {info.faces.length ? <ul className="on-gauge">
           {info.faces.map((f) => (
             <li key={f.slot}>
@@ -39,6 +39,10 @@ export function GaugePage({ gauge, setup, setSetup, setupState, children }: {
           ))}
         </ul> : <p className="hint">No faces yet. Tap Show on one in the Faces tab.</p>}
         <p className="hint">{info.faces.length} of {info.slots} places used. Keep one free, because the gauge needs it to change a face. Removing one here does not delete it from My Faces.</p>
+        {info.demo !== undefined && <>
+          <Switch label="Demo readings" checked={info.demo} onChange={(on) => act('', async (l) => { await l.demo(on); return null })} />
+          <p className="hint">Made-up readings that sweep, for testing on the bench. The choice lasts until the gauge restarts.</p>
+        </>}
         <Switch label="Night colors" checked={info.night} onChange={(on) => act('', async (l) => { await l.night(on); return null })} />
       </Section>
 

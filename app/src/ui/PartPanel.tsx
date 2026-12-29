@@ -2,7 +2,7 @@ import { addItem, copyItem, itemNames, reorder, resize, sizeLimits, sizeOf } fro
 import { FONTS, type FontId } from '../gauge/fonts.ts'
 import { LIMITS, MAX_ITEMS, MAX_SWEEP, MIN_SWEEP, type Item, type ItemType, type Words } from '../gauge/items.ts'
 import { C } from '../gauge/layout.ts'
-import { BARS, type Custom, type Palette, type Theme } from '../gauge/scene.ts'
+import { BARS, WARN_STYLES, editReading, type Custom, type Palette, type Theme, type WarnStyle } from '../gauge/scene.ts'
 import { getSource, nameInText } from '../gauge/sources.ts'
 import { ColorField, LimitedField, Section, SelectField, Switch } from './fields.tsx'
 import { editItem, pickItem, type PickPart } from './PartEditor.tsx'
@@ -114,6 +114,8 @@ function PartFields({ it, face, edit, onPart, theme, colors }: { it: Item; face:
       {it.type === 'bar' && <>
         <SelectField label="Bar look" value={it.look} options={BARS.filter((b) => b.id !== 'none').map((b) => ({ value: b.id, label: b.name }))} onChange={(look) => set({ look })} />
         {it.look !== 'thin' && <LimitedField label="Thickness" value={it.thick} step={2} limits={LIMITS.thick} onChange={(thick) => set({ thick })} />}
+        {it.look !== 'marker' && <SelectField label="In a warning" value={face.readings[it.reading].warnBar} options={WARN_STYLES.map((w) => ({ value: w.id, label: w.name }))}
+          onChange={(v) => edit((s) => editReading(s, it.reading, (r) => ({ ...r, warnBar: v as WarnStyle })))} />}
         <Switch label="Scale marks" checked={it.marks} onChange={(marks) => set({ marks })} />
       </>}
 

@@ -9,6 +9,9 @@ export type Theme = 'day' | 'night'
 /** How a digital gauge shows its bar. */
 export type BarStyle = 'solid' | 'segments' | 'fine' | 'thin' | 'marker' | 'none'
 
+/** How a bar shows a warning: only the part past the limit, all of it, or all of it with a quick fade. */
+export type WarnStyle = 'past' | 'whole' | 'fade'
+
 export interface Palette {
   face: string
   marks: string
@@ -31,6 +34,7 @@ export interface Reading {
   font: FontId
   /** Used when this gauge is digital. */
   bar: BarStyle
+  warnBar: WarnStyle
 }
 
 /** A design whose parts are placed freely. */
@@ -73,6 +77,10 @@ export const BARS: { id: BarStyle; name: string }[] = [
   { id: 'thin', name: 'Thin' }, { id: 'marker', name: 'Marker' }, { id: 'none', name: 'No bar' },
 ]
 
+export const WARN_STYLES: { id: WarnStyle; name: string }[] = [
+  { id: 'past', name: 'Only past the limit' }, { id: 'whole', name: 'Whole bar' }, { id: 'fade', name: 'Whole bar, fading' },
+]
+
 const redNight: Palette = { face: '#000000', marks: '#C04A20', live: '#FF5A1E', number: '#E05020', warn: '#FFD0C0' }
 
 export const PRESETS: { id: string; name: string; colors: Record<Theme, Palette> }[] = [
@@ -98,7 +106,7 @@ export function defaultReading(id: SourceId): Reading {
   const u = s.units[0]
   return { source: id, unit: u.id, label: s.label, min: u.min, max: u.max, step: u.step, minor: 5,
     decimals: u.decimals, warnHigh: s.warnHigh, warnLow: s.warnLow,
-    font: 'Barlow Condensed', bar: 'solid' }
+    font: 'Barlow Condensed', bar: 'solid', warnBar: 'past' }
 }
 
 export function defaultScene(): Scene {
@@ -148,7 +156,7 @@ function readingOk(r: Reading): boolean {
   const source = getSource(r?.source)
   return !!source && source.units.some((u) => u.id === r.unit) && typeof r.label === 'string' &&
     [0, 1, 2].includes(r.decimals) && Number.isInteger(r.minor) && r.minor >= 1 && r.minor <= 10 &&
-    FONTS.some((f) => f.id === r.font) && BARS.some((b) => b.id === r.bar) &&
+    FONTS.some((f) => f.id === r.font) && BARS.some((b) => b.id === r.bar) && WARN_STYLES.some((w) => w.id === r.warnBar) &&
     r.warnHigh !== undefined && r.warnLow !== undefined && !rangeError(r) && !limitError(r)
 }
 
@@ -173,10 +181,12 @@ export function parseScene(text: string | null): Scene | null {
     if (raw?.version !== 2) return null
     // Lettering used to be shared by the whole scene, and every bar was solid.
     const { font = 'Barlow Condensed', ...saved } = raw as Scene & { font?: FontId }
-    const fill = (r: Reading): Reading => ({ ...r, font: r.font ?? font, bar: r.bar ?? 'solid' })
+    // Faces from before there was a choice keep the look they had.
+    const fill = (r: Reading): Reading => ({ ...r, font: r.font ?? font, bar: r.bar ?? 'solid', warnBar: r.warnBar ?? 'whole' })
     const s: Scene = { ...defaultScene(), ...saved }
     s.single = fill(s.single)
     s.quad = s.quad.map(fill)
+    if (s.custom) s.custom = { ...s.custom, readings: s.custom.readings.map(fill) }
     const ok =
       ['single', 'quad', 'custom'].includes(s.kind) && (s.custom === null ? s.kind !== 'custom' : customOk(s.custom)) &&
       isStyle(s.style) && Array.isArray(s.quadStyles) && s.quadStyles.length === 4 && s.quadStyles.every(isStyle) &&
