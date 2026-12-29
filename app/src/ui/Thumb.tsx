@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { SIZE } from '../gauge/layout.ts'
 import { GaugePainter } from '../gauge/render.ts'
 import { activeReadings, type Scene, type Theme } from '../gauge/scene.ts'
@@ -6,8 +6,20 @@ import { activeReadings, type Scene, type Theme } from '../gauge/scene.ts'
 /** A small still picture of a scene. */
 export function Thumb({ scene, theme, image }: { scene: Scene; theme: Theme; image: HTMLImageElement | null }) {
   const ref = useRef<HTMLCanvasElement>(null)
+  const [seen, setSeen] = useState(false)
+  // Pictures further down a long page are drawn when they come near.
+  useEffect(() => {
+    const watch = new IntersectionObserver((all) => {
+      if (!all.some((e) => e.isIntersecting)) return
+      setSeen(true)
+      watch.disconnect()
+    }, { rootMargin: '300px' })
+    watch.observe(ref.current!)
+    return () => watch.disconnect()
+  }, [])
   // Small pictures can wait, so dragging a color stays smooth on the main gauge.
   useEffect(() => {
+    if (!seen) return
     const later = setTimeout(() => {
       const frames = activeReadings(scene).map((r) => {
         const v = r.min + (r.max - r.min) * 0.6
@@ -16,6 +28,6 @@ export function Thumb({ scene, theme, image }: { scene: Scene; theme: Theme; ima
       new GaugePainter(scene, theme, image).paint(ref.current!.getContext('2d', { willReadFrequently: true })!, frames)
     }, 60)
     return () => clearTimeout(later)
-  }, [scene, theme, image])
+  }, [seen, scene, theme, image])
   return <canvas ref={ref} width={SIZE} height={SIZE} aria-hidden="true" />
 }

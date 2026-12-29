@@ -84,9 +84,9 @@ export const PRESETS: Preset[] = [
   { id: 'aem-50psia', name: 'AEM 3.5 bar (30-2130-50)', sources: ['boost'], absolute: true, minVolts: 0.25, maxVolts: 4.75,
     points: [[0.5, 0], [4.5, 50 * PSI]],
     note: `Reads full vacuum to 35.3 psi of boost. Values published by sellers. ${CHECK}` },
-  { id: 'wideband-10-20', name: 'Wideband, 0-5 V = 10-20 AFR', sources: ['lambda'], minVolts: 0.05, maxVolts: 4.95,
+  { id: 'wideband-10-20', name: 'Wideband, 0-5 V = 10-20 AFR', sources: ['lambda'], minVolts: 0.05, maxVolts: 5.2,
     points: [[0, 10 / 14.7], [5, 20 / 14.7]],
-    note: 'For a wideband gauge or controller with this output, such as the Spartan 3 as sold. Compare it with the wideband\'s own display.' },
+    note: 'For a wideband gauge or controller with this output, such as the Spartan 3 as sold. It read correctly in a car test. Compare yours with the wideband\'s own display.' },
   common(100), common(150),
   { id: 'battery', name: 'Car battery wire', sources: ['battery'], minVolts: 5, maxVolts: 18, points: [[0, 0], [20, 20]],
     note: 'Measured on the board\'s own battery input. Never connect 12 V to any other input.' },
@@ -206,6 +206,9 @@ export function packSetup(setup: CarSetup): string {
     minVolts: 4, maxVolts: 6, smoothMs: 50, ratiometric: false })
   return JSON.stringify({ version: 1, demo: !setup.sensors.length && setup.car === 'off', inputs, can: { mode: setup.car, signals: setup.signals } })
 }
+
+/** Whether two setups make the gauge do the same. */
+export const sameSetup = (a: CarSetup, b: CarSetup): boolean => packSetup(a) === packSetup(b)
 
 export const setupTooBig = (setup: CarSetup): boolean => new TextEncoder().encode(packSetup(setup)).length > MAX_BYTES
 

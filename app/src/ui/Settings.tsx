@@ -1,4 +1,4 @@
-import { memo, useState } from 'react'
+import { memo, useState, type ReactNode } from 'react'
 import { FONTS } from '../gauge/fonts.ts'
 import {
   BARS, PRESETS, activeReadings, defaultReading, editReading, limitError, rangeError, withUnit,
@@ -32,9 +32,10 @@ interface Props {
   part: Item | null
   onPart: PickPart
   warnings: string[]
+  children?: ReactNode
 }
 
-export const Settings = memo(function Settings({ scene, image, theme, edit, selected, onSelect, part, onPart, warnings }: Props) {
+export const Settings = memo(function Settings({ scene, image, theme, edit, selected, onSelect, part, onPart, warnings, children }: Props) {
   const [imageError, setImageError] = useState<string | null>(null)
   const [allFour, setAllFour] = useState(true)
   const quad = scene.kind === 'quad'
@@ -262,6 +263,7 @@ export const Settings = memo(function Settings({ scene, image, theme, edit, sele
         {warnings.length ? <ul className="warnings">{warnings.map((w) => <li key={w}>{w}</li>)}</ul>
           : <p className="hint">No problems found in the day or night colors. Sunlight still needs checking on the real screen.</p>}
       </Section>
+      {children}
     </div>
   )
 })

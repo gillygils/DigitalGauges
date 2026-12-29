@@ -19,27 +19,30 @@ the finished files in `dist/`.
 
 ## Working now
 
-- One gauge, as analog, digital or combo, for any of the eight readings
-- Four readings at once, starting as speed, RPM, boost and oil pressure. Tap a quarter to edit it.
-  Each quarter can be analog, digital or combo
-- Six bar looks for digital gauges, including segments and no bar, and seven kinds of
-  lettering, chosen for each gauge
-- Build your own: tap a part to select it, drag to move it, drag its dot to resize it. It starts
-  as a copy of the scene on screen, or from an empty one. Parts are numbers, dials, bars, words,
-  warning words and lines, for one to four readings
+Three tabs, laid out like the Apple Watch app:
+
+- **Faces:** My Faces, with one tap to show any of them on the gauge, and a gallery of ready-made faces to
+  add. The gauge keeps up to 8 faces, so showing one it already has takes a moment. A changed face is sent again
+- **Sensors:** what is wired to the gauge and what each voltage means, with ready-made sensors, your own points or
+  formula, a simulated voltage, and which readings come from OBD2
+- **Gauge:** what is on the gauge, night colors and the sensor setup it has
+
+Connect by Bluetooth, with the code on the gauge's screen, or by USB. The app says when the gauge does not have
+the newest sensor setup, and when it is showing made-up readings.
+
+In the editor:
+
+- One gauge as analog, digital or combo, four readings at once, or Build your own: tap a part to select it, drag
+  to move it, drag its dot to resize it
+- Six bar looks and seven kinds of lettering
 - Range, units, warning limits, colors for day and night, face picture
-- Sensors page: what is wired to the gauge and what each voltage means, with ready-made sensors,
-  your own points or formula, a simulated voltage, and which readings come from OBD2.
-  It saves the car setup file that the gauge firmware reads
-- Gauge page: connect by Bluetooth or USB, send the design and the sensor setup, and choose what the
-  gauge shows. Bluetooth asks for the code on the gauge's screen. Not yet tried on a real gauge
 - Simulated values, automatic sweep, lost sensor, and an actual-size view
 - Readability warnings, undo and redo, automatic saving in the browser
-- Several named designs. Save one or all to a `.dgproj` file, and open it on another device
+
+Faces can be saved to a `.dgproj` file, one or all, and opened on another device.
 
 ## Not built yet
 
-- The tach and speed scene
 - Reading live voltages from the gauge
 - iOS and Android apps
 
@@ -47,7 +50,7 @@ the finished files in `dist/`.
 
 | Folder | What it does |
 | --- | --- |
-| `src/gauge` | Readings, scene settings, parts, design files, layout, drawing and checks. No interface code |
+| `src/gauge` | The gallery, readings, scene settings, parts, design files, layout, drawing and checks. No interface code |
 | `src/sensors` | Sensor setup: ready-made sensors, volts to values, the setup file |
 | `src/link` | Talking to the gauge over Bluetooth and USB |
 | `src/ui` | The editor screens |

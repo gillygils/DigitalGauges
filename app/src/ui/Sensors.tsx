@@ -1,4 +1,4 @@
-import { useState, type Dispatch, type SetStateAction } from 'react'
+import { useState, type Dispatch, type ReactNode, type SetStateAction } from 'react'
 import { formatValue } from '../gauge/layout.ts'
 import { SOURCES, getSource, getUnit, type SourceId } from '../gauge/sources.ts'
 import {
@@ -20,7 +20,7 @@ function shownText(s: Sensor, volts: number): string {
   return `${formatValue(toShown(s, v), Math.max(1, u.decimals))} ${u.id === 'afr' ? 'AFR' : u.label}`
 }
 
-export function Sensors({ setup, setSetup, saved }: { setup: CarSetup; setSetup: Dispatch<SetStateAction<CarSetup>>; saved: boolean }) {
+export function Sensors({ setup, setSetup, saved, children }: { setup: CarSetup; setSetup: Dispatch<SetStateAction<CarSetup>>; saved: boolean; children?: ReactNode }) {
   const [open, setOpen] = useState<SourceId | null>(setup.sensors[0]?.source ?? null)
   const [removed, setRemoved] = useState<CarSetup | null>(null)
   const [note, setNote] = useState<{ text: string; bad: boolean } | null>(null)
@@ -43,9 +43,10 @@ export function Sensors({ setup, setSetup, saved }: { setup: CarSetup; setSetup:
   }
 
   return (
-    <main className="sensors">
+    <main className="page">
+      {children}
       <Section title="Added sensors">
-        <p className="hint">Tell the gauge what is wired to it, and what each voltage means. This belongs to your car, so changing a design never changes it.</p>
+        <p className="hint">Tell the gauge what is wired to it, and what each voltage means. This belongs to your car, so changing faces never changes it.</p>
         {!saved && <p className="error" role="alert">This setup could not be saved in the browser. Save it to a file below.</p>}
         {setup.sensors.length > 0 && <div className="buttons" role="group" aria-label="Sensor to edit">
           {setup.sensors.map((s) => <button key={s.source} className="btn" aria-pressed={s.source === open} onClick={() => setOpen(s.source)}>{getSource(s.source).name}</button>)}
@@ -85,7 +86,7 @@ export function Sensors({ setup, setSetup, saved }: { setup: CarSetup; setSetup:
         </div>
         {note && <p className={note.bad ? 'error' : 'hint'} role={note.bad ? 'alert' : 'status'}>{note.text}</p>}
         {setupTooBig(setup) && <p className="error" role="alert">This setup is too big for the gauge. Use fewer points.</p>}
-        <p className="hint">A backup, and a way to move the setup to another device. Send it to the gauge on the Gauge page.</p>
+        <p className="hint">A backup, and a way to move the setup to another device.</p>
       </Section>
     </main>
   )
@@ -116,6 +117,7 @@ function SensorEditor({ s, setup, change, remove }: { s: Sensor; setup: CarSetup
     </Section>
 
     <Section title="Try it">
+      <p className="hint">A preview in the app only. It does not move the real gauge.</p>
       <div className="try">
         <div className="sim-head">
           <label htmlFor="volts">Simulated voltage</label>
@@ -150,7 +152,7 @@ function SensorEditor({ s, setup, change, remove }: { s: Sensor; setup: CarSetup
           return null
         }} />
         <NumberField label="Highest volts" value={s.maxVolts} step={0.05} onCommit={(v) => {
-          if (v <= s.minVolts || v > top) return `Choose a number above ${s.minVolts}, up to ${top}.`
+          if (v <= s.minVolts || v > top + 0.5) return `Choose a number above ${s.minVolts}, up to ${top + 0.5}.`
           change({ ...s, maxVolts: v })
           return null
         }} />

@@ -28,14 +28,22 @@ header {
   padding: max(10px, env(safe-area-inset-top)) max(var(--gutter), env(safe-area-inset-right)) 10px max(var(--gutter), env(safe-area-inset-left));
 }
 h1 { font-size: 1.4rem; font-weight: 600; letter-spacing: -0.02em; white-space: nowrap; }
-h1 small { display: block; color: var(--muted); font-size: 0.9rem; font-weight: 400; letter-spacing: 0; overflow: hidden; text-overflow: ellipsis; }
+h1 { overflow: hidden; text-overflow: ellipsis; }
 header .buttons { flex: none; }
 h2 { font-size: 1.4rem; font-weight: 600; letter-spacing: -0.02em; }
 h3 { font-size: 1.0625rem; font-weight: 600; }
 .banner { padding: 13px var(--gutter); background: #fff; color: #000; font-weight: 600; }
-/* The name, the pages and the buttons keep their places on both pages. */
+/* Title, tabs and connection. Phones get the tabs at the bottom. */
 header { display: grid; grid-template-columns: 1fr auto 1fr; }
-header .buttons { justify-self: end; }
+header > :last-child { justify-self: end; }
+header .title { justify-self: start; max-width: 100%; grid-column: 1 / 3; flex-wrap: nowrap; min-width: 0; }
+nav { display: flex; gap: 4px; padding: 4px; border-radius: 30px; background: #161719; }
+nav button { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 18px; border-radius: 24px; color: var(--muted); font-size: 0.95rem; }
+nav button[aria-current] { background: #fff; color: #000; font-weight: 600; }
+.icon { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.link { display: flex; align-items: center; gap: 9px; }
+.link i { width: 9px; height: 9px; border-radius: 50%; border: 2px solid var(--muted); }
+.link.on i { background: #fff; border-color: #fff; }
 main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 440px; }
 
 /* Buttons */
@@ -43,9 +51,8 @@ main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1
 .btn { min-height: 44px; padding: 0 18px; border-radius: 22px; background: var(--surface); font-size: 0.95rem; font-weight: 600; white-space: nowrap; }
 .btn[aria-pressed='true'] { background: #fff; color: #000; }
 .btn:focus-visible, .segmented button:focus-visible { border-radius: 22px; }
-.round { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--surface); }
+.round { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--surface); }
 .round:focus-visible { border-radius: 50%; }
-.round svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .segmented { display: flex; gap: 4px; }
 .segmented button { min-width: 44px; min-height: 44px; padding: 0 14px; border-radius: 22px; color: var(--muted); }
 .segmented button[aria-pressed='true'], .segmented button[aria-current] { background: #fff; color: #000; font-weight: 600; }
@@ -147,9 +154,10 @@ input[type='color']::-webkit-color-swatch { border: 0; border-radius: 50%; }
 input[type='color']::-moz-color-swatch { border: 0; border-radius: 50%; }
 .warnings { padding-left: 20px; display: grid; gap: 8px; font-size: 0.95rem; font-weight: 400; line-height: 1.4; }
 
-/* Sensors: one column on every screen. */
-main.sensors { display: block; width: 100%; max-width: calc(620px + 2 * var(--gutter)); margin: 0 auto; padding: 10px var(--gutter) max(34px, env(safe-area-inset-bottom)); flex: none; }
-.sensors-page { height: auto; min-height: 100dvh; }
+/* Lists and forms: one column on every screen. */
+main.page { display: block; width: 100%; max-width: calc(620px + 2 * var(--gutter)); margin: 0 auto; padding: 10px var(--gutter) max(34px, env(safe-area-inset-bottom)); flex: none; }
+main.wide { max-width: calc(860px + 2 * var(--gutter)); }
+.list-page { height: auto; min-height: 100dvh; }
 .try { display: grid; gap: 4px; }
 .reads { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 8px; }
 .reads span { color: var(--muted); font-weight: 400; }
@@ -178,31 +186,55 @@ progress { -webkit-appearance: none; appearance: none; width: 100%; height: 6px;
 progress::-webkit-progress-bar { background: var(--track); }
 progress::-webkit-progress-value { background: #fff; }
 progress::-moz-progress-bar { background: #fff; }
-.send { display: flex; align-items: center; gap: 18px; }
-.send canvas { flex: none; width: 96px; height: 96px; border-radius: 50%; box-shadow: 0 0 0 1px var(--track); }
-.send h3 { overflow-wrap: anywhere; }
 .on-gauge { list-style: none; }
 .on-gauge li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 10px 0; border-top: 1px solid var(--line); }
 .on-gauge li:first-child { border-top: 0; }
 .on-gauge li > span { overflow-wrap: anywhere; font-weight: 600; }
 
-/* Designs: a panel on a PC, and the whole screen on a phone. */
-.designs { width: min(560px, 100%); max-width: none; max-height: min(86dvh, 860px); margin: auto; border: 0; border-radius: 28px; background: #0d0d0f; color: inherit; }
-.designs::backdrop { background: rgba(0, 0, 0, 0.7); }
-.designs-body { display: grid; gap: 18px; padding: 20px var(--gutter) max(24px, env(safe-area-inset-bottom)); }
-.designs-head { display: flex; align-items: center; justify-content: space-between; }
-.designs .styles span { width: 100%; overflow: hidden; text-overflow: ellipsis; text-align: center; overflow-wrap: anywhere; font-size: 0.95rem; }
-.designs .field { border-top: 0; }
-.designs .field > input { width: min(280px, 68%); text-align: left; }
+/* Faces */
+.face-grid { list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 18px 14px; }
+/* Names can take two lines, so the buttons line up at the bottom. */
+.face { display: grid; grid-template-rows: 1fr auto; justify-items: center; gap: 8px; }
+.face-open { display: grid; justify-items: center; align-content: start; gap: 9px; width: 100%; padding: 5px; color: var(--muted); font-size: 0.95rem; }
+.face-open canvas, .new-face { width: 100%; max-width: 150px; aspect-ratio: 1; border-radius: 50%; box-shadow: 0 0 0 2px var(--track); }
+.face-open > span:last-child { max-width: 100%; overflow-wrap: anywhere; text-align: center; line-height: 1.2; }
+.face-open[aria-pressed='true'] { color: #fff; font-weight: 600; }
+.showing .face-open { color: #fff; }
+.showing .face-open canvas, .face-open[aria-pressed='true'] canvas { box-shadow: 0 0 0 3px #000, 0 0 0 5px #fff; }
+.new-face { display: grid; place-items: center; color: #fff; background: #111214; }
+.new-face .icon { width: 34px; height: 34px; }
+.btn.small { min-width: 84px; padding: 0 14px; font-size: 0.9rem; }
+.shelf { padding: 14px 0 18px; border-top: 1px solid var(--line); }
+.gallery-top { display: flex; align-items: center; gap: 20px; padding: 6px 0 26px; }
+.gallery-top > div:last-child { display: grid; justify-items: start; gap: 10px; }
+.gallery-preview { flex: 0 0 44%; max-width: 240px; padding: 5px; }
+.gallery-preview canvas { display: block; width: 100%; border-radius: 50%; box-shadow: 0 0 0 4px var(--track); }
+.tip { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 20px; padding: 14px 14px 14px 18px; border-radius: 20px; background: var(--surface); font-size: 0.95rem; }
+.tip .btn { flex: none; }
+.toast { position: fixed; z-index: 6; left: 50%; bottom: max(20px, env(safe-area-inset-bottom)); transform: translateX(-50%); display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 0 10px;
+  width: max-content; max-width: min(460px, calc(100vw - 24px)); padding: 8px 8px 8px 20px; border-radius: 26px; background: #2a2b30; box-shadow: 0 6px 30px #000; font-size: 0.95rem; }
+.toast p { padding: 9px 0; }
+.toast .bad { color: #ff9d9d; }
+.toast button { display: grid; place-items: center; width: 44px; height: 44px; }
+.toast progress { grid-column: 1 / -1; margin: 2px 12px 8px 0; width: calc(100% - 12px); }
+
+/* A panel over the page. It rises from the bottom on a phone. */
+.sheet { width: min(480px, 100%); max-width: none; margin: auto; border: 0; border-radius: 28px; background: #141518; color: inherit; }
+.sheet::backdrop { background: rgba(0, 0, 0, 0.7); }
+.sheet-body { display: grid; gap: 18px; padding: 20px var(--gutter) max(26px, env(safe-area-inset-bottom)); }
+.sheet-head { display: flex; align-items: center; justify-content: space-between; }
 .btn.danger { background: var(--red); color: #000; }
 
 @media (max-width: 860px) {
   .app { height: auto; min-height: 100dvh; }
   main { display: block; }
-  header { padding-bottom: 14px; grid-template-columns: 1fr auto; }
-  header nav { grid-row: 2; grid-column: 1 / -1; }
-  header nav button { flex: 1; }
-  .sensors-page header { grid-template-columns: 1fr; }
+  header { padding-bottom: 14px; grid-template-columns: minmax(0, 1fr) auto; }
+  header .title { grid-column: auto; }
+  nav { position: fixed; z-index: 5; left: 50%; bottom: max(12px, env(safe-area-inset-bottom)); transform: translateX(-50%); box-shadow: 0 6px 30px #000; }
+  nav button { flex-direction: column; justify-content: center; gap: 2px; width: 92px; min-height: 54px; padding: 0; font-size: 0.8rem; }
+  main.page { display: block; }
+  .list-page main.page { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
+  .toast:not(.low) { bottom: calc(86px + env(safe-area-inset-bottom)); }
   /* The gauge stays in view while the settings scroll under it. */
   .stage { position: sticky; top: 0; z-index: 1; padding-block: 6px 4px; gap: 10px; box-shadow: 0 -12px #000; }
   .stage::after { content: ''; position: absolute; top: 100%; left: 0; right: 0; height: 12px; background: linear-gradient(#000, transparent); pointer-events: none; }
@@ -215,8 +247,8 @@ progress::-moz-progress-bar { background: #fff; }
   .settings { padding-top: 14px; }
 }
 @media (max-width: 600px) {
-  .designs { height: 100dvh; max-height: none; border-radius: 0; background: #000; }
-  .designs-body { padding-top: max(14px, env(safe-area-inset-top)); }
+  .sheet { margin: auto 0 0; border-radius: 28px 28px 0 0; }
+  .face-grid { grid-template-columns: repeat(3, 1fr); gap: 16px 8px; }
 }
 @media (max-width: 480px) {
   h1 { font-size: 1.2rem; }
@@ -229,9 +261,13 @@ progress::-moz-progress-bar { background: #fff; }
 }
 /* Sideways phones: gauge left, settings right, each scrolling on its own. */
 @media (max-width: 960px) and (max-height: 500px) and (orientation: landscape) {
-  .design-page { height: 100dvh; }
-  header, .sensors-page header { grid-template-columns: 1fr auto 1fr; padding-block: 6px; }
-  header nav { grid-row: auto; grid-column: auto; }
+  .edit-page { height: 100dvh; }
+  header { padding-block: 6px; }
+  .list-page header { grid-template-columns: 1fr auto 1fr; }
+  nav { position: static; transform: none; box-shadow: none; }
+  nav button { flex-direction: row; gap: 8px; width: auto; min-height: 44px; padding: 0 16px; font-size: 0.95rem; }
+  .list-page main.page { display: block; padding-bottom: 24px; }
+  .list-page .toast:not(.low) { bottom: 14px; }
   main { display: grid; grid-template-columns: 1fr 1fr; }
   .stage { position: static; overflow-y: auto; box-shadow: none; }
   .stage::after { display: none; }

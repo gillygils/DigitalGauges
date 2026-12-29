@@ -2,6 +2,11 @@ import { useCallback, useRef, useState } from 'react'
 import { openBluetooth } from '../link/bluetooth.ts'
 import { GaugeLink, LockedError, type GaugeInfo } from '../link/link.ts'
 import { openUsb } from '../link/usb.ts'
+import { exportFace, faceName, faceProblem } from '../gauge/face.ts'
+import { onGauge, sentMark } from '../gauge/match.ts'
+import { decodeImage } from './decode.ts'
+import { readSent, writeSent } from './sent.ts'
+import type { Stored } from './store.ts'
 
 const LOST = 'The connection to the gauge was lost. Connect again to continue.'
 
@@ -15,6 +20,11 @@ export function useGauge() {
   const [info, setInfo] = useState<GaugeInfo | null>(null)
   /** Waiting for the user to type the code on the gauge's screen. */
   const [locked, setLocked] = useState(false)
+  /** The sensor setup on the gauge, as it sent it. */
+  const [setupText, setSetupText] = useState<string | null>(null)
+  const [sent, setSent] = useState(readSent)
+  /** The face being sent or shown. */
+  const [moving, setMoving] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [progress, setProgress] = useState<number | null>(null)
   const [note, setNote] = useState<Note | null>(null)
@@ -37,6 +47,12 @@ export function useGauge() {
     working.current = false
   }, [])
 
+  /** What to know about the gauge once it answers. */
+  const greet = async (l: GaugeLink, found: GaugeInfo) => {
+    setSetupText(await l.readSetup().catch(() => null))
+    setInfo(found)
+  }
+
   const connect = (way: Way) => run('Connecting...', async () => {
     const next = new GaugeLink(await (way === 'usb' ? openUsb() : openBluetooth()))
     const watch = (text: string) => {
@@ -51,7 +67,7 @@ export function useGauge() {
     try {
       const found = await (way === 'usb' ? next.hello(10) : next.hello(3, 4000))
       watch(LOST)
-      setInfo(found)
+      await greet(next, found)
       return null
     } catch (e) {
       if (e instanceof LockedError) {
@@ -75,7 +91,7 @@ export function useGauge() {
         setInfo(null)
         setNote({ text: LOST, bad: true })
       }
-      setInfo(found)
+      await greet(l, found)
       return null
     } catch (e) {
       // The gauge hangs up after a wrong code, which must not hide the reason.
@@ -107,6 +123,40 @@ export function useGauge() {
     return text
   })
 
-  return { info, locked, unlock, busy, progress, note, setNote, connect, disconnect, act }
+  /** Puts a face on the gauge's screen, and sends it first if the gauge does not have it as it is now. */
+  const showFace = async (d: Stored) => {
+    setMoving(d.id)
+    await act('', async (l, i, progress) => {
+      const there = onGauge(d, i, sent)
+      if (there.state === 'ready') {
+        if (!there.showing) await l.show(there.slot)
+        return null
+      }
+      const problem = faceProblem(d.scene)
+      if (problem) throw new Error(problem)
+      // The gauge needs an empty place even to replace a face.
+      if (i.faces.length >= i.slots) throw new Error('The gauge is full. Remove a face from it on the Gauge tab first.')
+      setNote({ text: `Sending "${d.name}". Keep this page open.`, bad: false })
+      progress(0)
+      const image = d.scene.image ? await decodeImage(d.scene.image) : null
+      // Lets the page show the message before the drawing starts.
+      await new Promise((done) => setTimeout(done, 30))
+      await l.sendFace(exportFace(d.name, d.scene, image), i, (share) => {
+        progress(share)
+        if (share === 1) setNote({ text: 'Saving. The gauge goes dark for a few seconds.', bad: false })
+      })
+      setSent((list) => writeSent(list, faceName(d.name), sentMark(d)))
+      return `"${d.name}" is on the gauge.`
+    })
+    setMoving(null)
+  }
+
+  const sendSetup = (text: string) => act('Sending the sensor setup...', async (l, _i, progress) => {
+    await l.sendSetup(text, progress)
+    setSetupText(text)
+    return 'The gauge has your sensor setup.'
+  })
+
+  return { sent, moving, setupText, showFace, sendSetup, info, locked, unlock, busy, progress, note, setNote, connect, disconnect, act }
 }
 export type Gauge = ReturnType<typeof useGauge>

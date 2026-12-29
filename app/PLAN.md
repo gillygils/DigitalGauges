@@ -383,7 +383,7 @@ use another 921,600. Together that is about 1.8 MB of the 8 MB.
 1. **Done:** touch-friendly canvas and simulated values, with the single gauge scene in
    analog, digital and combo.
 2. Sensor setup screen **(done)**, four-reading scene **(done)**, Build your own **(done)**, day and night **(done)**,
-   readability checks **(done)**, project saving **(done)**, tach and speed scene, gradient backgrounds.
+   readability checks **(done)**, project saving **(done)**, tach and speed scene **(done, in the gallery)**, gradient backgrounds.
 3. `.dgf` export **(done)**. The firmware's own reader and drawing code were used to check it.
 4. USB sending **(done)**, and Bluetooth sending **(built, not tried on hardware)**.
 5. The iOS and Android apps.
