@@ -7,6 +7,8 @@
 // There are two screen buffers and each is one frame behind the other, so the
 // last thing drawn in each buffer is remembered separately.
 #pragma once
+#include <stdlib.h>
+#include <initializer_list>
 #include "face.h"
 
 #ifndef IRAM_ATTR
@@ -32,6 +34,13 @@ struct PartState {
   char text[16];
   int x0, x1;        // number
   float from, to;    // arc: lit range in degrees along the sweep
+};
+
+// Where every pixel of a bar lies, worked out once when the face loads. Doing that sum
+// again for each redraw made a whole bar changing color freeze the picture for 64 ms.
+struct ArcMap {
+  uint32_t *cells;  // position along the sweep in 1/100 degree, plus 180 degrees, and coverage (0 to 32) above it
+  int x0, y0, w, h;
 };
 
 INLINE uint16_t blend565(uint16_t under, uint16_t over, uint32_t alpha) {  // alpha 0..32
@@ -60,6 +69,11 @@ class FaceDrawer {
   // Readings are in the units of SOURCE_NAMES. NAN means no data.
   void setFace(const Face *f) {
     face = f;
+    for (int i = 0; i < MAX_ELEMENTS; i++) {
+      free(maps[i].cells);
+      maps[i] = {};
+      if (i < f->elementCount && f->elements[i].type == ARC) mapArc(f->elements[i], maps[i]);
+    }
     memset(alertOn, 0, sizeof alertOn);
     for (float &s : shown) s = NAN;
     numberAge = 1e9f;
@@ -97,6 +111,54 @@ class FaceDrawer {
   float numberAge = 0;
   PartState drawn[2][MAX_ELEMENTS], wanted[MAX_ELEMENTS];
   uint16_t row[SCREEN];
+  ArcMap maps[MAX_ELEMENTS] = {};
+
+  // Position along the sweep in degrees, and how much of the pixel the bar covers if
+  // it is lit there. Returns false outside the bar.
+  static bool arcPixel(const Element &e, int x, int y, float &t, float &cover) {
+    float dx = x - e.cx, dy = y - e.cy, d2 = dx * dx + dy * dy;
+    float outer = (e.rOuter + 0.5f) * (e.rOuter + 0.5f), hole = e.rInner > 0.5f ? (e.rInner - 0.5f) * (e.rInner - 0.5f) : 0;
+    if (d2 >= outer || d2 <= hole) return false;
+    float sweep = fabsf(e.sweepDeg), wrap = sweep + (360 - sweep) / 2;
+    t = fastAngle(dx, dy) - e.startDeg;
+    if (e.sweepDeg < 0) t = -t;
+    while (t < 0) t += 360;
+    while (t >= 360) t -= 360;
+    if (t > wrap) t -= 360;
+    float r = sqrtf(d2), in = fminf(e.rOuter - r, r - e.rInner);
+    if (e.segments && !e.marker) {
+      float each = sweep / e.segments, at = t - floorf(t / each) * each - e.gap / 2;
+      in = fminf(in, fminf(at, each - e.gap - at) * r * 0.01745329252f);
+    }
+    cover = in + 0.5f;
+    return cover > 0;
+  }
+
+  // Leaves the map empty if memory is short. Then the sum is done for each redraw.
+  static void mapArc(const Element &e, ArcMap &m) {
+    float minX = 1e9f, minY = 1e9f, maxX = -1e9f, maxY = -1e9f, dir = e.sweepDeg < 0 ? -1 : 1;
+    for (float a = -e.marker / 2; a <= fabsf(e.sweepDeg) + e.marker / 2 + 1; a += 1)
+      for (float r : {e.rInner, e.rOuter}) {
+        float g = (e.startDeg + dir * a) * 0.01745329252f, x = e.cx + r * cosf(g), y = e.cy + r * sinf(g);
+        minX = fminf(minX, x);
+        maxX = fmaxf(maxX, x);
+        minY = fminf(minY, y);
+        maxY = fmaxf(maxY, y);
+      }
+    int x0 = (int)fmaxf(minX - 3, 0), y0 = (int)fmaxf(minY - 3, 0);
+    int x1 = (int)fminf(maxX + 3, SCREEN - 1), y1 = (int)fminf(maxY + 3, SCREEN - 1);
+    if (x0 > x1 || y0 > y1) return;
+    m = {nullptr, x0, y0, x1 - x0 + 1, y1 - y0 + 1};
+    m.cells = (uint32_t *)malloc(m.w * m.h * sizeof(uint32_t));
+    if (!m.cells) return;
+    uint32_t *p = m.cells;
+    for (int y = y0; y <= y1; y++)
+      for (int x = x0; x <= x1; x++) {
+        float t = 0, cover = 0;
+        bool on = arcPixel(e, x, y, t, cover);
+        *p++ = on ? (uint32_t)(fminf(cover, 1) * 32) << 16 | (uint32_t)((t + 180) * 100 + 0.5f) : 0;
+      }
+  }
 
   // ---------- working out the next frame ----------
 
@@ -195,17 +257,22 @@ class FaceDrawer {
 
   void needleChanges(uint16_t *out, const Element &, const PartState &was, const PartState &now);
 
-  void arcChanges(uint16_t *out, const Element &e, const PartState &was, const PartState &now) {
+  void arcChanges(uint16_t *out, const Element &e, const ArcMap &map, const PartState &was, const PartState &now) {
     if (was.color == now.color && was.from == now.from && was.to == now.to) return;
     bool sameColor = was.color == now.color && !e.marker;
     if (sameColor) {
       // Only the part between the old and new end changed.
       arcBoxes(out, e, fminf(was.to, now.to), fmaxf(was.to, now.to));
+    } else if (!e.marker && map.cells) {
+      recolorArc(out, e, map, fminf(was.from, now.from), fmaxf(was.to, now.to));
     } else {
       if (was.to > was.from) arcBoxes(out, e, was.from, was.to);
       if (now.to > now.from) arcBoxes(out, e, now.from, now.to);
     }
   }
+
+  // Redraws a whole bar in a new color, touching only the pixels in it.
+  void recolorArc(uint16_t *out, const Element &e, const ArcMap &m, float from, float to);
 
   // Redraws a slice of a ring as a chain of small boxes.
   void arcBoxes(uint16_t *out, const Element &e, float from, float to) {
@@ -241,7 +308,7 @@ class FaceDrawer {
 
   void blendDisc(float cx, float cy, float r, uint16_t color, int y, int x0, int x1);
 
-  void blendArc(const Element &e, const PartState &s, int y, int x0, int x1);
+  void blendArc(const Element &e, const ArcMap &m, const PartState &s, int y, int x0, int x1);
 
   // Draws columns [from, from+width) of a 4-bit picture with its left edge at `left`.
   void blendMask(const Mask &m, int from, int width, int left, int line, uint16_t color, int x0, int x1);
@@ -257,7 +324,7 @@ void IRAM_ATTR FaceDrawer::drawChanges(uint16_t *out, int buffer) {
     const Element &e = face->elements[i];
     const PartState &was = drawn[buffer][i], &now = wanted[i];
     if (e.type == NEEDLE) needleChanges(out, e, was, now);
-    else if (e.type == ARC) arcChanges(out, e, was, now);
+    else if (e.type == ARC) arcChanges(out, e, maps[i], was, now);
     else if (e.type == NUMBER) {
       if (was.color != now.color || strcmp(was.text, now.text))
         drawBox(out, was.x0 < now.x0 ? was.x0 : now.x0, e.y, was.x1 > now.x1 ? was.x1 : now.x1, e.y + e.font.mask.h - 1);
@@ -323,7 +390,7 @@ void IRAM_ATTR FaceDrawer::drawPiece(uint16_t *out, int y, int x0, int x1) {
       if (e.capR > 0) blendDisc(e.cx, e.cy, e.capR, e.capColor.c[theme], y, x0, x1);
       if (e.capInnerR > 0) blendDisc(e.cx, e.cy, e.capInnerR, e.capInnerColor.c[theme], y, x0, x1);
     } else if (e.type == ARC) {
-      blendArc(e, s, y, x0, x1);
+      blendArc(e, maps[i], s, y, x0, x1);
     } else if (e.type == NUMBER) {
       blendNumber(e, s, y, x0, x1);
     } else if (s.visible) {
@@ -372,36 +439,43 @@ void IRAM_ATTR FaceDrawer::blendDisc(float cx, float cy, float r, uint16_t color
   }
 }
 
-void IRAM_ATTR FaceDrawer::blendArc(const Element &e, const PartState &s, int y, int x0, int x1) {
+void IRAM_ATTR FaceDrawer::blendArc(const Element &e, const ArcMap &m, const PartState &s, int y, int x0, int x1) {
   if (s.to <= s.from) return;
   float dy = y - e.cy, reach = e.rOuter + 1;
   if (dy < -reach || dy > reach) return;
   if (x0 < e.cx - reach) x0 = (int)(e.cx - reach);
   if (x1 > e.cx + reach) x1 = (int)(e.cx + reach);
-  float outer = (e.rOuter + 0.5f) * (e.rOuter + 0.5f), hole = e.rInner > 0.5f ? (e.rInner - 0.5f) * (e.rInner - 0.5f) : 0;
-  float sweep = fabsf(e.sweepDeg), wrap = sweep + (360 - sweep) / 2;
-  float each = e.segments ? sweep / e.segments : 0;
+  const uint32_t *cells = nullptr;
+  if (m.cells) {
+    if (y < m.y0 || y >= m.y0 + m.h) return;
+    if (x0 < m.x0) x0 = m.x0;
+    if (x1 >= m.x0 + m.w) x1 = m.x0 + m.w - 1;
+    cells = m.cells + (y - m.y0) * m.w - m.x0;
+  }
+  // Only pixels this close to an end of the lit part need the exact distance to it.
+  float near = 60 / (e.rInner > 1 ? e.rInner : 1);
+  int from = (int)((s.from + 180) * 100), to = (int)((s.to + 180) * 100), margin = (int)(near * 100) + 1;
   for (int x = x0; x <= x1; x++) {
-    float dx = x - e.cx, d2 = dx * dx + dy * dy;
-    if (d2 >= outer || d2 <= hole) continue;
-    float t = fastAngle(dx, dy) - e.startDeg;
-    if (e.sweepDeg < 0) t = -t;
-    while (t < 0) t += 360;
-    while (t >= 360) t -= 360;
-    if (t > wrap) t -= 360;
-    float a = t - s.from, b = s.to - t;
-    if (a < -2 || b < -2) {
-      if (e.rInner > 30) continue;
+    int at, alpha;
+    if (cells) {
+      uint32_t c = cells[x];
+      alpha = c >> 16;
+      at = c & 0xFFFF;
+      if (!alpha) continue;
+    } else {
+      float t, cover;
+      if (!arcPixel(e, x, y, t, cover)) continue;
+      alpha = cover >= 1 ? 32 : (int)(cover * 32);
+      at = (int)((t + 180) * 100 + 0.5f);
     }
-    if (each > 0 && !e.marker) {
-      float piece = floorf(t / each), in = t - piece * each - e.gap / 2, left = each - e.gap - in;
-      if (in < a) a = in;
-      if (left < b) b = left;
+    if (at < from - margin || at > to + margin) continue;
+    if (at < from + margin || at > to - margin) {
+      float dx = x - e.cx, t = at * 0.01f - 180, end = fminf(t - s.from, s.to - t);
+      int soft = (int)((end * sqrtf(dx * dx + dy * dy) * 0.01745329252f + 0.5f) * 32);
+      if (soft < alpha) alpha = soft;
     }
-    float r = sqrtf(d2), perDegree = r * 0.01745329252f;
-    float cover = fminf(fminf(a, b) * perDegree, fminf(e.rOuter - r, r - e.rInner)) + 0.5f;
-    if (cover >= 1) row[x] = s.color;
-    else if (cover > 0.03f) row[x] = blend565(row[x], s.color, (uint32_t)(cover * 32));
+    if (alpha >= 32) row[x] = s.color;
+    else if (alpha > 0) row[x] = blend565(row[x], s.color, alpha);
   }
 }
 
@@ -427,5 +501,35 @@ void IRAM_ATTR FaceDrawer::blendNumber(const Element &e, const PartState &s, int
     if (g < 0) continue;
     blendMask(e.font.mask, e.font.x[g], e.font.w[g], left, line, s.color, x0, x1);
     left += e.font.w[g];
+  }
+}
+
+void IRAM_ATTR FaceDrawer::recolorArc(uint16_t *out, const Element &e, const ArcMap &m, float from, float to) {
+  if (to <= from) return;
+  int margin = (int)(6000 / (e.rInner > 1 ? e.rInner : 1)) + 1;
+  int lo = (int)((from + 180) * 100) - margin, hi = (int)((to + 180) * 100) + margin;
+  float hole = e.rInner > 2 ? (e.rInner - 2) * (e.rInner - 2) : 0, edge = (e.rOuter + 2) * (e.rOuter + 2);
+  for (int y = m.y0; y < m.y0 + m.h; y++) {
+    float dy = y - e.cy, reach = edge - dy * dy, gap = hole - dy * dy;
+    if (reach <= 0) continue;
+    reach = sqrtf(reach);
+    gap = gap > 0 ? sqrtf(gap) : 0;
+    // Each row crosses the ring once on the left and once on the right.
+    int ends[2][2] = {{(int)(e.cx - reach), (int)(e.cx - gap) + 1}, {(int)(e.cx + gap), (int)(e.cx + reach) + 1}};
+    if (gap == 0) {
+      ends[0][1] = ends[1][1];
+      ends[1][0] = ends[1][1] + 1;
+    }
+    const uint32_t *cells = m.cells + (y - m.y0) * m.w - m.x0;
+    for (auto &span : ends) {
+      int x0 = span[0] < m.x0 ? m.x0 : span[0], x1 = span[1] >= m.x0 + m.w ? m.x0 + m.w - 1 : span[1];
+      auto lit = [&](int x) {
+        int at = cells[x] & 0xFFFF;
+        return cells[x] && at >= lo && at <= hi;
+      };
+      while (x0 <= x1 && !lit(x0)) x0++;
+      while (x0 <= x1 && !lit(x1)) x1--;
+      drawPiece(out, y, x0, x1);
+    }
   }
 }
