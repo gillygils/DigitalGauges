@@ -152,6 +152,28 @@ backlight on and no data it looks very dark, with a faint glow in a dark room.
 AFR, fuel and oil pressure senders usually output 0-5 V, and battery voltage
 reaches 14 V or more with spikes. Each needs a voltage divider and protection.
 
+## 7. First car test: AFR gauge into the ADS1115
+
+Not tried yet. The wideband gauge's 0-5 V output goes through two resistors, then into input A1.
+
+| From | To |
+| --- | --- |
+| ADS1115 VDD | Dev board 3V3. **Not 5V**, or its I2C lines go above the ESP32's limit |
+| ADS1115 GND | Dev board GND |
+| ADS1115 SDA, SCL | GPIO 39, GPIO 47 |
+| ADS1115 ADDR | GND (address 0x48) |
+| AFR 0-5 V wire | 10k resistor, then ADS1115 A1 |
+| ADS1115 A1 | 15k resistor to GND, and 100 nF to GND |
+| AFR gauge ground | ADS1115 GND |
+
+1. Before connecting the AFR wire, measure it with the engine running. It must stay between 0 and
+   5 V. Sellers list 0 V = 10 AFR and 5 V = 20 AFR, so 14.7 on the gauge should be about 2.35 V.
+2. With the AFR wire connected, A1 must never read above 3.0 V.
+3. The gauge program needs a saved car setup: chip 0, pin 1, `lambda`, divider 1.666667. With two
+   equal resistors, such as 10k and 10k, the divider is 2.
+
+CAN is not needed for this test.
+
 ## Sources
 
 

@@ -1,6 +1,7 @@
 # Board spec, draft 1
 
-Status: a paper design from datasheets. Nothing here has been built or tested.
+Status: a paper design from datasheets. The screen and dev board wiring has run on hardware
+(measured by the Firmware chat). Nothing else here has been built or tested.
 **[OPEN]** means not confirmed. Bench wiring for the first picture stays in [WIRING.md](WIRING.md).
 
 ## 1. The design in one picture
@@ -239,8 +240,8 @@ Inductors, capacitors and connectors come with the schematic.
 1. **Vehicle:** make, model, year, and whether the alternator is original.
 2. **Sensors:** which do you own, with part numbers? If none yet, 0-5 V types fit this design.
 3. **Build:** leaning straight to the two custom boards (section 1), ordered together with the
-   owner's RGB controller board to share shipping. Before ordering, get a picture on the screen
-   with the dev board, which proves the pin map and ribbon direction.
+   owner's RGB controller board to share shipping. The screen's pin map already works on the dev board. Before ordering, also try
+   the ADS1115 with the AFR gauge, and CAN on the car.
 4. **Power: decided.** Ignition-switched wire, fully off with the car.
 
 ## Sources
