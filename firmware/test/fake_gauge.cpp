@@ -6,6 +6,7 @@
 #include <unistd.h>
 #include "link.h"
 #include "unpack.h"
+#include "version.h"
 
 static uint32_t now() {
   return (uint32_t)std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
@@ -17,8 +18,8 @@ struct Host : LinkHost {
   bool isNight = false;
   void send(const char *t) override { printf("%s\n", t); }
   void describe() override {
-    printf("@GAUGE {\"link\":6,\"deflate\":true,\"warnStyles\":[\"whole\",\"past\",\"fade\",\"bands\"],\"format\":1,\"screen\":[480,480],\"maxBytes\":%u,\"slots\":8,\"current\":%d,\"night\":%s,\"faces\":[",
-           MAX_FACE_BYTES, current, isNight ? "true" : "false");
+    printf("@GAUGE {\"version\":\"%s\",\"link\":6,\"deflate\":true,\"warnStyles\":[\"whole\",\"past\",\"fade\",\"bands\"],\"format\":1,\"screen\":[480,480],\"maxBytes\":%u,\"slots\":8,\"current\":%d,\"night\":%s,\"faces\":[",
+           FIRMWARE_VERSION, MAX_FACE_BYTES, current, isNight ? "true" : "false");
     const char *comma = "";
     for (auto &f : faces) {
       printf("%s{\"slot\":%d,\"name\":\"%s\"}", comma, f.first, f.second.c_str());

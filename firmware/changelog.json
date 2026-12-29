@@ -1,0 +1,21 @@
+[
+  {
+    "version": "1.1.0",
+    "date": "2026-12-29",
+    "notes": [
+      "The gauge now has a version number, which the app can show."
+    ]
+  },
+  {
+    "version": "1.0.0",
+    "date": "2026-12-29",
+    "notes": [
+      "Everything before version numbers. A gauge that reports no version has this or older.",
+      "Faces from the app over USB, Wi-Fi or Bluetooth, with up to 8 stored on the gauge.",
+      "AFR and other 0-5 V sensors, and CAN/OBD2 readings.",
+      "Bars can show color ranges, and warnings can be the whole bar, only past the limit, or a fade.",
+      "Fixed colored dots on photos and the pause when a bar changed color.",
+      "Demo readings, night colors and screen tuning."
+    ]
+  }
+]
