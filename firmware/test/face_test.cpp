@@ -144,6 +144,72 @@ static void survivesDamage(const std::string &id, const std::vector<uint8_t> &go
   printf("  %-6s 250 damaged copies: %d refused, none crashed\n", id.c_str(), refused);
 }
 
+// The same face with every bar's warning style changed.
+static std::vector<uint8_t> withWarn(const std::vector<uint8_t> &f, const std::string &style) {
+  uint32_t at = read32(&f[16]), len = read32(&f[20]), assets = read32(&f[24]);
+  std::string text((const char *)&f[at], len);
+  const std::string mark = "\"type\":\"arc\",";
+  for (size_t p = 0; (p = text.find(mark, p)) != std::string::npos; p += mark.size() + 1)
+    text.insert(p, "\"warn\":\"" + style + "\","), p += style.size() + 9;
+  while ((32 + text.size()) % 4) text += ' ';
+  std::vector<uint8_t> out(f.begin(), f.begin() + 32);
+  out.insert(out.end(), text.begin(), text.end());
+  uint32_t start = out.size();
+  out.insert(out.end(), f.begin() + assets, f.end());
+  uint32_t size = out.size(), layoutAt = 32, layoutSize = text.size();
+  memcpy(&out[8], &size, 4);
+  memcpy(&out[16], &layoutAt, 4);
+  memcpy(&out[20], &layoutSize, 4);
+  memcpy(&out[24], &start, 4);
+  setCrc(out);
+  return out;
+}
+
+static int countColor(const uint16_t *p, uint16_t c) {
+  int n = 0;
+  for (int i = 0; i < SCREEN * SCREEN; i++) n += p[i] == c;
+  return n;
+}
+
+static void warnStyles(const std::string &dir, const char *saveTo) {
+  std::vector<uint8_t> four = load(dir + "/four.dgf");
+  static Face face;
+  static FaceDrawer d;
+  for (std::string style : {"past", "fade", "whole"}) {
+    std::vector<uint8_t> f = withWarn(four, style);
+    const char *error = FaceReader().read(f.data(), f.size(), face);
+    if (error) printf("%s\n", error);
+    check(!error, "refused a warning style", style);
+    if (error) continue;
+    partialEqualsFull("4 " + style, face);
+    // speed, rpm, coolant, boost, lambda, fuel, oil, battery. RPM and boost past their limits, oil below its own.
+    float ok[] = {100, 6000, 90, 100, 1, 300, 300, 14}, high[] = {100, 7600, 90, 190, 1, 300, 60, 14};
+    const Element *rpm = nullptr;
+    for (int i = 0; i < face.elementCount; i++)
+      if (face.elements[i].type == ARC && face.channels[face.elements[i].channel].source == 1) rpm = &face.elements[i];
+    uint16_t normal = rpm->color.c[0], warn = rpm->zones[0].color.c[0];
+    d.setFace(&face);
+    d.update(ok, 1000, false);
+    d.drawAll(full, 0);
+    int normalBefore = countColor(full, normal);
+    d.update(high, 1000, false);
+    d.drawAll(full, 0);
+    int normalAfter = countColor(full, normal);
+    if (saveTo) savePpm(std::string(saveTo) + "/warn-" + style + ".ppm", full);
+    check(countColor(full, warn) > 1000, "no warning color", style);
+    if (style == "past") check(normalAfter > normalBefore / 2, "the part below the limit kept its color", style);
+    else check(normalAfter < normalBefore / 2, "the whole bar changed", style);
+    if (style == "fade") {
+      int done = countColor(full, warn);  // the numbers and words change at once, the bars must not
+      d.setFace(&face);
+      d.update(ok, 1000, false);
+      d.update(high, 100, false);
+      d.drawAll(full, 0);
+      check(countColor(full, warn) < done * 0.7f, "changed at once instead of fading", style);
+    }
+  }
+}
+
 int main(int argc, char **argv) {
   for (std::string id : {"boost", "tach", "speed", "four", "mixed"}) {
     std::vector<uint8_t> file = load(std::string(argv[1]) + "/" + id + ".dgf");
@@ -157,6 +223,7 @@ int main(int argc, char **argv) {
     partialEqualsFull(id, face);
     survivesDamage(id, file);
   }
+  warnStyles(argv[1], argc > 2 ? argv[2] : nullptr);
   printf(failures ? "%d FAILED\n" : "all passed\n", failures);
   return failures != 0;
 }
