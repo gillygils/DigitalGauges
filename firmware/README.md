@@ -5,6 +5,7 @@
 | [gauge](gauge) | The gauge program. Shows faces from the design app, with readings from sensors and CAN |
 | [faces](faces) | Sample faces, made with the app's own drawing code |
 | [tools](tools) | `gauge_tool.html` sends faces, sets up sensors and CAN, and shows live readings, over USB or Wi-Fi. The design app connects over Bluetooth. `export_face.ts` turns an app scene into a face file |
+| [changelog.json](changelog.json) | What changed in each version, for people using the gauge. The app can show it |
 | [test](test) | Checks that run on a PC, without the gauge |
 | [display_test](display_test) | First test of the screen and its wiring |
 | [lvgl_test](lvgl_test) | Speed test that compared LVGL with our own drawing |
@@ -19,6 +20,12 @@
 
 Keep the project in a short folder such as `C:\Gauges`. Brackets in the folder name, as in
 `Downloads\something (1)`, stop the build on Windows.
+
+## Versions
+
+`gauge/version.h` holds the version, which the gauge reports in `@GAUGE`. `changelog.json` has plain notes for each version,
+newest first. Change both together; a test checks it. A gauge that reports no `version` is older than 1.1.0. `link` is a
+separate number for the messages themselves.
 
 ## Measured on the hardware
 
@@ -58,6 +65,9 @@ The gauge reads format 1 as drafted in [app/PLAN.md](../app/PLAN.md), JSON inclu
   `warnStyles`.
 - **Limits:** 1.25 MB a file, 8 channels, 20 moving parts, 8 zones a part, 16 characters a font. Fonts need all
   ten digits and `-`.
+
+A part with an empty or missing `zones` list always keeps its own color. That is how a number, needle or bar is given a
+fixed color.
 
 Zone colors have no hysteresis; only alerts do.
 
@@ -186,7 +196,7 @@ Lines of text ending in a newline, at 921600 baud over USB. The gauge's messages
 
 | To the gauge | Answer |
 | --- | --- |
-| `@HELLO` | `@GAUGE {...}` with `link`, `format`, `screen`, `maxBytes`, `slots`, `current`, `night`, `demo`, `deflate`, `warnStyles`, `faces` |
+| `@HELLO` | `@GAUGE {...}` with `version`, `link`, `format`, `screen`, `maxBytes`, `slots`, `current`, `night`, `demo`, `deflate`, `warnStyles`, `faces` |
 | `@SEND <bytes> <crc32 in hex>` | `@READY <block size>`, then see below |
 | `@SENDZ <packed bytes> <crc32 of packed, in hex> <unpacked bytes>` | Like `@SEND`, for a face packed with raw deflate |
 | `@CODE <digits>`, for Bluetooth | `@UNLOCKED` |

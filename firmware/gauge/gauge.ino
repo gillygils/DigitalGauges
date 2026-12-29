@@ -18,6 +18,7 @@
 #include "wireless.h"
 #include "unpack.h"
 #include "code_screen.h"
+#include "version.h"
 
 // How the screen is driven. Can be changed from gauge_tool.html, because it depends on the wiring.
 struct ScreenTuning {
@@ -207,8 +208,8 @@ struct Host : LinkHost {
   void send(const char *text) override { out->printf("%s\n", text); }
 
   void describe() override {
-    out->printf("@GAUGE {\"link\":%d,\"format\":%d,\"screen\":[%d,%d],\"maxBytes\":%u,\"slots\":%d,\"current\":%d,\"night\":%s,\"demo\":%s,\"deflate\":true,\"warnStyles\":[\"whole\",\"past\",\"fade\",\"bands\"],\"faces\":[",
-                  LINK_VERSION, FACE_FORMAT, W, H, (unsigned)MAX_FACE_BYTES, SLOTS, currentSlot, nightMode ? "true" : "false", madeUp() ? "true" : "false");
+    out->printf("@GAUGE {\"version\":\"%s\",\"link\":%d,\"format\":%d,\"screen\":[%d,%d],\"maxBytes\":%u,\"slots\":%d,\"current\":%d,\"night\":%s,\"demo\":%s,\"deflate\":true,\"warnStyles\":[\"whole\",\"past\",\"fade\",\"bands\"],\"faces\":[",
+                  FIRMWARE_VERSION, LINK_VERSION, FACE_FORMAT, W, H, (unsigned)MAX_FACE_BYTES, SLOTS, currentSlot, nightMode ? "true" : "false", madeUp() ? "true" : "false");
     bool first = true;
     for (int i = 0; i < SLOTS; i++) {
       if (!store.used(i)) continue;
@@ -519,7 +520,7 @@ void setup() {
   int slot = store.chosen();
   if (slot >= 0) showSlot(slot);
   if (!wireless.begin()) halt("not enough memory for the wireless task");
-  Serial.println(faceData ? "Gauge ready" : "Gauge ready, no faces stored yet");
+  Serial.printf("Gauge %s ready%s\n", FIRMWARE_VERSION, faceData ? "" : ", no faces stored yet");
 }
 
 void loop() {

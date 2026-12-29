@@ -69,6 +69,7 @@
   <label class="check"><input type="checkbox" id="lost">Pretend the sensors are disconnected</label>
   <label class="check"><input type="checkbox" id="demo">Demo: sweep with made-up readings, until this is off or the gauge restarts</label>
   <p id="fps"></p>
+  <p id="version"></p>
 </section>
 
 <section id="sensors-panel" role="tabpanel" aria-labelledby="tab-sensors" hidden>
@@ -217,6 +218,7 @@ function takeLine(line) {
 async function refresh() {
   info = JSON.parse((await ask('@HELLO', ['@GAUGE'])).slice(7))
   $('night').checked = info.night
+  $('version').textContent = `Gauge program version ${info.version ?? 'unknown'}.`
   $('demo').checked = !!info.demo
   $('faces').replaceChildren(...(info.faces.length ? info.faces.map((f) => {
     const li = document.createElement('li'), name = document.createElement('span')
