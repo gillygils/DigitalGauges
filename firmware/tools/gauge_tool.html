@@ -67,6 +67,7 @@
   <h2>Try it out</h2>
   <label class="check"><input type="checkbox" id="night">Night colors</label>
   <label class="check"><input type="checkbox" id="lost">Pretend the sensors are disconnected</label>
+  <label class="check"><input type="checkbox" id="demo">Demo: sweep with made-up readings, until this is off or the gauge restarts</label>
   <p id="fps"></p>
 </section>
 
@@ -109,7 +110,7 @@
     bright. Bright dots or lines in them mean the screen is misreading the color wires. Change one setting at a time
     and look for clean ramps. Each change is kept right away.</p>
   <div class="row">
-    <label>Clock edge<select id="edge"><option value="0">Normal</option><option value="1">Flipped</option></select></label>
+    <label>Clock edge<select id="edge"><option value="1">Flipped (usual)</option><option value="0">Not flipped</option></select></label>
     <label>Signal strength<select id="drive"><option value="0">Weakest</option><option value="1">Weak</option>
       <option value="2">Normal</option><option value="3">Strong</option></select></label>
     <label>Speed<select id="mhz"><option value="18">18 MHz, 59 a second</option><option value="16">16 MHz, 53 a second</option>
@@ -216,6 +217,7 @@ function takeLine(line) {
 async function refresh() {
   info = JSON.parse((await ask('@HELLO', ['@GAUGE'])).slice(7))
   $('night').checked = info.night
+  $('demo').checked = !!info.demo
   $('faces').replaceChildren(...(info.faces.length ? info.faces.map((f) => {
     const li = document.createElement('li'), name = document.createElement('span')
     name.textContent = f.name + (f.slot === info.current ? ' (showing)' : '')
@@ -507,7 +509,7 @@ function drawSetup() {
 
 function showLive(l) {
   live = l
-  $('demo-note').textContent = l.demo ? 'The gauge is showing made-up readings. Real ones start when you save a sensor or turn on CAN.' : ''
+  $('demo-note').textContent = l.demo ? 'The gauge is showing made-up readings. Real ones need a saved sensor or CAN, and Demo switched off in the Faces tab.' : ''
 }
 
 function drawTables() {
@@ -559,7 +561,7 @@ const setScreen = (edge, mhz, drive) => run(async () => {
   say('Changed.')
 })
 for (const k of ['edge', 'mhz', 'drive']) $(k).onchange = () => setScreen($('edge').value, $('mhz').value, $('drive').value)
-$('screen-reset').onclick = () => setScreen(0, 16, 2)
+$('screen-reset').onclick = () => setScreen(1, 16, 2)
 
 /** The gauge stops reporting unless it is asked again every few seconds. */
 async function keepLive() {
@@ -679,7 +681,7 @@ async function connect() {
       return
     }
   }
-  if (info.link < 5) {
+  if (info.link < 6) {
     say('The gauge has an older program. Upload the gauge program again, then reload this page.', true)
     return
   }
@@ -713,6 +715,7 @@ $('file').onchange = (e) => {
   if (file) run(async () => sendFace(new Uint8Array(await file.arrayBuffer()), file.name.replace(/\.dgf$/i, '')))
 }
 $('night').onchange = (e) => run(() => ask(`@NIGHT ${e.target.checked ? 1 : 0}`, ['@DONE']))
+$('demo').onchange = (e) => run(() => ask(`@DEMO ${e.target.checked ? 1 : 0}`, ['@DONE']))
 $('lost').onchange = (e) => run(() => ask(`@LOST ${e.target.checked ? 1 : 0}`, ['@DONE']))
 </script>
 </body>

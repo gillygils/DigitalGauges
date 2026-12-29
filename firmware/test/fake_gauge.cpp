@@ -17,7 +17,7 @@ struct Host : LinkHost {
   bool isNight = false;
   void send(const char *t) override { printf("%s\n", t); }
   void describe() override {
-    printf("@GAUGE {\"link\":5,\"deflate\":true,\"format\":1,\"screen\":[480,480],\"maxBytes\":%u,\"slots\":8,\"current\":%d,\"night\":%s,\"faces\":[",
+    printf("@GAUGE {\"link\":6,\"deflate\":true,\"format\":1,\"screen\":[480,480],\"maxBytes\":%u,\"slots\":8,\"current\":%d,\"night\":%s,\"faces\":[",
            MAX_FACE_BYTES, current, isNight ? "true" : "false");
     const char *comma = "";
     for (auto &f : faces) {
@@ -77,7 +77,8 @@ struct Host : LinkHost {
     done(true);
   }
   void lost(bool) override { done(true); }
-  int tuned[3] = {0, 16, 2};
+  void demo(bool) override { done(true); }
+  int tuned[3] = {1, 16, 2};
   void sendScreen() override { printf("@SCREEN {\"edge\":%d,\"mhz\":%d,\"drive\":%d}\n", tuned[0], tuned[1], tuned[2]); }
   void screen(int e, int m, int d) override {
     tuned[0] = e;

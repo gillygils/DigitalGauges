@@ -21,7 +21,8 @@
 
 // How the screen is driven. Can be changed from gauge_tool.html, because it depends on the wiring.
 struct ScreenTuning {
-  uint8_t edge = 0, mhz = 16, drive = 2;  // 18 MHz glitched on jumper wires
+  // Edge 1 cleared colored dots from photos. 18 MHz was only tried with edge 0, and glitched.
+  uint8_t edge = 1, mhz = 16, drive = 2;
 };
 static ScreenTuning tuning;
 static const uint32_t SERIAL_BAUD = 921600;
@@ -34,6 +35,7 @@ static int currentSlot = -1;
 static bool patternOn = false;
 static uint32_t patternAt = 0;
 static bool nightMode = false, lostSensors = false;
+static bool demoOn = false;  // made-up readings on request, until a restart
 
 static void halt(const char *msg) {
   while (true) {
@@ -62,10 +64,12 @@ static void demoReadings() {
   }
 }
 
+static bool madeUp() { return setup_.demo || demoOn; }
+
 // Fills `readings`. A sensor wins over CAN. NAN means no data. Real and made-up
 // readings are never mixed.
 static void readSources() {
-  if (setup_.demo) {
+  if (madeUp()) {
     demoReadings();
   } else {
     float volts[ADC_INPUTS];
@@ -203,8 +207,8 @@ struct Host : LinkHost {
   void send(const char *text) override { out->printf("%s\n", text); }
 
   void describe() override {
-    out->printf("@GAUGE {\"link\":%d,\"format\":%d,\"screen\":[%d,%d],\"maxBytes\":%u,\"slots\":%d,\"current\":%d,\"night\":%s,\"deflate\":true,\"faces\":[",
-                  LINK_VERSION, FACE_FORMAT, W, H, (unsigned)MAX_FACE_BYTES, SLOTS, currentSlot, nightMode ? "true" : "false");
+    out->printf("@GAUGE {\"link\":%d,\"format\":%d,\"screen\":[%d,%d],\"maxBytes\":%u,\"slots\":%d,\"current\":%d,\"night\":%s,\"demo\":%s,\"deflate\":true,\"faces\":[",
+                  LINK_VERSION, FACE_FORMAT, W, H, (unsigned)MAX_FACE_BYTES, SLOTS, currentSlot, nightMode ? "true" : "false", madeUp() ? "true" : "false");
     bool first = true;
     for (int i = 0; i < SLOTS; i++) {
       if (!store.used(i)) continue;
@@ -327,6 +331,10 @@ struct Host : LinkHost {
     link->say("@DONE");
   }
 
+  void demo(bool on) override {
+    demoOn = on;
+    link->say("@DONE");
+  }
   void sendScreen() override {
     out->printf("@SCREEN {\"edge\":%d,\"mhz\":%d,\"drive\":%d}\n", tuning.edge, tuning.mhz, tuning.drive);
   }
@@ -407,7 +415,7 @@ static void printNumber(Print &to, float v, int decimals) {
 }
 
 static void sendLive(Print &to) {
-  to.printf("@LIVE {\"demo\":%s,\"values\":[", setup_.demo ? "true" : "false");
+  to.printf("@LIVE {\"demo\":%s,\"values\":[", madeUp() ? "true" : "false");
   for (int i = 0; i < SOURCE_COUNT; i++) {
     if (i) to.print(',');
     printNumber(to, readings[i], 4);
@@ -520,7 +528,7 @@ void loop() {
   usbHost.report();
   airHost.report();
   wireless.flush();
-  wireless.moving = !setup_.demo && readings[0] > 5;
+  wireless.moving = !madeUp() && readings[0] > 5;
 
   static bool codeShown = false;
   if (wireless.showingCode()) {

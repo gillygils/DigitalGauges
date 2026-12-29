@@ -128,7 +128,8 @@ color wires switch at once (31 to 32 is `011111` to `100000`), and the screen re
 Flat colors never show it. The tool's **Screen** tab shows ramps that reveal it, and changes the clock edge, signal
 strength and speed while the gauge runs. Short wires and a ground wire beside the clock wire help too.
 
-The right clock edge for this panel is **not confirmed**. The current one was only checked with flat colors.
+On the owner's gauge, flipping the clock edge removed the dots, on breadboard wires at 16 MHz. That is now the usual setting.
+18 MHz glitched before this was found, and has not been tried since.
 
 ## Wireless
 
@@ -175,7 +176,7 @@ Lines of text ending in a newline, at 921600 baud over USB. The gauge's messages
 
 | To the gauge | Answer |
 | --- | --- |
-| `@HELLO` | `@GAUGE {...}` with `link`, `format`, `screen`, `maxBytes`, `slots`, `current`, `night`, `deflate`, `faces` |
+| `@HELLO` | `@GAUGE {...}` with `link`, `format`, `screen`, `maxBytes`, `slots`, `current`, `night`, `demo`, `deflate`, `faces` |
 | `@SEND <bytes> <crc32 in hex>` | `@READY <block size>`, then see below |
 | `@SENDZ <packed bytes> <crc32 of packed, in hex> <unpacked bytes>` | Like `@SEND`, for a face packed with raw deflate |
 | `@CODE <digits>`, for Bluetooth | `@UNLOCKED` |
@@ -185,6 +186,7 @@ Lines of text ending in a newline, at 921600 baud over USB. The gauge's messages
 | `@SETUP <bytes> <crc32 in hex>` | Like `@SEND`, for a car setup. Ends with `@SAVED 0` |
 | `@LIVE 1`, repeat at least every 5 seconds | `@LIVE {...}` about 6 times a second |
 | `@WATCH 1`, repeat at least every 5 seconds | `@MSG` and `@PID` lines as they change |
+| `@DEMO 0` or `1`, made-up readings until a restart | `@DONE` |
 | `@GETSCREEN` | `@SCREEN {...}` with `edge`, `mhz`, `drive` |
 | `@SETSCREEN <edge 0 or 1> <MHz 8 to 18> <drive 0 to 3>` | `@DONE`. Kept after a restart |
 | `@PATTERN 1`, repeat at least every 5 seconds | Nothing. Shows the test ramps |

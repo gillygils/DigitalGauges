@@ -95,7 +95,7 @@ static esp_err_t startRgb() {
   cfg.timings.vsync_front_porch = 10;
   cfg.timings.vsync_back_porch = 10;
   cfg.timings.vsync_pulse_width = 6;
-  cfg.timings.flags.pclk_active_neg = 1;  // change on falling edge, panel samples on rising
+  cfg.timings.flags.pclk_active_neg = 0;  // 1 gave colored dots on photos
   cfg.data_width = 16;
   cfg.bits_per_pixel = 16;
   cfg.num_fbs = 2;

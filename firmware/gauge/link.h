@@ -6,7 +6,7 @@
 #include <stdlib.h>
 #include "setup.h"
 
-static const int LINK_VERSION = 5;
+static const int LINK_VERSION = 6;
 static const uint32_t LINK_BLOCK = 4096;
 static const uint32_t LINK_TIMEOUT_MS = 3000;
 
@@ -24,6 +24,7 @@ struct LinkHost {
   virtual void remove(int slot) = 0;
   virtual void night(bool on) = 0;
   virtual void lost(bool on) = 0;
+  virtual void demo(bool on) = 0;
   virtual void sendScreen() = 0;
   virtual void screen(int edge, int mhz, int drive) = 0;
   virtual void pattern(bool on) = 0;
@@ -225,6 +226,8 @@ class Link {
       host.night(a != 0);
     } else if (sscanf(line, "@LOST %u", &a) == 1) {
       host.lost(a != 0);
+    } else if (sscanf(line, "@DEMO %u", &a) == 1) {
+      host.demo(a != 0);
     } else if (!strcmp(line, "@GETSCREEN")) {
       host.sendScreen();
     } else if (sscanf(line, "@SETSCREEN %u %u %u", &a, &b, &c) == 3) {
