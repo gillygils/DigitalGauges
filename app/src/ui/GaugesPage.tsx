@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { demo } from '../demo/demo.ts'
 import type { Owned } from '../link/owned.ts'
 import { Icon } from './icons.tsx'
 import { useImage } from './images.ts'
@@ -42,6 +43,7 @@ export function GaugesPage({ gauge, faces, onConnect, onSettings, onAdd, onGuide
         <h2>Help</h2>
         <div className="buttons">
           <button className="btn" onClick={onGuide}>Show the setup guide</button>
+          {!demo && <a className="btn" href="?demo">Try it with a pretend gauge</a>}
           <button className="btn" onClick={onTerms}>Safety and disclaimer</button>
         </div>
       </section>

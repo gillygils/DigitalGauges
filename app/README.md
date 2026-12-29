@@ -51,6 +51,12 @@ In the editor:
 
 Faces can be saved to a `.dgproj` file, one or all, and opened on another device.
 
+## Demo
+
+<https://gillygils.github.io/DigitalGauges/?demo> is the whole app with two pretend gauges, starting as a new user. Nothing in it
+is kept, and it never touches real faces or gauges. `src/demo/pretend.ts` answers the app's messages like the firmware
+does, so change it when the messages change.
+
 ## Not built yet
 
 - Reading live voltages from the gauge
@@ -62,6 +68,7 @@ Faces can be saved to a `.dgproj` file, one or all, and opened on another device
 | --- | --- |
 | `src/gauge` | The gallery, readings, scene settings, parts, design files, layout, drawing and checks. No interface code |
 | `src/sensors` | Sensor setup: ready-made sensors, volts to values, the setup file |
+| `src/demo` | The pretend gauges |
 | `src/link` | Talking to the gauge over Bluetooth and USB |
 | `src/ui` | The editor screens |
 | `test` | Tests for `src/gauge` and for saving |

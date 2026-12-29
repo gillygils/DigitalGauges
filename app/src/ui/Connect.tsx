@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { hasBluetooth } from '../link/bluetooth.ts'
 import { hasUsb } from '../link/usb.ts'
+import { demo } from '../demo/demo.ts'
+import { PretendScreen } from '../demo/PretendScreen.tsx'
 import { Sheet } from './Sheet.tsx'
 import type { Owned } from '../link/owned.ts'
 import { Terms, termsAccepted } from './Terms.tsx'
@@ -16,6 +18,7 @@ export function ConnectPanel({ gauge, target, terms, onAccept }: { gauge: Gauge;
   if (!terms) return <Terms onAccept={onAccept} />
   if (locked) return (
     <form className="code" onSubmit={(e) => { e.preventDefault(); unlock(code); setCode('') }}>
+      {demo && <div className="pretend-large small"><PretendScreen g={demo.shown} /></div>}
       <label htmlFor="code">Type the 6 digits on the gauge's screen. They last one minute.</label>
       <input id="code" value={code} inputMode="numeric" autoComplete="off" autoFocus placeholder="000000"
         onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))} />

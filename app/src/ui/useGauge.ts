@@ -7,6 +7,7 @@ import { onGauge, sentMark } from '../gauge/match.ts'
 import { decodeImage } from './decode.ts'
 import { firstSetup, meet, readOwned, writeOwned, type Owned } from '../link/owned.ts'
 import { emptySetup, packSetup, unpackSetup, type CarSetup } from '../sensors/setup.ts'
+import { demo } from '../demo/demo.ts'
 import type { Stored } from './store.ts'
 
 const LOST = 'The connection to the gauge was lost. Connect again to continue.'
@@ -193,6 +194,7 @@ export function useGauge() {
         progress(share)
         if (share === 1) setNote({ text: 'Saving. The gauge goes dark for a few seconds.', bad: false })
       })
+      demo?.keep(faceName(d.name), { scene: d.scene, image })
       change(hereId, (g) => ({ face: d.id, sent: { ...g.sent, [faceName(d.name)]: sentMark(d) } }))
       return `"${d.name}" is on the gauge.${older === 'plain' ? ' Its program is older, so bars change color all at once. Update the gauge program to see them as in the app.' : ''}`
     })

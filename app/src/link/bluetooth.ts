@@ -1,5 +1,6 @@
 // The gauge over Bluetooth, for Bluefy on an iPhone and Chrome elsewhere.
 // It uses the common Nordic UART service, which carries plain bytes both ways.
+import { demo } from '../demo/demo.ts'
 import type { Pipe } from './link.ts'
 
 export const SERVICE = '6e400001-b5a3-f393-e0a9-e50e24dcca9e'
@@ -28,13 +29,14 @@ interface Device extends EventTarget {
 type Bluetooth = { requestDevice(o: { filters: { services: string[] }[] }): Promise<Device> }
 
 const radio = (): Bluetooth | undefined => (navigator as unknown as { bluetooth?: Bluetooth }).bluetooth
-export const hasBluetooth = (): boolean => !!radio()
+export const hasBluetooth = (): boolean => !!demo || !!radio()
 
 /** Gauges used since the page opened, which need no choosing the next time. */
 const known = new Map<string, Device>()
 
 /** Connects to a gauge used earlier, or shows the phone's list to choose from. */
 export async function openBluetooth(key?: string): Promise<Pipe> {
+  if (demo) return demo.open(key)
   const before = key ? known.get(key) : undefined
   if (before) known.delete(key!)
   const device = before ?? await radio()!.requestDevice({ filters: [{ services: [SERVICE] }] })
