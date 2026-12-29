@@ -171,6 +171,9 @@ main.wide { max-width: calc(860px + 2 * var(--gutter)); }
 .points { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .points th { color: var(--muted); font-weight: 400; text-align: left; padding: 6px 0; }
 .points td { padding: 10px 0; border-top: 1px solid var(--line); font-weight: 600; }
+.range { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; border: 0; }
+.range legend { font-weight: 600; }
+.range .field { flex-basis: 100%; }
 .point { border: 0; }
 .point legend { font-weight: 600; }
 .from div { display: flex; justify-content: space-between; gap: 16px; padding: 11px 0; border-top: 1px solid var(--line); }

@@ -1,5 +1,6 @@
 // Turns a design studio scene into a face file (.dgf) for the gauge.
 // From the firmware's tools/export_face.ts, with freely placed parts added.
+import { reach } from './bands.ts'
 import { crc32 } from './crc.ts'
 import type { OwnColor } from './items.ts'
 import { charWidth, fontSpec, type FontId } from './fonts.ts'
@@ -76,9 +77,15 @@ export function faceProblem(scene: Scene): string | null {
   return null
 }
 
-/** Whether a gauge with an older program would show this face's warnings differently. */
-export const needsWarnStyles = (scene: Scene, known: string[] = []): boolean =>
-  buildLayout(scene).live.some((p) => p.type === 'arc' && p.warn !== 'whole' && !known.includes(p.warn))
+/** What a gauge with an older program makes of this face's colors. `refuses` means it cannot take the face at all. */
+export function olderGauge(scene: Scene, known: string[] = []): 'fine' | 'plain' | 'refuses' {
+  const { live } = buildLayout(scene)
+  const readings = activeReadings(scene)
+  const zones = (p: (typeof live)[number]) => (p.ranges?.length ?? 0) + (readings[p.reading].warnHigh !== null ? 1 : 0) + (readings[p.reading].warnLow !== null ? 1 : 0)
+  // Programs that know "bands" also take 8 zones a part, and older ones 4.
+  if (!known.includes('bands') && live.some((p) => zones(p) > 4)) return 'refuses'
+  return live.some((p) => p.type === 'arc' && p.warn !== 'whole' && !known.includes(p.warn)) ? 'plain' : 'fine'
+}
 
 /** Throws a message for the user when the gauge could not show the design. */
 export function exportFace(name: string, scene: Scene, image: CanvasImageSource | null = null): Uint8Array {
@@ -152,6 +159,8 @@ export function exportFace(name: string, scene: Scene, image: CanvasImageSource 
   const elements = layout.live.map((p) => {
     const r = readings[p.reading]
     const zones = [
+      // The first zone that fits wins, so a color range goes before the warnings.
+      ...(p.ranges ?? []).map((x) => ({ ...reach(x, r), color: { day: x.color.day.toUpperCase(), night: x.color.night.toUpperCase() } })),
       ...(r.warnHigh !== null ? [{ from: r.warnHigh, to: 1e9, color: color('warn') }] : []),
       ...(r.warnLow !== null ? [{ from: -1e9, to: r.warnLow, color: color('warn') }] : []),
     ]

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { SIZE, formatValue, nextAlerts, quarterAt } from '../gauge/layout.ts'
-import { GaugePainter, type Frame } from '../gauge/render.ts'
+import { rangeAt } from '../gauge/bands.ts'
+import { GaugePainter, type Frame, type Mood } from '../gauge/render.ts'
 import { activeReadings, type Reading, type Scene, type Theme } from '../gauge/scene.ts'
 import { getSource, getUnit } from '../gauge/sources.ts'
 import type { Item } from '../gauge/items.ts'
@@ -59,7 +60,7 @@ export function Stage({ scene, image, theme, onTheme, selected, onSelect, part, 
   const change = (patch: Partial<Sim>) => setSims((all) => all.map((s, i) => (i === selected ? { ...s, ...patch } : s)))
 
   const painter = useMemo(() => new GaugePainter(scene, theme, image), [scene, theme, image])
-  const frames = useRef<(Frame & { key: string; faded: number })[]>([])
+  const frames = useRef<(Frame & { key: string; faded: number; was: Mood; mood: Mood })[]>([])
   const last = useRef(0)
 
   useEffect(() => {
@@ -71,8 +72,10 @@ export function Stage({ scene, image, theme, onTheme, selected, onSelect, part, 
       const old = frames.current[i]?.key === key ? frames.current[i] : null
       const reading = lost ? null : value
       const alerts = nextAlerts(old?.alerts ?? { high: false, low: false }, reading, r)
-      const faded = old?.faded ?? (alerts.high || alerts.low ? 1 : 0)
-      return { key, shown: old?.shown ?? value, value: reading, alerts, faded, fade: Math.round(faded * FADE_STEPS) / FADE_STEPS }
+      const mood = { warn: alerts.high || alerts.low, range: rangeAt(r.bands?.list, reading, r) }
+      const same = !old || (old.mood.warn === mood.warn && old.mood.range === mood.range)
+      const faded = same ? old?.faded ?? 1 : 0
+      return { key, shown: old?.shown ?? value, value: reading, alerts, mood, was: same ? old?.was ?? mood : old.mood, faded, fade: Math.round(faded * FADE_STEPS) / FADE_STEPS }
     })
     last.current = performance.now()
     const paint = (now: number) => {
@@ -86,9 +89,8 @@ export function Stage({ scene, image, theme, onTheme, selected, onSelect, part, 
         f.shown += (goal - f.shown) * step
         if (Math.abs(goal - f.shown) < (r.max - r.min) / 2000) f.shown = goal
         else moving = true
-        const to = f.alerts.high || f.alerts.low ? 1 : 0
-        if (f.faded !== to) {
-          f.faded = to ? Math.min(1, f.faded + ms / FADE_MS) : Math.max(0, f.faded - ms / FADE_MS)
+        if (f.faded < 1) {
+          f.faded = Math.min(1, f.faded + ms / FADE_MS)
           f.fade = Math.round(f.faded * FADE_STEPS) / FADE_STEPS
           moving = true
         }

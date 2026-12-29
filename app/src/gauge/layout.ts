@@ -2,6 +2,7 @@
 // `statics` get baked into the background picture. `live` parts are what the
 // gauge draws itself, using the same fields as the draft face file.
 import { getFont, textWidth, wordsFont, type FontId } from './fonts.ts'
+import { reach, type Range } from './bands.ts'
 import type { Item, ItemOf, OwnColor } from './items.ts'
 import { activeReadings, type BarStyle, type Palette, type Reading, type Scene, type Style, type WarnStyle } from './scene.ts'
 import { getSource, getUnit } from './sources.ts'
@@ -16,7 +17,7 @@ export type Point = [number, number]
 const MIDDLE: Point = [C, C]
 
 export type StaticPart =
-  | { type: 'arc'; r0: number; r1: number; from: number; to: number; color: Role; alpha?: number; center?: Point; look?: BarLook }
+  | { type: 'arc'; r0: number; r1: number; from: number; to: number; color: Role; alpha?: number; center?: Point; look?: BarLook; own?: OwnColor }
   | { type: 'tick'; center?: Point; r0: number; r1: number; angle: number; width: number; color: Role }
   | { type: 'line'; x0: number; y0: number; x1: number; y1: number; width: number; color: Role; alpha?: number; own?: OwnColor }
   | { type: 'text'; x: number; y: number; size: number; text: string; color: Role; id: string; font: FontId; own?: OwnColor }
@@ -27,13 +28,14 @@ export interface BarLook { segments?: number; gap?: number; marker?: number }
 export interface Zone { from: number; to: number }
 
 /** `reading` is the place of the part's reading in the scene. */
-export type LivePart = { reading: number; own?: OwnColor } & (
+/** `ranges` are the colors this part takes from the reading's color ranges. */
+export type LivePart = { reading: number; own?: OwnColor; ranges?: Range[] } & (
   | { type: 'needle'; center: Point; min: number; max: number; start: number; sweep: number; tail: number; length: number; baseWidth: number; tipWidth: number; capR: number }
   /** A negative sweep fills counterclockwise. */
-  | { type: 'arc'; center: Point; min: number; max: number; start: number; sweep: number; rInner: number; rOuter: number; look?: BarLook; warn: WarnStyle
+  | { type: 'arc'; center: Point; min: number; max: number; start: number; sweep: number; rInner: number; rOuter: number; look?: BarLook; warn: WarnStyle | 'bands'; low: number | null
       /** Where a high warning begins, for a bar that only changes past it. */
       limit: number | null }
-  | { type: 'number'; x: number; y: number; size: number; decimals: number; maxChars: number; font: FontId }
+  | { type: 'number'; min: number; max: number; x: number; y: number; size: number; decimals: number; maxChars: number; font: FontId }
   | { type: 'alert'; x: number; y: number; size: number; text: string; above?: number; below?: number; font: FontId }
   | { type: 'nodata'; x: number; y: number; size: number; text: string; font: FontId }
 )
@@ -79,6 +81,18 @@ const zonesOf = (s: Reading): Zone[] => [
   ...(s.warnLow !== null ? [{ from: s.min, to: s.warnLow }] : []),
 ]
 
+/** The reading's color ranges, if this kind of part uses them. */
+const rangesFor = (s: Reading, part: 'needle' | 'number' | 'strip' | 'bar'): Range[] | undefined =>
+  s.bands?.list.length && (part === 'bar' ? s.bands.bar !== 'off' : s.bands[part]) ? s.bands.list : undefined
+
+/** A strip in the colors of the ranges. It covers the warning marks where both apply. */
+const strip = (s: Reading, at: (v: number) => number, center: Point, r0: number, r1: number): StaticPart[] =>
+  [...(rangesFor(s, 'strip') ?? [])].reverse().flatMap((x) => {
+    const { from, to } = reach(x, s)
+    const [a, b] = [at(from), at(to)]
+    return a === b ? [] : [{ type: 'arc', center, r0, r1, from: a, to: b, color: 'marks', own: x.color }]
+  })
+
 /** Largest text size up to `max` that keeps wording inside a width. */
 const fitText = (text: string, font: FontId, max: number, width: number): number =>
   Math.max(12, Math.min(max, Math.floor(width / (Math.max(1, text.length) * getFont(font).capital))))
@@ -107,6 +121,7 @@ function dialParts(it: ItemOf<'dial'>, s: Reading): Parts {
   const color = (v: number): Role => (zones.some((z) => v >= z.from && v <= z.to) ? 'warn' : 'marks')
   const outer = r - between(r, 6, 11)
   if (it.zones) for (const z of zones) statics.push({ type: 'arc', center, r0: outer, r1: r, from: at(z.from), to: at(z.to), color: 'warn' })
+  if (it.zones) statics.push(...strip(s, at, center, outer, r))
   const majors = ticks(s.min, s.max, s.step)
   const small = s.step / it.minor
   const inner = outer - between(r, 13, 30)
@@ -128,7 +143,7 @@ function dialParts(it: ItemOf<'dial'>, s: Reading): Parts {
     })
   }
   return { statics, live: it.needle
-    ? [{ type: 'needle', reading: it.reading, own: it.own, center, min: s.min, max: s.max, start, sweep, ...needleShape(it.needle) }] : [] }
+    ? [{ type: 'needle', reading: it.reading, own: it.own, ranges: rangesFor(s, 'needle'), center, min: s.min, max: s.max, start, sweep, ...needleShape(it.needle) }] : [] }
 }
 
 /** Inner edge of a bar. */
@@ -145,16 +160,19 @@ function barParts(it: ItemOf<'bar'>, s: Reading): Parts {
   const look = looks[it.look]
   const at = (v: number) => valueToAngle(v, s.min, s.max, start, sweep)
   const zones = zonesOf(s)
+  const ranges = rangesFor(s, 'bar')
+  // A marker is too short to be split.
+  const style = ranges ? ({ place: 'bands', whole: 'whole', fade: 'fade', off: s.warnBar } as const)[s.bands!.bar] : s.warnBar
   return {
     statics: [
       { type: 'arc', center, r0, r1, from: start, to: start + sweep, color: 'marks', alpha: 0.16, look: it.look === 'marker' ? undefined : look },
       ...zones.map((z): StaticPart => ({ type: 'arc', center, r0: Math.max(0, r0 - 9), r1: Math.max(1, r0 - 4), from: at(z.from), to: at(z.to), color: 'warn' })),
+      ...strip(s, at, center, Math.max(0, r0 - 9), Math.max(1, r0 - 4)),
       ...(it.marks ? ticks(s.min, s.max, s.step) : []).map((v): StaticPart => ({ type: 'tick', center, r0: Math.max(0, r0 - 18), r1: Math.max(1, r0 - 5),
         angle: at(v), width: 3, color: zones.some((z) => v >= z.from && v <= z.to) ? 'warn' : 'marks' })),
     ],
-    live: [{ type: 'arc', reading: it.reading, own: it.own, center, min: s.min, max: s.max, start, sweep, rInner: r0, rOuter: r1, look,
-      // A marker is too short to be split.
-      warn: s.warnBar === 'past' && look?.marker ? 'whole' : s.warnBar, limit: s.warnHigh }],
+    live: [{ type: 'arc', reading: it.reading, own: it.own, ranges, center, min: s.min, max: s.max, start, sweep, rInner: r0, rOuter: r1, look,
+      warn: look?.marker && (style === 'past' || style === 'bands') ? 'whole' : style, limit: s.warnHigh, low: s.warnLow }],
   }
 }
 
@@ -181,7 +199,7 @@ function itemParts(it: Item, readings: Reading[], items: Item[]): Parts {
     return { statics: [{ type: 'line', x0, y0, x1, y1, width: it.width, color: 'marks', alpha: own ? 1 : 0.35, own }], live: [] }
   }
   if (it.type === 'number') return { statics: [], live: [
-    { type: 'number', reading, own, x, y, font: it.font, size: it.size, decimals: s.decimals, maxChars: widest({ ...s, font: it.font }).length }] }
+    { type: 'number', reading, own, ranges: rangesFor(s, 'number'), min: s.min, max: s.max, x, y, font: it.font, size: it.size, decimals: s.decimals, maxChars: widest({ ...s, font: it.font }).length }] }
   const font = wordsFont(it.font)
   if (it.type === 'words') {
     const text = wordsText(it, readings, items)

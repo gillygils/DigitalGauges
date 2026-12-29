@@ -37,6 +37,7 @@ In the editor:
 - Six bar looks and seven kinds of lettering. In a warning, a bar can change only past the limit, all at
   once, or with a quick fade
 - Range, units, warning limits, colors for day and night, face picture
+- Color ranges, such as rich, good and lean AFR, on the bar, needle, number or a strip on the scale
 - Simulated values, automatic sweep, lost sensor, and an actual-size view
 - Readability warnings, undo and redo, automatic saving in the browser
 

@@ -87,6 +87,11 @@ export function checkScene(scene: Scene, image: CanvasImageSource | null): strin
     }
     if (weak(p.marks, marks)) bad.add('markings')
     const alerts: number[] = []
+    // A color range is judged where the part that wears it can be.
+    const behindOf = (part: (typeof layout.live)[number]) => part.type === 'needle' ? ring(part.length * 0.7, part.start, part.sweep, part.center)
+      : part.type === 'arc' ? ring((part.rInner + part.rOuter) / 2, part.start, part.sweep, part.center)
+      : part.type === 'number' ? box(part.x, part.y, charWidth('0', part.size, part.font) * part.maxChars, part.size * 0.7) : []
+    for (const part of layout.live) if (part.ranges?.some((x) => weak(x.color[theme], behindOf(part)))) bad.add('a color range')
     for (const part of layout.live) {
       const own = part.own?.[theme]
       if (part.type === 'needle' && weak(own ?? p.live, [0.45, 0.7, 0.93].flatMap((k) => ring(part.length * k, part.start, part.sweep, part.center)))) bad.add('needle')

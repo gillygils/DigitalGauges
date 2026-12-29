@@ -1,4 +1,5 @@
 // Draws a scene the way the gauge will: a fixed picture, then the live parts.
+import { rangeAt, reach } from './bands.ts'
 import { hexToRgb, toScreenColors } from './color.ts'
 import { charWidth, fontSpec, textWidth, type FontId } from './fonts.ts'
 import {
@@ -13,9 +14,13 @@ export interface Frame {
   /** Newest reading, or null when the sensor is not answering. */
   value: number | null
   alerts: AlertState
-  /** How far a fading bar has changed, from 0 to 1. Left out, it is done. */
+  /** How far a fading bar has changed from `was`, from 0 to 1. Left out, it is done. */
   fade?: number
+  was?: Mood
 }
+
+/** What a reading's color depends on: its place in the color ranges, and whether it is past a limit. */
+export interface Mood { range: number | null; warn: boolean }
 
 type Ctx = CanvasRenderingContext2D
 
@@ -43,8 +48,8 @@ function mix(a: string, b: string, share: number): string {
   return `rgb(${x.map((v, i) => Math.round(v + (y[i] - v) * share)).join(',')})`
 }
 
-/** Draws a bar up to a share (0 to 1) of its full sweep. `begin` leaves out the part before it. */
-function bar(ctx: Ctx, r0: number, r1: number, start: number, sweep: number, share: number, look: BarLook = {}, center?: Point, begin = 0) {
+/** Draws a bar up to a share (0 to 1) of its full sweep. `begin` and `end` leave out what is outside them. */
+function bar(ctx: Ctx, r0: number, r1: number, start: number, sweep: number, share: number, look: BarLook = {}, center?: Point, begin = 0, end = 1) {
   const dir = Math.sign(sweep)
   if (look.marker) {
     const mid = start + sweep * share
@@ -53,10 +58,10 @@ function bar(ctx: Ctx, r0: number, r1: number, start: number, sweep: number, sha
     const each = sweep / look.segments
     const gap = ((look.gap ?? 0) / 2) * dir
     // A piece is never split. It is past `begin` if its middle is.
-    for (let i = Math.max(0, Math.ceil(begin * look.segments - 0.5)); i < Math.round(share * look.segments); i++)
+    for (let i = Math.max(0, Math.ceil(begin * look.segments - 0.5)); i < Math.min(Math.round(share * look.segments), end < 1 ? Math.ceil(end * look.segments - 0.5) : Infinity); i++)
       band(ctx, r0, r1, start + each * i + gap, start + each * (i + 1) - gap, center)
-  } else if (share > begin) {
-    band(ctx, r0, r1, start + sweep * begin, start + sweep * share, center)
+  } else if (Math.min(share, end) > begin) {
+    band(ctx, r0, r1, start + sweep * begin, start + sweep * Math.min(share, end), center)
   }
 }
 
@@ -118,14 +123,17 @@ export function drawStatics(ctx: Ctx, layout: Layout, p: Palette, theme: Theme) 
 export function drawLive(ctx: Ctx, layout: Layout, p: Palette, theme: Theme, frames: Frame[]) {
   for (const part of layout.live) {
     const f = frames[part.reading]
-    const warning = f.alerts.high || f.alerts.low
+    const warn = f.alerts.high || f.alerts.low
+    /** A color range wins over a warning. The words HIGH and LOW still show. */
+    const colorOf = (m: Mood, own: string) => (part.ranges && m.range !== null ? part.ranges[m.range]?.color[theme] ?? own : m.warn ? p.warn : own)
+    const now = (v: number | null): Mood => ({ warn, range: 'min' in part ? rangeAt(part.ranges, v, part) : null })
     if (part.type === 'needle') {
       const v = f.value === null ? part.min : f.shown
       const angle = valueToAngle(v, part.min, part.max, part.start, part.sweep)
       ctx.save()
       ctx.translate(...part.center)
       ctx.rotate(rad(angle))
-      ctx.fillStyle = warning ? p.warn : part.own?.[theme] ?? p.live
+      ctx.fillStyle = colorOf(now(f.value), part.own?.[theme] ?? p.live)
       ctx.beginPath()
       ctx.moveTo(-part.tail, -part.baseWidth / 2)
       ctx.lineTo(part.length, -part.tipWidth / 2)
@@ -145,20 +153,33 @@ export function drawLive(ctx: Ctx, layout: Layout, p: Palette, theme: Theme, fra
       if (f.value === null) continue
       const color = part.own?.[theme] ?? p.live
       const share = (v: number) => valueToAngle(v, part.min, part.max, 0, 1)
-      const draw = (begin?: number) => bar(ctx, part.rInner, part.rOuter, part.start, part.sweep, share(f.shown), part.look, part.center, begin)
-      if (part.warn === 'past' && part.limit !== null && part.limit > part.min) {
+      const draw = (begin?: number, end?: number) => bar(ctx, part.rInner, part.rOuter, part.start, part.sweep, share(f.shown), part.look, part.center, begin, end)
+      if (part.warn === 'bands') {
+        ctx.fillStyle = color
+        draw()
+        // The first range in the list goes on top, and the warnings only show where there is none.
+        ctx.fillStyle = p.warn
+        if (part.low !== null) draw(0, share(part.low))
+        if (part.limit !== null) draw(share(part.limit))
+        for (const x of [...(part.ranges ?? [])].reverse()) {
+          const { from, to } = reach(x, part)
+          ctx.fillStyle = x.color[theme]
+          if (to > part.min && from < part.max) draw(share(from), share(to))
+        }
+      } else if (part.warn === 'past' && part.limit !== null && part.limit > part.min) {
         // The bar always passes through a low warning, so that one still changes all of it.
         ctx.fillStyle = f.alerts.low ? p.warn : color
         draw()
         ctx.fillStyle = p.warn
         if (part.limit < part.max) draw(share(part.limit))
       } else {
-        ctx.fillStyle = part.warn === 'fade' ? mix(color, p.warn, f.fade ?? (warning ? 1 : 0)) : warning ? p.warn : color
+        const to = colorOf(now(f.value), color)
+        ctx.fillStyle = part.warn === 'fade' && f.was ? mix(colorOf(f.was, color), to, f.fade ?? 1) : to
         draw()
       }
     } else if (part.type === 'number') {
       const text = f.value === null ? '--' : formatValue(f.value, part.decimals)
-      ctx.fillStyle = warning ? p.warn : part.own?.[theme] ?? p.number
+      ctx.fillStyle = colorOf(now(f.value === null ? null : Number(text)), part.own?.[theme] ?? p.number)
       ctx.font = fontSpec(part.font, part.size)
       ctx.textAlign = 'center'
       const y = baseline(ctx, part.y)

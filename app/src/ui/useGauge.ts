@@ -2,7 +2,7 @@ import { useCallback, useRef, useState } from 'react'
 import { openBluetooth } from '../link/bluetooth.ts'
 import { GaugeLink, LockedError, type GaugeInfo } from '../link/link.ts'
 import { openUsb } from '../link/usb.ts'
-import { exportFace, faceName, faceProblem, needsWarnStyles } from '../gauge/face.ts'
+import { exportFace, faceName, faceProblem, olderGauge } from '../gauge/face.ts'
 import { onGauge, sentMark } from '../gauge/match.ts'
 import { decodeImage } from './decode.ts'
 import { readSent, writeSent } from './sent.ts'
@@ -134,6 +134,8 @@ export function useGauge() {
       }
       const problem = faceProblem(d.scene)
       if (problem) throw new Error(problem)
+      const older = olderGauge(d.scene, i.warnStyles)
+      if (older === 'refuses') throw new Error('This face has more color ranges than the program on your gauge can take. Update the gauge program, or use fewer ranges.')
       // The gauge needs an empty place even to replace a face.
       if (i.faces.length >= i.slots) throw new Error('The gauge is full. Remove a face from it on the Gauge tab first.')
       setNote({ text: `Sending "${d.name}". Keep this page open.`, bad: false })
@@ -146,7 +148,7 @@ export function useGauge() {
         if (share === 1) setNote({ text: 'Saving. The gauge goes dark for a few seconds.', bad: false })
       })
       setSent((list) => writeSent(list, faceName(d.name), sentMark(d)))
-      return `"${d.name}" is on the gauge.${needsWarnStyles(d.scene, i.warnStyles) ? ' Its program is older, so bars change color all at once. Update the gauge program to see your choice.' : ''}`
+      return `"${d.name}" is on the gauge.${older === 'plain' ? ' Its program is older, so bars change color all at once. Update the gauge program to see them as in the app.' : ''}`
     })
     setMoving(null)
   }

@@ -114,7 +114,7 @@ function PartFields({ it, face, edit, onPart, theme, colors }: { it: Item; face:
       {it.type === 'bar' && <>
         <SelectField label="Bar look" value={it.look} options={BARS.filter((b) => b.id !== 'none').map((b) => ({ value: b.id, label: b.name }))} onChange={(look) => set({ look })} />
         {it.look !== 'thin' && <LimitedField label="Thickness" value={it.thick} step={2} limits={LIMITS.thick} onChange={(thick) => set({ thick })} />}
-        {it.look !== 'marker' && <SelectField label="In a warning" value={face.readings[it.reading].warnBar} options={WARN_STYLES.map((w) => ({ value: w.id, label: w.name }))}
+        {it.look !== 'marker' && !(face.readings[it.reading].bands?.list.length && face.readings[it.reading].bands!.bar !== 'off') && <SelectField label="In a warning" value={face.readings[it.reading].warnBar} options={WARN_STYLES.map((w) => ({ value: w.id, label: w.name }))}
           onChange={(v) => edit((s) => editReading(s, it.reading, (r) => ({ ...r, warnBar: v as WarnStyle })))} />}
         <Switch label="Scale marks" checked={it.marks} onChange={(marks) => set({ marks })} />
       </>}

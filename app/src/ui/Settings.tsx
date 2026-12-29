@@ -12,6 +12,8 @@ import { Choice, ColorField, FileButton, NumberField, Range, Section, SelectFiel
 import type { PickPart } from './PartEditor.tsx'
 import { PartPanel } from './PartPanel.tsx'
 import { Thumb } from './Thumb.tsx'
+import { Ranges } from './Ranges.tsx'
+import { buildLayout } from '../gauge/layout.ts'
 import { importImage } from './images.ts'
 import type { Edit } from './useScene.ts'
 
@@ -60,6 +62,9 @@ export const Settings = memo(function Settings({ scene, image, theme, edit, sele
   const has = (test: (r: Reading) => boolean) => (quad && allFour ? scene.quad.every(test) : test(reading))
   const showBars = quad && allFour ? scene.quadStyles.includes('digital') : digital
   const reading = activeReadings(scene)[selected] ?? scene.single
+  const mine = buildLayout(scene).live.filter((p) => p.reading === selected)
+  const shows = { bar: mine.some((p) => p.type === 'arc'), needle: mine.some((p) => p.type === 'needle'), number: mine.some((p) => p.type === 'number') }
+  const rangesOnBar = !!reading.bands?.list.length && reading.bands.bar !== 'off'
   const source = getSource(reading.source)
   const unit = getUnit(source, reading.unit)
   const set = (patch: Partial<Scene>, tag?: string) => edit((s) => ({ ...s, ...patch }), tag)
@@ -149,8 +154,8 @@ export const Settings = memo(function Settings({ scene, image, theme, edit, sele
               </button>
             ))}
           </div>
-          <SelectField label="In a warning" value={reading.warnBar} options={WARN_STYLES.map((w) => ({ value: w.id, label: w.name }))}
-            onChange={(v) => edit((s) => withLook(s, { warnBar: v as WarnStyle }))} />
+          {rangesOnBar ? <p className="hint">This bar uses the color ranges below.</p> : <SelectField label="In a warning" value={reading.warnBar} options={WARN_STYLES.map((w) => ({ value: w.id, label: w.name }))}
+            onChange={(v) => edit((s) => withLook(s, { warnBar: v as WarnStyle }))} />}
         </>}
         <h3>Lettering</h3>
         <div className="fonts">
@@ -221,6 +226,9 @@ export const Settings = memo(function Settings({ scene, image, theme, edit, sele
         </div>
         <p className="hint">The starting limits are examples. Set them for your engine.</p>
       </Section>
+
+      <Ranges key={`ranges-${scene.kind}-${selected}`} title={quad ? `Color ranges, ${PLACES[selected].toLowerCase()}` : 'Color ranges'} reading={reading} theme={theme} step={Math.max(fine, 0.01)} has={shows}
+        onChange={(bands, tag) => setReading({ bands }, tag)} />
 
       <Section title="Look">
         <div className="presets" role="group" aria-label="Color sets">
