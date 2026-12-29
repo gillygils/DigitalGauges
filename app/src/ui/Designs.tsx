@@ -131,6 +131,7 @@ export function Designs({ current, saved, onLoad, onRename, onClose }: Props) {
           </>}
         </div>
         <p className="hint">Changes save by themselves in this browser. A file is your backup, and moves a design to another device. It includes the face picture.</p>
+        {import.meta.env.PROD && <p className="hint"><a href="licenses.txt" target="_blank" rel="noreferrer">Font and software licenses</a></p>}
       </div>
     </dialog>
   )

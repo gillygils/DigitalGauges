@@ -1,7 +1,10 @@
 # Design studio
 
-A web app for creating gauge faces for the 480x480 round screen. It runs on this
-PC and works offline. [PLAN.md](PLAN.md) has the full plan and the draft face file format.
+A web app for creating gauge faces for the 480x480 round screen.
+
+**Use it at <https://gillygils.github.io/DigitalGauges/>** on a phone or PC. Designs stay in that
+browser. Every change to `main` in this folder is tested and published there by
+[pages.yml](../.github/workflows/pages.yml). It also runs on a PC without internet, as below. [PLAN.md](PLAN.md) has the full plan and the draft face file format.
 
 ## Run it
 
