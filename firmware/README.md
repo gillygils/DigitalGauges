@@ -87,8 +87,10 @@ the same as the app's preview.
 something it cannot understand, it never sends. In OBD2 mode it only sends requests to read current data
 (service 01). It cannot clear codes or change anything. Listen mode never sends at all.
 
-**Not tested on hardware:** the ADS1115 boards, the CAN transceiver, a real car, and the real AFR and boost sensors.
-0-5 V for 10-20 AFR comes from resellers and must be compared with the AFR gauge's own display.
+**Tested in the car:** AFR, from the owner's wideband gauge through one ADS1115 board and a divider of 10k over 14.7k. It
+stayed within 0.2 AFR of that gauge's own display, using 0-5 V for 10-20 AFR.
+
+**Not tested on hardware:** the CAN transceiver, OBD2 with a real car, and the boost sensor.
 
 ## Car setup
 
@@ -101,7 +103,7 @@ JSON of up to 3900 bytes. It belongs to the car, not to a face. All values are i
   "inputs": [
     { "chip": 0, "pin": 1, "source": "lambda", "divider": 1.666667,
       "points": [[0, 0.680272], [5, 1.360544]], "zero": 0,
-      "minVolts": 0.05, "maxVolts": 4.95, "smoothMs": 50, "ratiometric": false }
+      "minVolts": 0.05, "maxVolts": 5.2, "smoothMs": 50, "ratiometric": false }
   ],
   "can": {
     "mode": "obd",

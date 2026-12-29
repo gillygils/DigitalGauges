@@ -581,9 +581,10 @@ for (const name of ['faces', 'sensors', 'car', 'screen', 'wifi']) $('tab-' + nam
 }
 for (const b of document.querySelectorAll('.save')) b.onclick = saveSetup
 $('can-mode').onchange = (e) => { setup.can.mode = e.target.value }
-// 0-5 V for 10-20 AFR is what resellers list. It has not been checked on the real gauge.
+// 0-5 V for 10-20 AFR matched the owner's gauge within 0.2 AFR in the car. The top limit leaves
+// room for resistor error, so a full 20 AFR is not taken for a fault. A loose wire reads 0 V.
 $('add-afr').onclick = () => {
-  addInput('lambda', { points: [[0, 10 / 14.7], [5, 20 / 14.7]], minVolts: 0.05, maxVolts: 4.95 })
+  addInput('lambda', { points: [[0, 10 / 14.7], [5, 20 / 14.7]], minVolts: 0.05, maxVolts: 5.2 })
   say('Added as 0 V = 10 AFR and 5 V = 20 AFR. Compare it with the number on your AFR gauge before trusting it.')
 }
 $('add-boost').onclick = () => {
