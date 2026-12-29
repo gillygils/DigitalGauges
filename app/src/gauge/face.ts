@@ -81,7 +81,7 @@ export function faceProblem(scene: Scene): string | null {
 export function olderGauge(scene: Scene, known: string[] = []): 'fine' | 'plain' | 'refuses' {
   const { live } = buildLayout(scene)
   const readings = activeReadings(scene)
-  const zones = (p: (typeof live)[number]) => (p.ranges?.length ?? 0) + (readings[p.reading].warnHigh !== null ? 1 : 0) + (readings[p.reading].warnLow !== null ? 1 : 0)
+  const zones = (p: (typeof live)[number]) => p.type === 'number' && p.fixed ? 0 : (p.ranges?.length ?? 0) + (readings[p.reading].warnHigh !== null ? 1 : 0) + (readings[p.reading].warnLow !== null ? 1 : 0)
   // Programs that know "bands" also take 8 zones a part, and older ones 4.
   if (!known.includes('bands') && live.some((p) => zones(p) > 4)) return 'refuses'
   return live.some((p) => p.type === 'arc' && p.warn !== 'whole' && !known.includes(p.warn)) ? 'plain' : 'fine'
@@ -179,7 +179,7 @@ export function exportFace(name: string, scene: Scene, image: CanvasImageSource 
       const f = digits(p.font, p.size)
       const middle = digitHeight(measure, p.font, p.size) / 2
       return { ...base, x: p.x, y: Math.round(p.y + middle - f.above), align: 'center', font: f.id,
-        decimals: p.decimals, maxChars: p.maxChars, color: ownOr(p.own, 'number'), zones }
+        decimals: p.decimals, maxChars: p.maxChars, color: ownOr(p.own, 'number'), zones: p.fixed ? [] : zones }
     }
     const t = words(p.font, p.size, p.text)
     const middle = digitHeight(measure, p.font, p.size) / 2

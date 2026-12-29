@@ -2,6 +2,8 @@ import { useState, type Dispatch, type ReactNode, type SetStateAction } from 're
 import { packSetup, setupTooBig, unpackSetup, type CarSetup } from '../sensors/setup.ts'
 import { ConnectPanel } from './Connect.tsx'
 import { Section, Switch } from './fields.tsx'
+import { FIRST_VERSION, versionState } from '../link/version.ts'
+import { RELEASES } from './releases.ts'
 import type { Gauge } from './useGauge.ts'
 
 /** What is on the gauge itself. */
@@ -54,10 +56,39 @@ export function GaugePage({ gauge, setup, setSetup, setupState, children }: {
         </div>}
       </Section>
 
+      <Program version={info.version} />
+
       <Section title="Connection">
         <div className="buttons"><button className="btn" disabled={busy} onClick={disconnect}>Disconnect</button></div>
       </Section>
     </main>
+  )
+}
+
+/** The gauge program's version, and what a newer one brings. */
+function Program({ version }: { version?: string }) {
+  const v = versionState(version, RELEASES)
+  const newest = RELEASES[0]
+  return (
+    <Section title="Gauge program">
+      <div>
+        <div className="field"><span>Version</span><strong>{version ?? `Older than ${FIRST_VERSION}`}</strong></div>
+        {v.state === 'current' && <p className="hint">Up to date.</p>}
+        {v.state === 'newer' && <p className="hint">Newer than this app knows about. Close the app and open it again to get its newest version.</p>}
+      </div>
+      {v.state === 'old' && <>
+        <p>Version {newest.version} is available.</p>
+        {v.missing.map((r) => <div key={r.version} className="release">
+          <h3>New in {r.version}</h3>
+          <ul>{r.notes.map((n) => <li key={n}>{n}</li>)}</ul>
+        </div>)}
+        <p className="hint">The gauge cannot update itself. Upload the new gauge program from a computer with Arduino IDE. Your faces and sensor setup are sent from this app, so nothing in it is lost.</p>
+      </>}
+      {version && RELEASES.length > 0 && v.state !== 'old' && <details className="release">
+        <summary>What each version brought</summary>
+        {RELEASES.map((r) => <div key={r.version}><h3>{r.version}</h3><ul>{r.notes.map((n) => <li key={n}>{n}</li>)}</ul></div>)}
+      </details>}
+    </Section>
   )
 }
 

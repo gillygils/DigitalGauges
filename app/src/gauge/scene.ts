@@ -38,6 +38,8 @@ export interface Reading {
   warnBar: WarnStyle
   /** Color ranges, or null for none. */
   bands: Bands | null
+  /** The number keeps its color, whatever the reading does. */
+  fixedNumber: boolean
 }
 
 /** A design whose parts are placed freely. */
@@ -109,7 +111,7 @@ export function defaultReading(id: SourceId): Reading {
   const u = s.units[0]
   return { source: id, unit: u.id, label: s.label, min: u.min, max: u.max, step: u.step, minor: 5,
     decimals: u.decimals, warnHigh: s.warnHigh, warnLow: s.warnLow,
-    font: 'Barlow Condensed', bar: 'solid', warnBar: 'past', bands: null }
+    font: 'Barlow Condensed', bar: 'solid', warnBar: 'past', bands: null, fixedNumber: false }
 }
 
 export function defaultScene(): Scene {
@@ -161,7 +163,7 @@ function readingOk(r: Reading): boolean {
   const source = getSource(r?.source)
   return !!source && source.units.some((u) => u.id === r.unit) && typeof r.label === 'string' &&
     [0, 1, 2].includes(r.decimals) && Number.isInteger(r.minor) && r.minor >= 1 && r.minor <= 10 &&
-    FONTS.some((f) => f.id === r.font) && BARS.some((b) => b.id === r.bar) && WARN_STYLES.some((w) => w.id === r.warnBar) && bandsOk(r.bands) &&
+    FONTS.some((f) => f.id === r.font) && BARS.some((b) => b.id === r.bar) && WARN_STYLES.some((w) => w.id === r.warnBar) && bandsOk(r.bands) && typeof r.fixedNumber === 'boolean' &&
     r.warnHigh !== undefined && r.warnLow !== undefined && !rangeError(r) && !limitError(r)
 }
 
@@ -187,7 +189,7 @@ export function parseScene(text: string | null): Scene | null {
     // Lettering used to be shared by the whole scene, and every bar was solid.
     const { font = 'Barlow Condensed', ...saved } = raw as Scene & { font?: FontId }
     // Faces from before there was a choice keep the look they had.
-    const fill = (r: Reading): Reading => ({ ...r, font: r.font ?? font, bar: r.bar ?? 'solid', warnBar: r.warnBar ?? 'whole', bands: r.bands ?? null })
+    const fill = (r: Reading): Reading => ({ ...r, font: r.font ?? font, bar: r.bar ?? 'solid', warnBar: r.warnBar ?? 'whole', bands: r.bands ?? null, fixedNumber: r.fixedNumber ?? false })
     const s: Scene = { ...defaultScene(), ...saved }
     s.single = fill(s.single)
     s.quad = s.quad.map(fill)

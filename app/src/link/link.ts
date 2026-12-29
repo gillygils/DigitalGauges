@@ -14,6 +14,8 @@ export interface Pipe {
 
 export interface GaugeFace { slot: number; name: string }
 export interface GaugeInfo {
+  /** Of the gauge program. Programs before 1.1.0 leave it out. */
+  version?: string
   link: number
   format: number
   screen: [number, number]

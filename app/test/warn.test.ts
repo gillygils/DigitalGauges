@@ -54,6 +54,14 @@ test('gaps and overlaps are explained', () => {
   assert.match(rangeNotes(at(12))[0], /both cover 12 to 13.5/)
 })
 
+test('a number can keep its color, and saved faces are unchanged', () => {
+  const number = (look: Partial<Reading>) => buildLayout(digital({ ...afr(), ...look })).live.find((p) => p.type === 'number')!
+  assert.ok(number({}).ranges && !number({}).fixed)
+  assert.ok(!number({ fixedNumber: true }).ranges && number({ fixedNumber: true }).fixed)
+  const old = parseScene(JSON.stringify(digital({ fixedNumber: undefined as never })))
+  assert.equal(old?.single.fixedNumber, false)
+})
+
 test('each part uses the ranges only where chosen', () => {
   const parts = (b: object) => buildLayout(digital({ ...afr(), bands: { ...afr().bands!, ...b } }))
   const bar = (b: object) => parts(b).live.find((p) => p.type === 'arc')!

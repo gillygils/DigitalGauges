@@ -12,6 +12,7 @@ import { Choice, ColorField, FileButton, NumberField, Range, Section, SelectFiel
 import type { PickPart } from './PartEditor.tsx'
 import { PartPanel } from './PartPanel.tsx'
 import { Thumb } from './Thumb.tsx'
+import { NumberColor } from './NumberColor.tsx'
 import { Ranges } from './Ranges.tsx'
 import { buildLayout } from '../gauge/layout.ts'
 import { importImage } from './images.ts'
@@ -183,7 +184,7 @@ export const Settings = memo(function Settings({ scene, image, theme, edit, sele
         </>}
         <div>
           <SelectField label="Show" value={reading.source} options={SOURCES.map((s) => ({ value: s.id, label: s.name }))}
-            onChange={(v) => change((r) => ({ ...defaultReading(v as SourceId), font: r.font, bar: r.bar, warnBar: r.warnBar }))} />
+            onChange={(v) => change((r) => ({ ...defaultReading(v as SourceId), font: r.font, bar: r.bar, warnBar: r.warnBar, fixedNumber: r.fixedNumber }))} />
           <SelectField label="Unit" value={unit.id}
             options={source.units.map((u) => ({ value: u.id, label: u.divideLabels ? 'rpm' : u.id === 'afr' ? 'AFR (gasoline)' : u.id === 'lambda' ? 'Lambda' : u.label }))}
             onChange={(v) => change((r) => withUnit(r, v))} />
@@ -224,11 +225,12 @@ export const Settings = memo(function Settings({ scene, image, theme, edit, sele
             )
           })}
         </div>
+        {shows.number && !reading.bands?.list.length && <NumberColor reading={reading} onChange={setReading} />}
         <p className="hint">The starting limits are examples. Set them for your engine.</p>
       </Section>
 
       <Ranges key={`ranges-${scene.kind}-${selected}`} title={quad ? `Color ranges, ${PLACES[selected].toLowerCase()}` : 'Color ranges'} reading={reading} theme={theme} step={Math.max(fine, 0.01)} has={shows}
-        onChange={(bands, tag) => setReading({ bands }, tag)} />
+        onChange={(bands, tag) => setReading({ bands }, tag)} onPatch={setReading} />
 
       <Section title="Look">
         <div className="presets" role="group" aria-label="Color sets">

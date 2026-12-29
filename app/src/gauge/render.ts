@@ -179,7 +179,8 @@ export function drawLive(ctx: Ctx, layout: Layout, p: Palette, theme: Theme, fra
       }
     } else if (part.type === 'number') {
       const text = f.value === null ? '--' : formatValue(f.value, part.decimals)
-      ctx.fillStyle = colorOf(now(f.value === null ? null : Number(text)), part.own?.[theme] ?? p.number)
+      const own = part.own?.[theme] ?? p.number
+      ctx.fillStyle = part.fixed ? own : colorOf(now(f.value === null ? null : Number(text)), own)
       ctx.font = fontSpec(part.font, part.size)
       ctx.textAlign = 'center'
       const y = baseline(ctx, part.y)

@@ -4,7 +4,7 @@ name: Publish the app
 on:
   push:
     branches: [main]
-    paths: ['app/**', '.github/workflows/pages.yml']
+    paths: ['app/**', 'firmware/changelog.json', '.github/workflows/pages.yml']
   workflow_dispatch:
 
 permissions:

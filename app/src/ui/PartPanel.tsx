@@ -5,6 +5,7 @@ import { C } from '../gauge/layout.ts'
 import { BARS, WARN_STYLES, editReading, type Custom, type Palette, type Theme, type WarnStyle } from '../gauge/scene.ts'
 import { getSource, nameInText } from '../gauge/sources.ts'
 import { ColorField, LimitedField, Section, SelectField, Switch } from './fields.tsx'
+import { NumberColor } from './NumberColor.tsx'
 import { editItem, pickItem, type PickPart } from './PartEditor.tsx'
 import type { Edit } from './useScene.ts'
 
@@ -142,6 +143,8 @@ function PartFields({ it, face, edit, onPart, theme, colors }: { it: Item; face:
         onChange={(on) => set(on ? { lost: 'NO DATA', lostSize: Math.max(LIMITS.lostSize[0], Math.round(it.size * 0.77)) } : { lost: '' })} />}
 
       {'font' in it && <SelectField label="Lettering" value={it.font} options={FONTS.map((f) => ({ value: f.id, label: f.name }))} onChange={(font) => set({ font })} />}
+
+      {it.type === 'number' && <NumberColor reading={face.readings[it.reading]} onChange={(patch) => edit((s) => editReading(s, it.reading, (r) => ({ ...r, ...patch })))} />}
 
       {role && <>
         <Switch label={it.type === 'dial' ? 'Own needle color' : 'Own color'} checked={!!it.own}

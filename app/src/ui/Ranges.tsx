@@ -1,6 +1,7 @@
 import { BANDS_BAR, MAX_RANGES, addRange, exampleBands, rangeNotes, type Bands, type BandsBar, type Range } from '../gauge/bands.ts'
 import type { Reading, Theme } from '../gauge/scene.ts'
 import { getSource, getUnit } from '../gauge/sources.ts'
+import { NumberColor } from './NumberColor.tsx'
 import { ColorField, NumberField, Section, SelectField, Switch } from './fields.tsx'
 
 interface Props {
@@ -11,10 +12,11 @@ interface Props {
   /** What the face shows this reading with. */
   has: { bar: boolean; needle: boolean; number: boolean }
   onChange: (bands: Bands | null, tag?: string) => void
+  onPatch: (patch: Partial<Reading>) => void
 }
 
 /** Different colors for different parts of a reading, such as rich, good and lean AFR. */
-export function Ranges({ reading: r, title, theme, step, has, onChange }: Props) {
+export function Ranges({ reading: r, title, theme, step, has, onChange, onPatch }: Props) {
   const b = r.bands
   const unit = getUnit(getSource(r.source), r.unit)
   const name = unit.id === 'afr' ? 'AFR' : unit.divideLabels ? 'RPM' : unit.label
@@ -53,7 +55,7 @@ export function Ranges({ reading: r, title, theme, step, has, onChange }: Props)
         <div>
           {has.bar && <SelectField label="On the bar" value={b.bar} options={BANDS_BAR.map((o) => ({ value: o.id, label: o.name }))} onChange={(v) => set({ bar: v as BandsBar })} />}
           {has.needle && <Switch label="On the needle" checked={b.needle} onChange={(needle) => set({ needle })} />}
-          {has.number && <Switch label="On the number" checked={b.number} onChange={(number) => set({ number })} />}
+          {has.number && <NumberColor reading={r} onChange={onPatch} />}
           {(has.bar || has.needle) && <Switch label="Strip along the scale" checked={b.strip} onChange={(strip) => set({ strip })} />}
         </div>
         {(r.warnHigh !== null || r.warnLow !== null) && <p className="hint">Inside a range its color is used, even past a warning limit. The words HIGH and LOW still show.</p>}

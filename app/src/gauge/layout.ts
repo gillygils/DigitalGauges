@@ -35,7 +35,7 @@ export type LivePart = { reading: number; own?: OwnColor; ranges?: Range[] } & (
   | { type: 'arc'; center: Point; min: number; max: number; start: number; sweep: number; rInner: number; rOuter: number; look?: BarLook; warn: WarnStyle | 'bands'; low: number | null
       /** Where a high warning begins, for a bar that only changes past it. */
       limit: number | null }
-  | { type: 'number'; min: number; max: number; x: number; y: number; size: number; decimals: number; maxChars: number; font: FontId }
+  | { type: 'number'; fixed: boolean; min: number; max: number; x: number; y: number; size: number; decimals: number; maxChars: number; font: FontId }
   | { type: 'alert'; x: number; y: number; size: number; text: string; above?: number; below?: number; font: FontId }
   | { type: 'nodata'; x: number; y: number; size: number; text: string; font: FontId }
 )
@@ -199,7 +199,7 @@ function itemParts(it: Item, readings: Reading[], items: Item[]): Parts {
     return { statics: [{ type: 'line', x0, y0, x1, y1, width: it.width, color: 'marks', alpha: own ? 1 : 0.35, own }], live: [] }
   }
   if (it.type === 'number') return { statics: [], live: [
-    { type: 'number', reading, own, ranges: rangesFor(s, 'number'), min: s.min, max: s.max, x, y, font: it.font, size: it.size, decimals: s.decimals, maxChars: widest({ ...s, font: it.font }).length }] }
+    { type: 'number', reading, own, ranges: s.fixedNumber ? undefined : rangesFor(s, 'number'), fixed: s.fixedNumber, min: s.min, max: s.max, x, y, font: it.font, size: it.size, decimals: s.decimals, maxChars: widest({ ...s, font: it.font }).length }] }
   const font = wordsFont(it.font)
   if (it.type === 'words') {
     const text = wordsText(it, readings, items)

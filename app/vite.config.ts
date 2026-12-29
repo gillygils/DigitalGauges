@@ -19,5 +19,6 @@ const licenses = (): Plugin => ({
   },
 })
 
+// The gauge's release notes come from ../firmware, which `npm run dev` must be allowed to read.
 // Relative paths, so the build works in a subfolder of a website and inside a phone app wrapper.
-export default defineConfig({ base: './', plugins: [react(), licenses()] })
+export default defineConfig({ base: './', server: { fs: { allow: ['..'] } }, plugins: [react(), licenses()] })

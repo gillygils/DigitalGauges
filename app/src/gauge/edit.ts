@@ -222,7 +222,8 @@ export function placementProblems(face: Custom, layout: Layout): string[] {
       return out.push(`${name} is not shown yet. Add a number, bar or dial for it, or remove the reading.`)
     if (!mine.some((it) => it.type === 'number' || (it.type === 'alert' && it.lost)))
       out.push(`If the ${inText} sensor fails, it would look like a real low reading. Add a number, or a warning word that shows NO DATA.`)
-    if ((r.warnHigh !== null || r.warnLow !== null) && !alert) out.push(`The ${inText} warning is shown by color alone. Add a warning word.`)
+    const quiet = r.fixedNumber && !mine.some((it) => it.type === 'bar' || (it.type === 'dial' && it.needle))
+    if ((r.warnHigh !== null || r.warnLow !== null) && !alert) out.push(quiet ? `Nothing changes when the ${inText} warning is reached. Add a warning word, or let the number change color.` : `The ${inText} warning is shown by color alone. Add a warning word.`)
   })
   return [...new Set(out)]
 }

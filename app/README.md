@@ -25,7 +25,7 @@ Three tabs, laid out like the Apple Watch app:
   add. The gauge keeps up to 8 faces, so showing one it already has takes a moment. A changed face is sent again
 - **Sensors:** what is wired to the gauge and what each voltage means, with ready-made sensors, your own points or
   formula, a simulated voltage, and which readings come from OBD2
-- **Gauge:** what is on the gauge, demo readings, night colors and the sensor setup it has
+- **Gauge:** what is on the gauge, its program's version and what is new, demo readings, night colors and the sensor setup it has
 
 Connect by Bluetooth, with the code on the gauge's screen, or by USB. The app says when the gauge does not have
 the newest sensor setup, and when it is showing made-up readings.
@@ -37,7 +37,8 @@ In the editor:
 - Six bar looks and seven kinds of lettering. In a warning, a bar can change only past the limit, all at
   once, or with a quick fade
 - Range, units, warning limits, colors for day and night, face picture
-- Color ranges, such as rich, good and lean AFR, on the bar, needle, number or a strip on the scale
+- Color ranges, such as rich, good and lean AFR, on the bar, needle, number or a strip on the scale.
+  The number can also keep one color always
 - Simulated values, automatic sweep, lost sensor, and an actual-size view
 - Readability warnings, undo and redo, automatic saving in the browser
 
