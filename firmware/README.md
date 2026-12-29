@@ -46,6 +46,14 @@ The gauge reads format 1 as drafted in [app/PLAN.md](../app/PLAN.md), JSON inclu
 - **Marker bars:** the file gives the marker's real `rInner` and `rOuter`. The app draws it 5 px further in
   and 3 px further out than the track, so the exporter adds that.
 - **Segments:** each piece is `sweepDeg / segments` wide, with half the gap taken from each side.
+- **Warning style:** a bar can have `"warn"`, which says how it shows its zone colors. Older firmware ignores it.
+  - `"whole"`, or nothing: the whole bar changes at once.
+  - `"past"`: only the part of the bar inside the zone has the zone's color. A bar with `segments` never splits a piece. The
+    piece takes the zone color if its middle is in the zone. A zone that starts at or below `min` is a low warning, and still
+    colors the whole bar while the reading is in it. A bar with a `marker` acts as `"whole"`.
+  - `"fade"`: the whole bar changes over a quarter of a second, in 5 equal steps.
+  Numbers, needles and alerts are not affected, so the warning itself is never late. `@GAUGE` lists what the gauge knows in
+  `warnStyles`.
 - **Limits:** 1.25 MB a file, 8 channels, 20 moving parts, 4 zones a part, 16 characters a font. Fonts need all
   ten digits and `-`.
 
@@ -176,7 +184,7 @@ Lines of text ending in a newline, at 921600 baud over USB. The gauge's messages
 
 | To the gauge | Answer |
 | --- | --- |
-| `@HELLO` | `@GAUGE {...}` with `link`, `format`, `screen`, `maxBytes`, `slots`, `current`, `night`, `demo`, `deflate`, `faces` |
+| `@HELLO` | `@GAUGE {...}` with `link`, `format`, `screen`, `maxBytes`, `slots`, `current`, `night`, `demo`, `deflate`, `warnStyles`, `faces` |
 | `@SEND <bytes> <crc32 in hex>` | `@READY <block size>`, then see below |
 | `@SENDZ <packed bytes> <crc32 of packed, in hex> <unpacked bytes>` | Like `@SEND`, for a face packed with raw deflate |
 | `@CODE <digits>`, for Bluetooth | `@UNLOCKED` |

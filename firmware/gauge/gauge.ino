@@ -207,7 +207,7 @@ struct Host : LinkHost {
   void send(const char *text) override { out->printf("%s\n", text); }
 
   void describe() override {
-    out->printf("@GAUGE {\"link\":%d,\"format\":%d,\"screen\":[%d,%d],\"maxBytes\":%u,\"slots\":%d,\"current\":%d,\"night\":%s,\"demo\":%s,\"deflate\":true,\"faces\":[",
+    out->printf("@GAUGE {\"link\":%d,\"format\":%d,\"screen\":[%d,%d],\"maxBytes\":%u,\"slots\":%d,\"current\":%d,\"night\":%s,\"demo\":%s,\"deflate\":true,\"warnStyles\":[\"whole\",\"past\",\"fade\"],\"faces\":[",
                   LINK_VERSION, FACE_FORMAT, W, H, (unsigned)MAX_FACE_BYTES, SLOTS, currentSlot, nightMode ? "true" : "false", madeUp() ? "true" : "false");
     bool first = true;
     for (int i = 0; i < SLOTS; i++) {
