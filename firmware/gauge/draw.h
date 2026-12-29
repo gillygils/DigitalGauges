@@ -34,7 +34,7 @@ struct PartState {
   char text[16];
   int x0, x1;        // number
   float from, to;    // arc: lit range in degrees along the sweep
-  bool whole;        // arc: one color all along, even with WARN_PAST
+  bool whole;        // arc: one color all along, even with WARN_PAST or WARN_BANDS
 };
 
 // Where every pixel of a bar lies, worked out once when the face loads. Doing that sum
@@ -200,12 +200,12 @@ class FaceDrawer {
     s.color = e.color.c[theme];
     float judged = e.type == NUMBER ? printed[e.channel] : v;
     s.whole = true;
-    bool past = e.type == ARC && e.warn == WARN_PAST;
+    bool bands = e.type == ARC && e.warn == WARN_BANDS, past = e.type == ARC && (e.warn == WARN_PAST || bands);
     if (past) s.whole = false;
     if (!none)
       for (int z = 0; z < e.zoneCount; z++)
         if (judged >= e.zones[z].from && judged <= e.zones[z].to) {
-          if (past && e.zones[z].from > e.min) continue;  // blendArc() colors this part
+          if (bands || (past && e.zones[z].from > e.min)) continue;  // blendArc() colors this part
           s.color = e.zones[z].color.c[theme];
           s.whole = true;
           break;
@@ -337,6 +337,7 @@ class FaceDrawer {
   void blendArc(const Element &e, const ArcMap &m, const PartState &s, int y, int x0, int x1);
 
   // Draws columns [from, from+width) of a 4-bit picture with its left edge at `left`.
+  uint16_t zoneColorAt(const Element &e, int x, float dy, float t, float near, uint16_t base) const;
   void blendMask(const Mask &m, int from, int width, int left, int line, uint16_t color, int x0, int x1);
 
   void blendNumber(const Element &e, const PartState &s, int y, int x0, int x1);
@@ -501,16 +502,7 @@ void IRAM_ATTR FaceDrawer::blendArc(const Element &e, const ArcMap &m, const Par
       if (soft < alpha) alpha = soft;
     }
     uint16_t color = s.color;
-    if (!s.whole)
-      for (int z = 0; z < e.zoneCount; z++) {
-        float a = at * 0.01f - 180 - e.pastFrom[z], b = e.pastTo[z] - e.pastFrom[z] - a;
-        if (a < -near || b < -near || e.pastTo[z] <= e.pastFrom[z]) continue;
-        // Soft where the color changes, like the bar's own ends.
-        float dx = x - e.cx, share = a > near && b > near ? 1 : fminf(a, b) * sqrtf(dx * dx + dy * dy) * 0.01745329252f + 0.5f;
-        if (share >= 1) color = e.zones[z].color.c[theme];
-        else if (share > 0) color = blend565(color, e.zones[z].color.c[theme], (int)(share * 32));
-        break;
-      }
+    if (!s.whole) color = zoneColorAt(e, x, dy, at * 0.01f - 180, near, color);
     if (alpha >= 32) row[x] = color;
     else if (alpha > 0) row[x] = blend565(row[x], color, alpha);
   }
@@ -569,4 +561,30 @@ void IRAM_ATTR FaceDrawer::recolorArc(uint16_t *out, const Element &e, const Arc
       drawPiece(out, y, x0, x1);
     }
   }
+}
+
+// The color of a bar `t` degrees along it. Two zones that meet blend into each other,
+// without the bar's own color showing between them.
+uint16_t IRAM_ATTR FaceDrawer::zoneColorAt(const Element &e, int x, float dy, float t, float near, uint16_t base) const {
+  uint16_t first = 0;
+  float firstShare = 0;
+  for (int z = 0; z < e.zoneCount; z++) {
+    float a = t - e.pastFrom[z], b = e.pastTo[z] - t;
+    if (a < -near || b < -near || e.pastTo[z] <= e.pastFrom[z]) continue;
+    uint16_t color = e.zones[z].color.c[theme];
+    float dx = x - e.cx;
+    float share = a > near && b > near ? 1 : fminf(a, b) * sqrtf(dx * dx + dy * dy) * 0.01745329252f + 0.5f;
+    if (share <= 0) continue;
+    if (share >= 1) {
+      base = color;
+      break;
+    }
+    if (firstShare > 0) {
+      base = blend565(base, color, (int)(fminf(share / (1 - firstShare), 1) * 32));
+      break;
+    }
+    first = color;
+    firstShare = share;
+  }
+  return firstShare > 0 ? blend565(base, first, (int)(firstShare * 32)) : base;
 }

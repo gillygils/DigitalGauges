@@ -52,9 +52,11 @@ The gauge reads format 1 as drafted in [app/PLAN.md](../app/PLAN.md), JSON inclu
     piece takes the zone color if its middle is in the zone. A zone that starts at or below `min` is a low warning, and still
     colors the whole bar while the reading is in it. A bar with a `marker` acts as `"whole"`.
   - `"fade"`: the whole bar changes over a quarter of a second, in 5 equal steps.
-  Numbers, needles and alerts are not affected, so the warning itself is never late. `@GAUGE` lists what the gauge knows in
+  - `"bands"`: like `"past"`, but every zone shows in its own place, including one that starts at the bottom. This is for
+    color ranges, such as rich, good and lean AFR. Values between zones keep the bar's normal color.
+  Numbers and needles always take the color of the first zone their reading is in, at once. `@GAUGE` lists what the gauge knows in
   `warnStyles`.
-- **Limits:** 1.25 MB a file, 8 channels, 20 moving parts, 4 zones a part, 16 characters a font. Fonts need all
+- **Limits:** 1.25 MB a file, 8 channels, 20 moving parts, 8 zones a part, 16 characters a font. Fonts need all
   ten digits and `-`.
 
 Zone colors have no hysteresis; only alerts do.

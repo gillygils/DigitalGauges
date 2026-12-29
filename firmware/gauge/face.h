@@ -14,7 +14,7 @@ static const uint32_t MAX_FACE_BYTES = 0x140000;
 
 static const int MAX_CHANNELS = 8;
 static const int MAX_ELEMENTS = 20;
-static const int MAX_ZONES = 4;
+static const int MAX_ZONES = 8;
 static const int MAX_GLYPHS = 16;
 
 static const char *const SOURCE_NAMES[] = {"speed",  "rpm",           "coolant_temp", "boost",
@@ -28,6 +28,7 @@ enum WarnStyle : uint8_t {
   WARN_WHOLE,  // the whole bar changes at once
   WARN_PAST,   // only the part of the bar inside the zone has its color
   WARN_FADE,   // the whole bar changes over a quarter of a second
+  WARN_BANDS,  // every zone has its color in its own place, even one that starts at the bottom
 };
 
 struct ColorPair {
@@ -70,7 +71,7 @@ struct Element {
   float rInner, rOuter, gap, marker;
   int segments;
   WarnStyle warn;
-  float pastFrom[MAX_ZONES], pastTo[MAX_ZONES];  // for WARN_PAST: each zone in degrees along the sweep, empty if from >= to
+  float pastFrom[MAX_ZONES], pastTo[MAX_ZONES];  // for WARN_PAST and WARN_BANDS: each zone in degrees along the sweep, empty if from >= to
   // Number, alert and no-data mark
   int x, y, align, decimals;
   DigitFont font;
@@ -272,21 +273,23 @@ class FaceReader {
   }
 
   // Works out where each zone lies along a bar. A zone that starts at or below `min`
-  // is a low warning. The bar always passes through it, so it is left out here and
-  // colors the whole bar while the reading is in it.
+  // is a low warning. The bar always passes through it, so it is left out here (except
+  // with WARN_BANDS) and colors the whole bar while the reading is in it.
   static void placeZones(Element &e) {
     float sweep = fabsf(e.sweepDeg), perUnit = sweep / (e.max - e.min);
     for (int i = 0; i < e.zoneCount; i++) {
       const Zone &z = e.zones[i];
       float from = (z.from - e.min) * perUnit, to = (fminf(z.to, e.max) - e.min) * perUnit;
       if (z.to >= e.max) to = sweep + 90;  // past the soft end
-      if (z.from <= e.min || from >= sweep) from = to = 0;
+      bool low = z.from <= e.min;
+      if (z.to <= e.min || from >= sweep || (low && e.warn != WARN_BANDS)) from = to = 0;
       if (e.segments && to > from) {
         // A piece is never split. It belongs to the zone if its middle does.
         float each = sweep / e.segments;
         from = ceilf(from / each - 0.5f) * each;
         if (z.to < e.max) to = ceilf(to / each - 0.5f) * each;
       }
+      if (low && to > from) from = -90;  // before the soft start
       e.pastFrom[i] = from;
       e.pastTo[i] = to;
     }
@@ -334,6 +337,7 @@ class FaceReader {
       const char *style = cJSON_IsString(warn) ? warn->valuestring : "";
       // A marker is too short to show part of itself in another color.
       if (!strcmp(style, "past") && e.marker == 0) e.warn = WARN_PAST;
+      else if (!strcmp(style, "bands") && e.marker == 0) e.warn = WARN_BANDS;
       else if (!strcmp(style, "fade")) e.warn = WARN_FADE;
       if (!error[0]) placeZones(e);
     } else if (!strcmp(type, "number")) {
