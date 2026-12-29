@@ -1,16 +1,19 @@
 import { useEffect, useRef, useState } from 'react'
 import { hasBluetooth } from '../link/bluetooth.ts'
 import { hasUsb } from '../link/usb.ts'
-import { Icon } from './icons.tsx'
+import { Sheet } from './Sheet.tsx'
+import type { Owned } from '../link/owned.ts'
+import { Terms, termsAccepted } from './Terms.tsx'
 import type { Gauge } from './useGauge.ts'
 
 const BLUEFY = 'https://apps.apple.com/app/id1492822055'
 
 /** Connecting, and the code that unlocks a gauge over Bluetooth. */
-export function ConnectPanel({ gauge }: { gauge: Gauge }) {
+export function ConnectPanel({ gauge, target, terms, onAccept }: { gauge: Gauge; target?: Owned; terms: boolean; onAccept: () => void }) {
   const { locked, unlock, busy, note, connect, disconnect } = gauge
   const [code, setCode] = useState('')
   const message = note && <p className={note.bad ? 'error' : 'hint'} role={note.bad ? 'alert' : 'status'}>{note.text}</p>
+  if (!terms) return <Terms onAccept={onAccept} />
   if (locked) return (
     <form className="code" onSubmit={(e) => { e.preventDefault(); unlock(code); setCode('') }}>
       <label htmlFor="code">Type the 6 digits on the gauge's screen. They last one minute.</label>
@@ -25,7 +28,7 @@ export function ConnectPanel({ gauge }: { gauge: Gauge }) {
   )
   return <>
     {(hasBluetooth() || hasUsb()) && <div className="buttons">
-      {hasBluetooth() && <button className="btn main" disabled={busy} onClick={() => connect('bluetooth')}>Connect by Bluetooth</button>}
+      {hasBluetooth() && <button className="btn main" disabled={busy} onClick={() => connect('bluetooth', target?.key)}>Connect by Bluetooth</button>}
       {hasUsb() && <button className={hasBluetooth() ? 'btn' : 'btn main'} disabled={busy} onClick={() => connect('usb')}>Connect by USB</button>}
     </div>}
     {hasBluetooth() ? <p className="hint">The gauge can be found by Bluetooth for 3 minutes after it starts. If it is not in the list, restart it and stay close.</p>
@@ -35,22 +38,21 @@ export function ConnectPanel({ gauge }: { gauge: Gauge }) {
 }
 
 /** Opens over any page. Closes by itself once the gauge is connected. */
-export function ConnectSheet({ gauge, onClose }: { gauge: Gauge; onClose: () => void }) {
-  const dialog = useRef<HTMLDialogElement>(null)
-  useEffect(() => { if (!dialog.current!.open) dialog.current!.showModal() }, [])
+export function ConnectSheet({ gauge, target, onClose }: { gauge: Gauge; target?: Owned; onClose: () => void }) {
+  const [terms, setTerms] = useState(termsAccepted)
+  // Another gauge can still be connected when this opens.
+  const began = useRef(gauge.info)
   const { info } = gauge
   const close = useRef(onClose)
   close.current = onClose
-  useEffect(() => { if (info) close.current() }, [info])
+  useEffect(() => {
+    if (!info) began.current = null
+    else if (info !== began.current && !began.current) close.current()
+  }, [info])
   return (
-    <dialog ref={dialog} className="sheet" aria-labelledby="connect-title" onClose={onClose} onClick={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="sheet-body">
-        <div className="sheet-head">
-          <h2 id="connect-title">{gauge.locked ? 'Enter the code' : 'Connect to the gauge'}</h2>
-          <button className="round" aria-label="Close" onClick={onClose}><Icon name="close" /></button>
-        </div>
-        <ConnectPanel gauge={gauge} />
-      </div>
-    </dialog>
+    <Sheet title={!terms ? 'Before you connect' : gauge.locked ? 'Enter the code' : target ? `Connect to ${target.name}` : 'Connect to a gauge'} onClose={onClose}>
+      {target && terms && !gauge.locked && <p className="hint">Pick "{target.name}"{target.key.startsWith('Gauge-') && target.key !== target.name ? ` or "${target.key}"` : ''} in the list.</p>}
+      <ConnectPanel gauge={gauge} target={target} terms={terms} onAccept={() => setTerms(true)} />
+    </Sheet>
   )
 }

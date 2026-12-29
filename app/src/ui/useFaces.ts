@@ -48,6 +48,18 @@ export function useFaces(current: Stored, saved: boolean, load: (d: Stored) => v
     load(other ?? { id: newId(), ...fallback() })
     refresh()
   }
-  return { list, open, add, remove, refresh, keptInFile: () => { inFile.current = current.scene } }
+  /** Takes back a face that was only looked at, and opens `next`. */
+  const discard = (next?: string) => {
+    removeDesign(localStorage, current.id)
+    const other = list.find((d) => d.id === next) ?? list.find((d) => d.id !== current.id)
+    if (other) load(other)
+    refresh()
+  }
+  /** Removes a face that is not open. */
+  const drop = (id: string) => {
+    if (id !== current.id) removeDesign(localStorage, id)
+    refresh()
+  }
+  return { discard, drop, list, open, add, remove, refresh, keptInFile: () => { inFile.current = current.scene } }
 }
 export type Faces = ReturnType<typeof useFaces>

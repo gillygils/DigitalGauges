@@ -256,8 +256,12 @@ function smallDial(s: Reading, reading: number, style: Style): Item[] {
       { ...part, type: 'number', y: y + 64, size: fitNumber(s, 100, 60) },
       { ...part, type: 'alert', y: y + 27, size: Math.min(26, Math.round(13.5 / capital)), lost: '', lostSize: 20 }]
   }
+  // HIGH fits between the dial labels beside it.
+  const word = Math.min(24, Math.round(12.5 / capital))
+  const room = Math.min(...dialParts(dial as ItemOf<'dial'>, s).statics.map((p) => p.type === 'text' && Math.abs(p.y - (y - 20)) < (word + p.size) * 0.4
+    ? Math.abs(p.x - x) - textWidth(p.text, p.size, font) / 2 : 100))
   return [dial, words('name', 78, fitText(s.label.trim(), font, 24, 84)), words('unit', 56, fitText(unit.label, font, 18, 46)),
-    { ...part, type: 'alert', y: y - 20, size: Math.min(24, Math.round(12.5 / capital)), lost: '--', lostSize: Math.min(32, Math.round(15 / minus)) }]
+    { ...part, type: 'alert', y: y - 20, size: Math.max(12, Math.min(word, Math.floor((room * 2) / (4 * getFont(font).digit)))), lost: '--', lostSize: Math.min(32, Math.round(15 / minus)) }]
 }
 
 /**

@@ -239,6 +239,17 @@ done and tested against the firmware's own link code. The firmware side is built
 - **Safety:** each new Bluetooth connection is locked until the user types the 6-digit code on the gauge's
   screen. `@HELLO` answers `@LOCKED`, and the app sends `@CODE <digits>`. The radio link itself is not encrypted.
 
+### Names, asked of the firmware
+
+`@GAUGE` should have `id`, which never changes for a board, and `name`. `@NAME <1 to 24 bytes>` renames it and answers
+`@DONE`, and the Bluetooth list then shows the new name. Until a gauge has these, the app keeps the name itself and
+tells gauges apart by their default Bluetooth name, `Gauge-XXXX`.
+
+### Disclaimer
+
+The wording in `src/ui/Terms.tsx` is a draft. **A lawyer should review it before gauges are sold.** Raise `VERSION` there
+when it changes, so that everyone is asked again.
+
 ## Face file, draft 1
 
 One `.dgf` file: a 32-byte header, a JSON layout, then raw picture data. It does

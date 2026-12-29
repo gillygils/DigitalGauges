@@ -21,6 +21,7 @@ interface Characteristic extends EventTarget {
   writeValueWithoutResponse?(b: BufferSource): Promise<void>
 }
 interface Device extends EventTarget {
+  id: string
   name?: string
   gatt: { connected: boolean; disconnect(): void; connect(): Promise<{ getPrimaryService(id: string): Promise<{ getCharacteristic(id: string): Promise<Characteristic> }> }> }
 }
@@ -29,10 +30,17 @@ type Bluetooth = { requestDevice(o: { filters: { services: string[] }[] }): Prom
 const radio = (): Bluetooth | undefined => (navigator as unknown as { bluetooth?: Bluetooth }).bluetooth
 export const hasBluetooth = (): boolean => !!radio()
 
-/** Shows the phone's list of gauges and connects to the chosen one. */
-export async function openBluetooth(): Promise<Pipe> {
-  const device = await radio()!.requestDevice({ filters: [{ services: [SERVICE] }] })
+/** Gauges used since the page opened, which need no choosing the next time. */
+const known = new Map<string, Device>()
+
+/** Connects to a gauge used earlier, or shows the phone's list to choose from. */
+export async function openBluetooth(key?: string): Promise<Pipe> {
+  const before = key ? known.get(key) : undefined
+  if (before) known.delete(key!)
+  const device = before ?? await radio()!.requestDevice({ filters: [{ services: [SERVICE] }] })
   const pipe: Pipe = { onData: () => {}, onClose: () => {}, write: async () => {}, close: async () => device.gatt.disconnect() }
+  // A gauge that was never renamed is called Gauge- and four digits of its own.
+  pipe.key = /^Gauge-[0-9A-F]{4}$/.test(device.name ?? '') ? device.name! : `bt-${device.id}`
   let write: Characteristic
   try {
     const service = await (await device.gatt.connect()).getPrimaryService(SERVICE)
@@ -47,7 +55,8 @@ export async function openBluetooth(): Promise<Pipe> {
     device.gatt.disconnect()
     throw new Error('Could not connect to the gauge. Move closer, and check that nothing else is connected to it.')
   }
-  device.addEventListener('gattserverdisconnected', () => pipe.onClose())
+  known.set(pipe.key, device)
+  device.addEventListener('gattserverdisconnected', () => pipe.onClose(), { once: true })
 
   let confirmAll = !write.properties.writeWithoutResponse || !write.writeValueWithoutResponse
   const canConfirm = write.properties.write

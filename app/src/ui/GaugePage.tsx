@@ -1,26 +1,33 @@
 import { useState, type Dispatch, type ReactNode, type SetStateAction } from 'react'
 import { packSetup, setupTooBig, unpackSetup, type CarSetup } from '../sensors/setup.ts'
-import { ConnectPanel } from './Connect.tsx'
 import { Section, Switch } from './fields.tsx'
 import { FIRST_VERSION, versionState } from '../link/version.ts'
 import { RELEASES } from './releases.ts'
+import type { Owned } from '../link/owned.ts'
 import type { Gauge } from './useGauge.ts'
 
-/** What is on the gauge itself. */
-export function GaugePage({ gauge, setup, setSetup, setupState, children }: {
-  gauge: Gauge; setup: CarSetup; setSetup: Dispatch<SetStateAction<CarSetup>>; setupState: SetupState; children?: ReactNode
+/** One gauge's settings. Without a connection, only what the app keeps about it. */
+export function GaugePage({ gauge, mine, onForget, setup, setSetup, setupState, children }: {
+  gauge: Gauge; mine: Owned; onForget: () => void; setup: CarSetup; setSetup: Dispatch<SetStateAction<CarSetup>>; setupState: SetupState; children?: ReactNode
 }) {
   const { info, busy, setupText, disconnect, act, setNote } = gauge
   const [deleting, setDeleting] = useState<number | null>(null)
-  if (!info) return (
-    <main className="page">
-      <Section title={gauge.locked ? 'Enter the code' : 'Connect to the gauge'}><ConnectPanel gauge={gauge} /></Section>
-    </main>
-  )
+  const isHere = !!info && gauge.here?.id === mine.id
+  const about = <NameSection key={mine.id} gauge={gauge} mine={mine} />
+  const forget = <Section title={isHere ? 'Connection' : 'Forget this gauge'}>
+    {!isHere && <p className="hint">Connect to it to change what it shows, its sensor setup and its night colors.</p>}
+    <div className="buttons">
+      {isHere && <button className="btn" disabled={busy} onClick={disconnect}>Disconnect</button>}
+      <button className="btn" disabled={busy} onClick={onForget}>Forget this gauge</button>
+    </div>
+    <p className="hint">Forgetting it only takes it off your list. The gauge itself does not change.</p>
+  </Section>
+  if (!info || !isHere) return <main className="page">{about}{forget}</main>
   const demo = setupState.demo
   return (
     <main className="page">
       {children}
+      {about}
       <Section title="On the gauge">
         {info.demo === undefined ? demo && <p className="hint">The gauge is in demo mode, so its readings are made up. Real ones start when it gets a sensor setup.</p> : null}
         {info.faces.length ? <ul className="on-gauge">
@@ -58,10 +65,23 @@ export function GaugePage({ gauge, setup, setSetup, setupState, children }: {
 
       <Program version={info.version} />
 
-      <Section title="Connection">
-        <div className="buttons"><button className="btn" disabled={busy} onClick={disconnect}>Disconnect</button></div>
-      </Section>
+      {forget}
     </main>
+  )
+}
+
+function NameSection({ gauge, mine }: { gauge: Gauge; mine: Owned }) {
+  const [name, setName] = useState(mine.name)
+  const here = gauge.here?.id === mine.id
+  return (
+    <Section title="Name">
+      <form className="rename" onSubmit={(e) => { e.preventDefault(); gauge.rename(mine.id, name) }}>
+        <input aria-label="Gauge name" value={name} maxLength={24} autoComplete="off" onChange={(e) => setName(e.target.value)} />
+        <button className="btn main" disabled={gauge.busy || !name.trim() || name.trim() === mine.name}>Save</button>
+      </form>
+      {!here ? <p className="hint">Connect first if the name should also change in the Bluetooth list.</p>
+        : gauge.info?.name === undefined && <p className="hint">The name is kept in this app. To see it in the Bluetooth list too, the gauge needs a newer program.</p>}
+    </Section>
   )
 }
 

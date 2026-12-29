@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type CSSProperties, type InputHTMLAttributes, type ReactNode } from 'react'
 
-export function Section({ title, children }: { title: string; children: ReactNode }) {
-  return <section className="group"><h2>{title}</h2>{children}</section>
+export function Section({ title, tour, children }: { title: string; tour?: string; children: ReactNode }) {
+  return <section className="group" data-tour={tour}><h2>{title}</h2>{children}</section>
 }
 
 /** A slider whose track is filled up to the thumb. */
@@ -60,12 +60,12 @@ export function NumberField({ label, value, step, onCommit }: NumberProps) {
   )
 }
 
-export function SelectField({ label, value, options, onChange }: {
-  label: string; value: string; options: { value: string; label: string }[]; onChange: (v: string) => void
+export function SelectField({ label, value, options, onChange, pick }: {
+  pick?: string; label: string; value: string; options: { value: string; label: string }[]; onChange: (v: string) => void
 }) {
   const id = useId()
   return (
-    <div className="field">
+    <div className="field" data-pick={pick}>
       <label htmlFor={id}>{label}</label>
       <select id={id} value={value} onChange={(e) => onChange(e.target.value)}>
         {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}

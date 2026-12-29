@@ -45,7 +45,7 @@ export const SOURCES: Source[] = [
       { id: 'mph', label: 'MPH', scale: 0.621371, offset: 0, decimals: 0, min: 0, max: 160, step: 20 },
       { id: 'kmh', label: 'km/h', scale: 1, offset: 0, decimals: 0, min: 0, max: 260, step: 20 },
     ] },
-  { id: 'oil_pressure', name: 'Oil pressure', label: 'OIL', warnHigh: null, warnLow: 15,
+  { id: 'oil_pressure', name: 'Oil pressure', label: 'OIL', warnHigh: 90, warnLow: 15,
     units: [psi(0, 100, 20), bar(0, 7, 1), kpa(0, 700, 100)] },
   { id: 'fuel_pressure', name: 'Fuel pressure', label: 'FUEL', warnHigh: null, warnLow: 35,
     units: [psi(0, 100, 20), bar(0, 7, 1), kpa(0, 700, 100)] },

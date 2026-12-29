@@ -48,7 +48,7 @@ export function PartPanel({ face, part, onPart, edit, selected, theme, colors }:
 
   return (
     <>
-      <Section title="Part">
+      <Section title="Part" tour="rest">
         {face.items.length > 0 && <SelectField label="Selected" value={String(part?.id ?? '')}
           options={[{ value: '', label: 'None' }, ...itemNames(face).map((n) => ({ value: String(n.id), label: n.name }))]}
           onChange={(v) => pickItem(onPart, face, v ? Number(v) : null)} />}

@@ -37,6 +37,8 @@ interface Props {
   part: Item | null
   onPart: PickPart
   edit: Edit
+  /** Hears where the simulated value is on the scale, from 0 to 1. */
+  onSim?: (share: number) => void
 }
 
 interface Sim { key: string; value: number; lost: boolean }
@@ -44,7 +46,7 @@ interface Sim { key: string; value: number; lost: boolean }
 const freshSim = (r: Reading): Sim =>
   ({ key: `${r.source}/${r.unit}/${r.min}/${r.max}`, value: r.min + (r.max - r.min) * 0.6, lost: false })
 
-export function Stage({ scene, image, theme, onTheme, selected, onSelect, part, onPart, edit }: Props) {
+export function Stage({ scene, image, theme, onTheme, selected, onSelect, part, onPart, edit, onSim }: Props) {
   const readings = activeReadings(scene)
   const [sims, setSims] = useState(() => readings.map(freshSim))
   const [sweeping, setSweeping] = useState(false)
@@ -132,7 +134,7 @@ export function Stage({ scene, image, theme, onTheme, selected, onSelect, part, 
 
   return (
     <section className={`stage ${theme} ${scene.kind}`} aria-label="Preview">
-      <div className="stage-tools">
+      <div className="stage-tools" data-tour="tools">
         <div className="segmented" role="group" aria-label="Colors to preview">
           {(['day', 'night'] as const).map((t) => (
             <button key={t} aria-pressed={theme === t} onClick={() => onTheme(t)}>{t === 'day' ? 'Day' : 'Night'}</button>
@@ -166,7 +168,7 @@ export function Stage({ scene, image, theme, onTheme, selected, onSelect, part, 
         )}
       </div>
 
-      <div className="sim">
+      <div className="sim" data-tour="sim">
         {readings.length > 1 && (
           <div className="segmented" role="group" aria-label="Reading to edit and simulate">
             {readings.map((r, i) => (
@@ -178,8 +180,8 @@ export function Stage({ scene, image, theme, onTheme, selected, onSelect, part, 
           <label htmlFor="sim-value">Simulated {name}</label>
           <output htmlFor="sim-value">{showing(reading, sims[selected] ?? fresh[0])}</output>
         </div>
-        <Range id="sim-value" min={min - over} max={max + over} step={(max - min) / 1000} value={value}
-          disabled={lost} onChange={(e) => { setSweeping(false); change({ value: e.target.valueAsNumber }) }} />
+        <Range id="sim-value" data-pick="slider" min={min - over} max={max + over} step={(max - min) / 1000} value={value}
+          disabled={lost} onChange={(e) => { setSweeping(false); change({ value: e.target.valueAsNumber }); onSim?.((e.target.valueAsNumber - min) / (max - min)) }} />
         <div className="sim-buttons">
           <button className="btn" aria-pressed={sweeping} onClick={() => setSweeping(!sweeping)}>
             {sweeping ? 'Stop sweep' : 'Sweep'}

@@ -26,7 +26,7 @@ export async function openUsb(): Promise<Pipe> {
   const writer = port.writable.getWriter()
   const reader = port.readable.getReader()
   const pipe: Pipe = {
-    onData: () => {}, onClose: () => {},
+    onData: () => {}, onClose: () => {}, key: 'usb',
     write: (b) => writer.write(b),
     async close() {
       await reader.cancel().catch(() => {})

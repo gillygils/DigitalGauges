@@ -10,10 +10,15 @@ export interface Pipe {
   close(): Promise<void>
   /** Called when bytes went missing, so a pipe can send more carefully. */
   careful?(): void
+  /** What tells this gauge apart when its firmware sends no id. */
+  key?: string
 }
 
 export interface GaugeFace { slot: number; name: string }
 export interface GaugeInfo {
+  /** Permanent for each board, and the name its owner gave it. Older firmware leaves both out. */
+  id?: string
+  name?: string
   /** Of the gauge program. Programs before 1.1.0 leave it out. */
   version?: string
   link: number
@@ -46,6 +51,16 @@ export class LockedError extends Error {
   constructor() { super('The gauge is waiting for the code on its screen.') }
 }
 
+/** The gauge keeps up to 24 bytes, and a cut must not split a letter. */
+export function gaugeName(text: string): string {
+  let out = ''
+  for (const ch of text.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim()) {
+    if (new TextEncoder().encode(out + ch).length > 24) break
+    out += ch
+  }
+  return out.trim()
+}
+
 export class GaugeLink {
   private readonly pipe: Pipe
   private waiting: Waiting | null = null
@@ -66,6 +81,8 @@ export class GaugeLink {
       this.onClose()
     }
   }
+
+  get key() { return this.pipe.key }
 
   close(): Promise<void> {
     this.closed = true
@@ -160,6 +177,7 @@ export class GaugeLink {
   show = (slot: number) => this.turn(() => this.ask(`@SHOW ${slot}`, ['@DONE'], 10000))
   remove = (slot: number) => this.turn(() => this.ask(`@DELETE ${slot}`, ['@DONE'], 20000))
   night = (on: boolean) => this.turn(() => this.ask(`@NIGHT ${on ? 1 : 0}`, ['@DONE']))
+  rename = (name: string) => this.turn(() => this.ask(`@NAME ${name}`, ['@DONE'], 10000))
   /** Made-up readings, until the gauge restarts. */
   demo = (on: boolean) => this.turn(() => this.ask(`@DEMO ${on ? 1 : 0}`, ['@DONE']))
   readSetup = () => this.turn(async () => (await this.ask('@GETSETUP', ['@CURRENT'])).slice(9))
