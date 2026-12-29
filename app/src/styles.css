@@ -37,7 +37,7 @@ h3 { font-size: 1.0625rem; font-weight: 600; }
 header { display: grid; grid-template-columns: 1fr auto 1fr; }
 header > :last-child { justify-self: end; }
 header .title { justify-self: start; max-width: 100%; grid-column: 1 / 3; flex-wrap: nowrap; min-width: 0; }
-nav { display: flex; gap: 4px; padding: 4px; border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 32px; background: rgba(30, 31, 35, 0.72); -webkit-backdrop-filter: blur(20px) saturate(1.6); backdrop-filter: blur(20px) saturate(1.6); }
+nav { display: flex; gap: 4px; padding: 4px; border-radius: 30px; background: #161719; }
 nav button { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 18px; border-radius: 24px; color: var(--muted); font-size: 0.95rem; }
 nav button[aria-current] { background: #fff; color: #000; font-weight: 600; }
 .icon { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
@@ -226,24 +226,18 @@ progress::-moz-progress-bar { background: #fff; }
 .toast button { display: grid; place-items: center; width: 44px; height: 44px; }
 .toast progress { grid-column: 1 / -1; margin: 2px 12px 8px 0; width: calc(100% - 12px); }
 
-/* Frosted glass. What is behind it glows through, in the color of the gauge's face. */
-.glass { position: relative; border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 26px;
-  background: linear-gradient(155deg, rgba(255, 255, 255, 0.15), rgba(255, 255, 255, 0.045) 45%, rgba(255, 255, 255, 0.08));
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), inset 0 -1px 0 rgba(255, 255, 255, 0.06), inset 0 0 22px rgba(255, 255, 255, 0.04), 0 12px 30px rgba(0, 0, 0, 0.5);
-  -webkit-backdrop-filter: blur(24px) saturate(1.7); backdrop-filter: blur(24px) saturate(1.7); }
-.gauge-list { list-style: none; display: grid; gap: 14px; isolation: isolate; }
-.gauge-card { display: flex; align-items: center; gap: 14px; padding: 14px; }
-.gauge-card::before { content: ''; position: absolute; z-index: -1; left: 6px; top: 50%; width: 150px; height: 120px; transform: translateY(-50%); border-radius: 50%; background: var(--glow); opacity: 0.2; filter: blur(34px); }
-.gauge-card.on::before { opacity: 0.5; width: 210px; }
-.gauge-card canvas, .no-face { flex: none; width: 74px; height: 74px; border-radius: 50%; box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.18), 0 6px 16px rgba(0, 0, 0, 0.6); }
-.no-face { display: grid; place-items: center; background: #0b0c0e; color: var(--muted); }
+/* Gauges */
+.gauge-list { list-style: none; display: grid; gap: 12px; }
+.gauge-card { display: flex; align-items: center; gap: 14px; padding: 14px; border-radius: 26px; background: var(--surface); }
+.gauge-card canvas, .no-face { flex: none; width: 74px; height: 74px; border-radius: 50%; box-shadow: 0 0 0 2px var(--track); }
+.no-face { display: grid; place-items: center; background: #000; color: var(--muted); }
 .no-face .icon { width: 30px; height: 30px; }
 .gauge-name { flex: 1; display: grid; gap: 3px; min-height: 60px; align-content: center; text-align: left; }
 .gauge-name strong { font-size: 1.15rem; font-weight: 600; overflow-wrap: anywhere; line-height: 1.2; }
 .gauge-name small { color: #c3c5cb; font-size: 0.88rem; font-weight: 400; line-height: 1.25; }
 .gauge-card .btn { flex: none; min-width: 96px; }
-.gauge-card .btn:not(.main) { background: rgba(255, 255, 255, 0.14); }
-.add-gauge { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 60px; font-weight: 600; }
+.gauge-card .btn:not(.main) { background: var(--track); }
+.add-gauge { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 60px; border-radius: 26px; background: var(--surface); font-weight: 600; }
 .rename { display: flex; gap: 10px; }
 .rename input, .name-form input { flex: 1; min-height: 52px; padding: 0 18px; border: 0; border-radius: 16px; background: var(--surface); font-weight: 600; -webkit-user-select: text; user-select: text; }
 .rename .btn { min-height: 52px; border-radius: 26px; }
@@ -258,7 +252,8 @@ progress::-moz-progress-bar { background: #fff; }
 .upload .settled:disabled { background: var(--surface); color: var(--muted); }
 .upload .fill { position: absolute; inset: 0 auto 0 0; background: #fff; transition: width 0.25s; }
 .upload .label { position: relative; display: flex; align-items: center; justify-content: center; gap: 9px; }
-.edit-page .settings { padding-bottom: 120px; }
+.edit-page .settings, .list-page main.with-bar { padding-bottom: 130px; }
+.list-page .upload { left: 0; right: 0; width: min(100%, calc(620px + 2 * var(--gutter))); margin: 0 auto; }
 .toast.over-upload { bottom: calc(92px + env(safe-area-inset-bottom)); }
 
 /* The guided setup */

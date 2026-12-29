@@ -7,8 +7,8 @@ import { Terms, termsAccepted } from './Terms.tsx'
 import type { Gauge } from './useGauge.ts'
 import { Wheel } from './Wheel.tsx'
 
-/** Steps with a screen of their own. `look` and `edit` happen on the app's real pages. */
-export type StartStep = 'welcome' | 'terms' | 'wire' | 'power' | 'pair' | 'connect' | 'name' | 'use' | 'look' | 'edit' | 'done'
+/** Steps with a screen of their own. `look`, `edit` and `sensors` happen on the app's real pages. */
+export type StartStep = 'welcome' | 'terms' | 'wire' | 'power' | 'pair' | 'connect' | 'name' | 'use' | 'look' | 'edit' | 'sensor' | 'sensors' | 'done'
 const ORDER: StartStep[] = ['welcome', 'terms', 'wire', 'power', 'pair', 'connect', 'name', 'use']
 
 const USES: { value: SourceId; label: string; note: string }[] = [
@@ -16,6 +16,8 @@ const USES: { value: SourceId; label: string; note: string }[] = [
   { value: 'coolant_temp', label: 'Coolant temp', note: 'OBD2' }, { value: 'rpm', label: 'Engine RPM', note: 'OBD2' }, { value: 'speed', label: 'Speed', note: 'OBD2' },
   { value: 'fuel_pressure', label: 'Fuel pressure', note: 'sensor' }, { value: 'battery', label: 'Battery voltage', note: 'sensor or OBD2' },
 ]
+
+const fromCar = (s: SourceId) => USES.find((u) => u.value === s)?.note === 'OBD2'
 
 interface Props {
   step: StartStep
@@ -26,7 +28,7 @@ interface Props {
   again: boolean
   onUse: (source: SourceId) => void
   /** The last screen. */
-  done: { source: SourceId; sent: boolean; onSensors: () => void }
+  done: { source: SourceId; sent: boolean; sensors: boolean; onSensors: () => void }
 }
 
 export function Start({ step, go, gauge, onLeave, again, onUse, done }: Props) {
@@ -71,12 +73,17 @@ export function Start({ step, go, gauge, onLeave, again, onUse, done }: Props) {
       <p>Pick the main thing for this gauge. You can change it or add more later.</p>
       <Wheel label="What the gauge shows" value={use} options={USES} onChange={setUse} />
     </>, <button className="big" onClick={() => onUse(use)}>Continue</button>)
-    case 'done': return page(<ArtHello />, done.sent ? 'Your first gauge is ready' : 'Your first face is ready', <p>{done.sent
-      ? 'Until it knows where its reading comes from, it shows made-up numbers. Setting that up is the last step.'
-      : 'It is saved in My Faces. Connect your gauge when you have it, then tap Upload to gauge.'}</p>, <>
-      <button className="big" onClick={done.onSensors}>{USES.find((u) => u.value === done.source)?.note === 'OBD2' ? 'Set up OBD2' : 'Set up my sensor'}</button>
-      <button className="quiet" onClick={onLeave}>Later</button>
+    case 'sensor': return page(<ArtWire />, 'One last thing', <p>{fromCar(done.source)
+      ? 'Your gauge is showing made-up numbers right now. Let\'s have it read the real ones from your car.'
+      : 'Your gauge is showing made-up numbers right now. Let\'s tell it about your sensor.'}</p>, <>
+      <button className="big" onClick={done.onSensors}>{fromCar(done.source) ? 'Set up OBD2' : 'Set up my sensor'}</button>
+      <button className="quiet" onClick={() => go('done')}>Later</button>
     </>)
+    case 'done': return page(<ArtHello />, done.sent ? 'Your first gauge is ready' : 'Your first face is ready', <p>{!done.sent
+      ? 'It is saved in My Faces. Connect your gauge when you have it, then tap Upload to gauge.'
+      : done.sensors ? 'If it shows two dashes, it is not getting a reading yet. Check the wiring, and that the ignition is on. Compare it with a trusted gauge before you rely on it.'
+      : 'It shows made-up numbers until you set up its sensors. You find them under Gauges, in its settings.'}</p>,
+    <button className="big" onClick={onLeave}>Done</button>)
     default: return null
   }
 }

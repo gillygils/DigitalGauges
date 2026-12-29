@@ -12,9 +12,12 @@ export interface TourView {
   connected: boolean
   showing: boolean
   uploading: boolean
+  /** The connected gauge has the sensor setup as it is here. */
+  setupSaved: boolean
+  obd: boolean
 }
 
-interface Step {
+export interface Step {
   /** The `data-tour` block that stays bright. */
   at: string
   /** One choice in it that gets a ring. */
@@ -51,6 +54,17 @@ export const EDIT_STEPS: Step[] = [
   { at: 'colors', title: 'Or color it yourself', text: () => 'Every part has its own color, for day and for night. Change some if you like, or move on.' },
   { at: 'picture', title: 'Your own picture', text: () => 'Yes, your dog can be a gauge. Your car too. Maybe finish this first, though.', next: 'Later, good boy' },
   { at: 'upload', pick: 'upload', title: 'Put it on your gauge', text: (v) => v.uploading ? 'Here it goes. The gauge goes dark for a few seconds while it saves.' : 'That\'s your first face. Tap the white button to send it.', done: (v) => v.showing },
+]
+
+/** After the first upload, on the gauge's Sensors page. */
+export const SENSOR_STEPS: Step[] = [
+  { at: 'sensor-kind', pick: 'sensor-pick', title: 'Which sensor is it?', text: (v) => `Choose your ${name(v)} sensor. If it isn't in the list, pick My own sensor and enter its values later.` },
+  { at: 'try', pick: 'volts', title: 'See what it means', text: () => 'A sensor only sends a voltage. Slide it to see what the gauge would show. This does not move the real gauge.', done: (v) => v.swept > 0.45 },
+  { at: 'save', pick: 'save', title: 'Save it to the gauge', text: (v) => v.uploading ? 'Saving. The gauge goes dark for a moment.' : 'Now the gauge knows what to listen to. Tap the white button.', done: (v) => v.setupSaved },
+]
+export const OBD_STEPS: Step[] = [
+  { at: 'car', pick: 'obd', title: 'Listen to your car', text: (v) => `Your car already knows its ${name(v)}. Turn this on so the gauge can ask for it.`, done: (v) => v.obd },
+  { at: 'save', pick: 'save', title: 'Save it to the gauge', text: (v) => v.uploading ? 'Saving. The gauge goes dark for a moment.' : 'Tap the white button, and the gauge starts asking your car.', done: (v) => v.setupSaved },
 ]
 
 /** For someone setting up without a gauge. */
@@ -92,19 +106,20 @@ export function useSpotlight(at: string | null, pick?: string) {
       const stage = document.querySelector<HTMLElement>('.stage')
       if (stage?.contains(el) || getComputedStyle(el.closest('.upload') ?? el).position === 'fixed') return
       if (stage && getComputedStyle(stage).position === 'sticky') window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - stage.offsetHeight - (el === block ? 18 : 66), behavior })
-      else el.scrollIntoView({ block: 'center', behavior })
+      else if (stage) el.scrollIntoView({ block: 'center', behavior })
+      else window.scrollTo({ top: (block ?? el).getBoundingClientRect().top + window.scrollY - 30, behavior })
     }, 120)
     return () => clearTimeout(t)
   }, [at, pick])
 }
 
-export function Tour({ view, resetSweep, canLeave, onEnd }: { view: TourView; resetSweep: () => void; canLeave: boolean; onEnd: (finished: boolean) => void }) {
+export function Tour({ steps, view, resetSweep, canLeave, onEnd }: { steps: Step[]; view: TourView; resetSweep: () => void; canLeave: boolean; onEnd: (finished: boolean) => void }) {
   const [i, setI] = useState(0)
   const [stuck, setStuck] = useState(false)
   const start = useRef(view)
-  const step = EDIT_STEPS[i]
-  const last = i === EDIT_STEPS.length - 1
-  const noGauge = last && !view.connected && !view.uploading
+  const step = steps[i]
+  const last = i === steps.length - 1
+  const noGauge = step.at === 'upload' && !view.connected && !view.uploading
   /** Already true when the step began, so there is nothing to wait for. */
   const [before, setBefore] = useState(false)
   const done = !!step.done?.(view, start.current)
@@ -112,7 +127,7 @@ export function Tour({ view, resetSweep, canLeave, onEnd }: { view: TourView; re
 
   const next = () => {
     if (last) return onEnd(true)
-    const to = EDIT_STEPS[i + 1]
+    const to = steps[i + 1]
     // Compare the next step with how things are now.
     start.current = { ...view, swept: 0 }
     resetSweep()
@@ -138,7 +153,7 @@ export function Tour({ view, resetSweep, canLeave, onEnd }: { view: TourView; re
     <div className={last ? 'coach above' : 'coach'} role="dialog" aria-label={step.title} aria-live="polite">
       <div className="coach-top">
         <strong>{step.title}</strong>
-        <span>{i + 1} of {EDIT_STEPS.length}</span>
+        <span>{i + 1} of {steps.length}</span>
         {canLeave && <button className="quiet" onClick={() => onEnd(false)}>Exit</button>}
       </div>
       <p>{noGauge ? NO_GAUGE : step.text(view)}</p>

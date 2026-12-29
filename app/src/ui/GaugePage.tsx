@@ -1,5 +1,6 @@
-import { useState, type Dispatch, type ReactNode, type SetStateAction } from 'react'
-import { packSetup, setupTooBig, unpackSetup, type CarSetup } from '../sensors/setup.ts'
+import { useState, type ReactNode } from 'react'
+import { getSource } from '../gauge/sources.ts'
+import { getPreset, inputName, type CarSetup } from '../sensors/setup.ts'
 import { Section, Switch } from './fields.tsx'
 import { FIRST_VERSION, versionState } from '../link/version.ts'
 import { RELEASES } from './releases.ts'
@@ -7,29 +8,31 @@ import type { Owned } from '../link/owned.ts'
 import type { Gauge } from './useGauge.ts'
 
 /** One gauge's settings. Without a connection, only what the app keeps about it. */
-export function GaugePage({ gauge, mine, onForget, setup, setSetup, setupState, children }: {
-  gauge: Gauge; mine: Owned; onForget: () => void; setup: CarSetup; setSetup: Dispatch<SetStateAction<CarSetup>>; setupState: SetupState; children?: ReactNode
+export function GaugePage({ gauge, mine, onForget, onSensors, setupState, children }: {
+  gauge: Gauge; mine: Owned; onForget: () => void; onSensors: () => void; setupState: SetupState; children?: ReactNode
 }) {
-  const { info, busy, setupText, disconnect, act, setNote } = gauge
+  const { info, busy, disconnect, act } = gauge
   const [deleting, setDeleting] = useState<number | null>(null)
   const isHere = !!info && gauge.here?.id === mine.id
   const about = <NameSection key={mine.id} gauge={gauge} mine={mine} />
+  const setup = mine.setup
+  const sensors = <SensorsRow setup={setup} onOpen={onSensors} />
   const forget = <Section title={isHere ? 'Connection' : 'Forget this gauge'}>
-    {!isHere && <p className="hint">Connect to it to change what it shows, its sensor setup and its night colors.</p>}
+    {!isHere && <p className="hint">Connect to it to change what it shows, its night colors and demo readings.</p>}
     <div className="buttons">
       {isHere && <button className="btn" disabled={busy} onClick={disconnect}>Disconnect</button>}
       <button className="btn" disabled={busy} onClick={onForget}>Forget this gauge</button>
     </div>
     <p className="hint">Forgetting it only takes it off your list. The gauge itself does not change.</p>
   </Section>
-  if (!info || !isHere) return <main className="page">{about}{forget}</main>
+  if (!info || !isHere) return <main className="page">{about}{sensors}{forget}</main>
   const demo = setupState.demo
   return (
     <main className="page">
       {children}
       {about}
       <Section title="On the gauge">
-        {info.demo === undefined ? demo && <p className="hint">The gauge is in demo mode, so its readings are made up. Real ones start when it gets a sensor setup.</p> : null}
+        {info.demo === undefined ? demo && <p className="hint">The gauge is in demo mode, so its readings are made up. Real ones start when you save its sensors.</p> : null}
         {info.faces.length ? <ul className="on-gauge">
           {info.faces.map((f) => (
             <li key={f.slot}>
@@ -55,18 +58,26 @@ export function GaugePage({ gauge, mine, onForget, setup, setSetup, setupState, 
         <Switch label="Night colors" checked={info.night} onChange={(on) => act('', async (l) => { await l.night(on); return null })} />
       </Section>
 
-      <Section title="Sensor setup">
-        <p className="hint">{setupState.same ? 'The gauge has the setup from your Sensors tab.' : 'The setup on your Sensors tab is different from the one on the gauge.'}</p>
-        {!setupState.same && <div className="buttons">
-          <button className="btn" disabled={busy || setupTooBig(setup)} onClick={() => gauge.sendSetup(packSetup(setup))}>Send mine to the gauge</button>
-          {setupState.theirs && <button className="btn" disabled={busy} onClick={() => { setSetup(unpackSetup(setupText!)); setNote({ text: 'Copied the setup from the gauge to your Sensors tab.', bad: false }) }}>Use the one on the gauge</button>}
-        </div>}
-      </Section>
+      {sensors}
 
       <Program version={info.version} />
 
       {forget}
     </main>
+  )
+}
+
+/** What the gauge listens to, and the way to change it. */
+function SensorsRow({ setup, onOpen }: { setup: CarSetup | null; onOpen: () => void }) {
+  const list = setup?.sensors ?? []
+  return (
+    <Section title="Sensors">
+      {list.length || (setup && setup.car !== 'off') ? <dl className="from">
+        {list.map((s) => <div key={s.source}><dt>{getSource(s.source).name}</dt><dd>{getPreset(s.preset)?.name ?? 'My own sensor'}, input {inputName(s.input)}</dd></div>)}
+        {setup && setup.car !== 'off' && <div><dt>Car's OBD2 port</dt><dd>On</dd></div>}
+      </dl> : <p className="hint">Nothing set up yet, so this gauge has no real readings to show.</p>}
+      <div className="buttons"><button className="btn main" onClick={onOpen}>{list.length || (setup && setup.car !== 'off') ? 'Change sensors' : 'Set up sensors'}</button></div>
+    </Section>
   )
 }
 

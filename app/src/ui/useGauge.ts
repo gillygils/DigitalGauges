@@ -5,12 +5,25 @@ import { openUsb } from '../link/usb.ts'
 import { exportFace, faceName, faceProblem, olderGauge } from '../gauge/face.ts'
 import { onGauge, sentMark } from '../gauge/match.ts'
 import { decodeImage } from './decode.ts'
-import { meet, readOwned, type Owned } from '../link/owned.ts'
+import { firstSetup, meet, readOwned, writeOwned, type Owned } from '../link/owned.ts'
+import { emptySetup, packSetup, unpackSetup, type CarSetup } from '../sensors/setup.ts'
 import type { Stored } from './store.ts'
 
 const LOST = 'The connection to the gauge was lost. Connect again to continue.'
 
 const KEY = 'gauge-studio.gauges'
+/** Before each gauge had its own sensor setup, all of them shared this one. */
+const OLD_SETUP = 'gauge-studio.setup'
+/** Takes it out, so that only the first gauge to connect gets it. */
+function takeOldSetup(): CarSetup | null {
+  try {
+    const text = localStorage.getItem(OLD_SETUP)
+    localStorage.removeItem(OLD_SETUP)
+    return text ? unpackSetup(text) : null
+  } catch {
+    return null
+  }
+}
 const load = (): Owned[] => {
   try { return readOwned(localStorage.getItem(KEY)) } catch { return [] }
 }
@@ -29,6 +42,7 @@ export function useGauge() {
   const [setupText, setSetupText] = useState<string | null>(null)
   /** Every gauge the user has connected to, and which of them is connected now. */
   const [owned, setOwned] = useState(load)
+  const [listSaved, setListSaved] = useState(true)
   const [hereId, setHereId] = useState<string | null>(null)
   /** Just connected for the first time, so it could use a name. */
   const [met, setMet] = useState(false)
@@ -36,7 +50,7 @@ export function useGauge() {
   const ownedNow = useRef(owned)
   ownedNow.current = owned
   useEffect(() => {
-    try { localStorage.setItem(KEY, JSON.stringify(owned)) } catch { /* the list is only kept until the page closes */ }
+    try { localStorage.setItem(KEY, writeOwned(owned)); setListSaved(true) } catch { setListSaved(false) }
   }, [owned])
   const change = (id: string | null, patch: (g: Owned) => Partial<Owned>) => setOwned((all) => all.map((g) => (g.id === id ? { ...g, ...patch(g) } : g)))
   /** The face being sent or shown. */
@@ -70,7 +84,9 @@ export function useGauge() {
     setOwned(met.list)
     setHereId(met.id)
     setMet(met.isNew)
-    setSetupText(await l.readSetup().catch(() => null))
+    const text = await l.readSetup().catch(() => null)
+    setSetupText(text)
+    if (!met.list.find((g) => g.id === met.id)!.setup) change(met.id, () => ({ setup: firstSetup(text, takeOldSetup()) }))
     setInfo(found)
   }
 
@@ -200,12 +216,15 @@ export function useGauge() {
   }
   const forget = (id: string) => setOwned((all) => all.filter((g) => g.id !== id))
 
-  const sendSetup = (text: string) => act('Sending the sensor setup...', async (l, _i, progress) => {
+  const setSetup = (id: string, make: (s: CarSetup) => CarSetup) => change(id, (g) => ({ setup: make(g.setup ?? emptySetup()) }))
+  /** Puts the connected gauge's own setup on it. */
+  const sendSetup = () => act('Saving the sensors. The gauge goes dark for a moment.', async (l, _i, progress) => {
+    const text = packSetup(here?.setup ?? emptySetup())
     await l.sendSetup(text, progress)
     setSetupText(text)
-    return 'The gauge has your sensor setup.'
+    return `Saved the sensors on "${here?.name}".`
   })
 
-  return { met, greeted: () => setMet(false), owned, here, sent: here?.sent ?? {}, rename, forget, moving, setupText, showFace, sendSetup, info, locked, unlock, busy, progress, note, setNote, connect, disconnect, act }
+  return { listSaved, setSetup, met, greeted: () => setMet(false), owned, here, sent: here?.sent ?? {}, rename, forget, moving, setupText, showFace, sendSetup, info, locked, unlock, busy, progress, note, setNote, connect, disconnect, act }
 }
 export type Gauge = ReturnType<typeof useGauge>

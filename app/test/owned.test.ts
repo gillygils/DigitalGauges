@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { gaugeName } from '../src/link/link.ts'
-import { meet, readOwned } from '../src/link/owned.ts'
+import { addSensor, emptySetup, packSetup } from '../src/sensors/setup.ts'
+import { firstSetup, meet, readOwned, writeOwned } from '../src/link/owned.ts'
 
 test('each gauge is recognized again, also after its firmware is updated', () => {
   const a = meet([], {}, 'Gauge-AB12')
@@ -27,5 +28,21 @@ test('names fit the gauge, and damaged lists are ignored', () => {
   assert.equal(new TextEncoder().encode(gaugeName('é'.repeat(20))).length, 24)
   assert.equal(gaugeName(' \t '), '')
   assert.deepEqual(readOwned('{'), [])
-  assert.deepEqual(readOwned('[null,{"id":1},{"id":"a","key":"a","name":"A","sent":[]}]'), [{ id: 'a', key: 'a', name: 'A', face: null, sent: {} }])
+  assert.deepEqual(readOwned('[null,{"id":1},{"id":"a","key":"a","name":"A","sent":[]}]'), [{ id: 'a', key: 'a', name: 'A', face: null, sent: {}, setup: null }])
+})
+
+test('each gauge keeps its own sensors', () => {
+  const boost = addSensor(emptySetup(), 'boost'), oil = addSensor(emptySetup(), 'oil_pressure')
+  const list = [meet([], { id: 'A' }, 'a').list[0], meet([], { id: 'B' }, 'b').list[0]].map((g, i) => ({ ...g, setup: i ? oil : boost }))
+  const back = readOwned(writeOwned(list))
+  assert.deepEqual(back.map((g) => g.setup!.sensors[0].source), ['boost', 'oil_pressure'])
+  assert.equal(meet(back, { id: 'B' }, 'b').list[1].setup!.sensors[0].source, 'oil_pressure')
+})
+
+test('the setup from before goes to the first gauge, and later ones start from their own', () => {
+  const before = addSensor(emptySetup(), 'lambda'), onGauge = packSetup(addSensor(emptySetup(), 'boost'))
+  assert.equal(firstSetup(onGauge, before).sensors[0].source, 'lambda')
+  assert.equal(firstSetup(onGauge, null).sensors[0].source, 'boost')
+  assert.equal(firstSetup(onGauge, emptySetup()).sensors[0].source, 'boost')
+  assert.deepEqual(firstSetup(null, null), emptySetup())
 })

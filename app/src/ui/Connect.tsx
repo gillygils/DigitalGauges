@@ -38,7 +38,7 @@ export function ConnectPanel({ gauge, target, terms, onAccept }: { gauge: Gauge;
 }
 
 /** Opens over any page. Closes by itself once the gauge is connected. */
-export function ConnectSheet({ gauge, target, onClose }: { gauge: Gauge; target?: Owned; onClose: () => void }) {
+export function ConnectSheet({ gauge, target, onClose }: { gauge: Gauge; target?: Owned; onClose: (connected: boolean) => void }) {
   const [terms, setTerms] = useState(termsAccepted)
   // Another gauge can still be connected when this opens.
   const began = useRef(gauge.info)
@@ -47,10 +47,10 @@ export function ConnectSheet({ gauge, target, onClose }: { gauge: Gauge; target?
   close.current = onClose
   useEffect(() => {
     if (!info) began.current = null
-    else if (info !== began.current && !began.current) close.current()
+    else if (info !== began.current && !began.current) close.current(true)
   }, [info])
   return (
-    <Sheet title={!terms ? 'Before you connect' : gauge.locked ? 'Enter the code' : target ? `Connect to ${target.name}` : 'Connect to a gauge'} onClose={onClose}>
+    <Sheet title={!terms ? 'Before you connect' : gauge.locked ? 'Enter the code' : target ? `Connect to ${target.name}` : 'Connect to a gauge'} onClose={() => onClose(false)}>
       {target && terms && !gauge.locked && <p className="hint">Pick "{target.name}"{target.key.startsWith('Gauge-') && target.key !== target.name ? ` or "${target.key}"` : ''} in the list.</p>}
       <ConnectPanel gauge={gauge} target={target} terms={terms} onAccept={() => setTerms(true)} />
     </Sheet>
