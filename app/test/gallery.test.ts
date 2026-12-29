@@ -26,6 +26,8 @@ test('gallery names are clear', () => {
   assert.equal(galleryName(by('digital'), by('digital').faces[0], 'lambda'), 'AFR Solid')
   assert.equal(galleryName(by('tach'), by('tach').faces[0], 'boost'), 'Tach and Speed Arc')
   assert.equal(galleryName(by('pair'), by('pair').faces[0], 'boost'), 'Boost and AFR')
+  assert.equal(galleryName(by('character'), by('character').faces[0], 'oil_pressure'), 'Oil Meter')
+  assert.equal(galleryName(by('engine'), by('engine').faces[0], 'boost'), 'Twin Needle')
   for (const c of GALLERY) assert.equal(new Set(c.faces.map((f) => f.id)).size, c.faces.length)
 })
 
