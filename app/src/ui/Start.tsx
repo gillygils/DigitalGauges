@@ -63,7 +63,7 @@ export function Start({ step, go, gauge, onLeave, again, onUse, done }: Props) {
     case 'terms': return page(null, 'Before you start', <Terms onAccept={() => (skipping ? onLeave() : go('wire'))} />, null)
     case 'wire': return page(<ArtWire />, 'Connect the cables', <p>With the car switched off, connect your gauge to its power and sensors. Follow the wiring guide that came with it.</p>, next('power', "It's connected"))
     case 'power': return page(<ArtPower />, 'Switch it on', <p>Park somewhere safe and turn the ignition on. You don't need to start the engine. The gauge's screen lights up.</p>, next('pair', "It's on"))
-    case 'pair': return page(<ArtPair />, 'Bring your phone close', <p>Turn on Bluetooth on your phone. The gauge can be found for 3 minutes after it starts. If that runs out, switch it off and on again.</p>, next(info ? 'name' : 'connect', "I'm ready"))
+    case 'pair': return page(<ArtPair />, 'Bring your phone close', <p>Turn on Bluetooth on your phone. A new gauge waits for you, with "Open the app to set me up" on its screen. If you can't find it later, switch it off and on again.</p>, next(info ? 'name' : 'connect', "I'm ready"))
     case 'connect': return page(null, gauge.locked ? 'Enter the code' : 'Connect to your gauge',
       <><p>{gauge.locked ? 'This makes sure nobody else can change your gauge.' : 'Tap connect and pick your gauge from the list. It then shows a 6-digit code on its screen.'}</p><ConnectPanel gauge={gauge} terms onAccept={() => {}} /></>,
       <button className="quiet" onClick={() => go('use')}>I don't have my gauge with me</button>)

@@ -31,7 +31,7 @@ export function ConnectPanel({ gauge, target, terms, onAccept }: { gauge: Gauge;
       {hasBluetooth() && <button className="btn main" disabled={busy} onClick={() => connect('bluetooth', target?.key)}>Connect by Bluetooth</button>}
       {hasUsb() && <button className={hasBluetooth() ? 'btn' : 'btn main'} disabled={busy} onClick={() => connect('usb')}>Connect by USB</button>}
     </div>}
-    {hasBluetooth() ? <p className="hint">The gauge can be found by Bluetooth for 3 minutes after it starts. If it is not in the list, restart it and stay close.</p>
+    {hasBluetooth() ? <p className="hint">Stay close to the gauge. If it is not in the list, switch it off and on. It can then be found for 3 minutes.</p>
       : <p className="hint">This browser cannot use Bluetooth. On an iPhone or iPad, open this page in the free <a href={BLUEFY} target="_blank" rel="noreferrer">Bluefy browser</a>. On Android or a computer, use Chrome.</p>}
     {message}
   </>

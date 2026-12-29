@@ -239,10 +239,10 @@ done and tested against the firmware's own link code. The firmware side is built
 - **Safety:** each new Bluetooth connection is locked until the user types the 6-digit code on the gauge's
   screen. `@HELLO` answers `@LOCKED`, and the app sends `@CODE <digits>`. The radio link itself is not encrypted.
 
-### Names, asked of the firmware
+### Names, in firmware 1.2.0
 
-`@GAUGE` should have `id`, which never changes for a board, and `name`. `@NAME <1 to 24 bytes>` renames it and answers
-`@DONE`, and the Bluetooth list then shows the new name. Until a gauge has these, the app keeps the name itself and
+`@GAUGE` has `id`, which never changes for a board, and `name`. `@NAME <1 to 24 bytes>` renames it and answers
+`@DONE`, and the Bluetooth list then shows the new name. With older firmware, the app keeps the name itself and
 tells gauges apart by their default Bluetooth name, `Gauge-XXXX`.
 
 ### Disclaimer
