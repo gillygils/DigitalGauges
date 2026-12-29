@@ -31,6 +31,8 @@ the finished files in `dist/`.
 - Sensors page: what is wired to the gauge and what each voltage means, with ready-made sensors,
   your own points or formula, a simulated voltage, and which readings come from OBD2.
   It saves the car setup file that the gauge firmware reads
+- Gauge page: connect by Bluetooth or USB, send the design and the sensor setup, and choose what the
+  gauge shows. Bluetooth asks for the code on the gauge's screen. Not yet tried on a real gauge
 - Simulated values, automatic sweep, lost sensor, and an actual-size view
 - Readability warnings, undo and redo, automatic saving in the browser
 - Several named designs. Save one or all to a `.dgproj` file, and open it on another device
@@ -38,8 +40,7 @@ the finished files in `dist/`.
 ## Not built yet
 
 - The tach and speed scene
-- Reading live voltages from the gauge, and sending the sensor setup to it
-- Making the face file and sending it to the gauge
+- Reading live voltages from the gauge
 - iOS and Android apps
 
 ## Code
@@ -48,6 +49,7 @@ the finished files in `dist/`.
 | --- | --- |
 | `src/gauge` | Readings, scene settings, parts, design files, layout, drawing and checks. No interface code |
 | `src/sensors` | Sensor setup: ready-made sensors, volts to values, the setup file |
+| `src/link` | Talking to the gauge over Bluetooth and USB |
 | `src/ui` | The editor screens |
 | `test` | Tests for `src/gauge` and for saving |
 

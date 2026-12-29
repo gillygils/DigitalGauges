@@ -1,8 +1,10 @@
 // Saving and opening files. The phone apps will swap in their own versions.
 
-/** Hands a text file to the browser, which puts it in Downloads or asks where. */
-export function saveTextFile(name: string, text: string): void {
-  const url = URL.createObjectURL(new Blob([text], { type: 'application/octet-stream' }))
+/** Hands a file to the browser, which puts it in Downloads or asks where. */
+export const saveTextFile = (name: string, text: string): void => saveBytes(name, new TextEncoder().encode(text))
+
+export function saveBytes(name: string, bytes: Uint8Array): void {
+  const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: 'application/octet-stream' }))
   const a = document.createElement('a')
   a.href = url
   a.download = name
