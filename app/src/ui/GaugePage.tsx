@@ -21,8 +21,9 @@ interface Props {
 }
 
 export function GaugePage({ gauge, name, scene, image, setup, setSetup }: Props) {
-  const { info, busy, progress, note, setNote, connect, disconnect, act } = gauge
+  const { info, locked, unlock, busy, progress, note, setNote, connect, disconnect, act } = gauge
   const [deleting, setDeleting] = useState<number | null>(null)
+  const [code, setCode] = useState('')
   const loading = !!scene.image && !image
   const problem = faceProblem(scene)
   const onGauge = faceName(name)
@@ -45,15 +46,23 @@ export function GaugePage({ gauge, name, scene, image, setup, setSetup }: Props)
 
   return (
     <main className="sensors">
-      <Section title={info ? 'Connected' : 'Connect to the gauge'}>
+      <Section title={info ? 'Connected' : locked ? 'Enter the code' : 'Connect to the gauge'}>
         {info ? <div className="buttons">
           <button className="btn" disabled={busy} onClick={disconnect}>Disconnect</button>
-        </div> : <>
+        </div> : locked ? <form className="code" onSubmit={(e) => { e.preventDefault(); unlock(code); setCode('') }}>
+          <label htmlFor="code">Type the 6 digits on the gauge's screen. They last one minute.</label>
+          <input id="code" value={code} inputMode="numeric" autoComplete="off" autoFocus placeholder="000000"
+            onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))} />
+          <div className="buttons">
+            <button className="btn main" disabled={busy || code.length !== 6}>Unlock</button>
+            <button type="button" className="btn" disabled={busy} onClick={() => { setCode(''); disconnect() }}>Cancel</button>
+          </div>
+        </form> : <>
           {(hasBluetooth() || hasUsb()) && <div className="buttons">
             {hasBluetooth() && <button className="btn" disabled={busy} onClick={() => connect('bluetooth')}>Connect by Bluetooth</button>}
             {hasUsb() && <button className="btn" disabled={busy} onClick={() => connect('usb')}>Connect by USB</button>}
           </div>}
-          {hasBluetooth() ? <p className="hint">Turn the gauge on and stay close to it. Bluetooth needs gauge firmware that supports it.</p>
+          {hasBluetooth() ? <p className="hint">The gauge can be found by Bluetooth for 3 minutes after it starts. If it is not in the list, restart it and stay close.</p>
             : <p className="hint">This browser cannot use Bluetooth. On an iPhone or iPad, open this page in the free <a href={BLUEFY} target="_blank" rel="noreferrer">Bluefy browser</a>. On Android or a computer, use Chrome.</p>}
         </>}
         {note && <p className={note.bad ? 'error' : 'hint'} role={note.bad ? 'alert' : 'status'}>{note.text}</p>}

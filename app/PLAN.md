@@ -224,7 +224,8 @@ The firmware has no receiver yet. Until it does, the app saves the `.dgf` file o
 
 The web page cannot reach a gauge over Wi-Fi: browsers block an `https` page from talking to a plain
 `http` device. Bluetooth works from the page, in Bluefy on an iPhone and Chrome elsewhere. The app side is
-done and tested against the firmware's own link code. The firmware side is **not built yet**. It needs:
+done and tested against the firmware's own link code. The firmware side is built, not yet tried on hardware
+(firmware README, "Wireless"):
 
 - **Service:** Nordic UART, `6e400001-b5a3-f393-e0a9-e50e24dcca9e`, and its id in the advertisement, because the
   app looks for it. The app writes to `6e400002-...` (allow write and write without response) and gets
@@ -235,8 +236,8 @@ done and tested against the firmware's own link code. The firmware side is **not
 - **Packed faces:** if `@GAUGE` has `"deflate": true`, the app sends `@SENDZ <packed bytes> <crc32 of packed, hex>
   <unpacked bytes>` instead of `@SEND`. The data is raw deflate, with the same blocks and answers. A face of
   about 940 kB packs to 16 to 34 kB.
-- **Safety:** nobody nearby should be able to change a gauge in a car, so pairing or a short connection window
-  is needed before it is sold. Undecided.
+- **Safety:** each new Bluetooth connection is locked until the user types the 6-digit code on the gauge's
+  screen. `@HELLO` answers `@LOCKED`, and the app sends `@CODE <digits>`. The radio link itself is not encrypted.
 
 ## Face file, draft 1
 
@@ -384,7 +385,7 @@ use another 921,600. Together that is about 1.8 MB of the 8 MB.
 2. Sensor setup screen **(done)**, four-reading scene **(done)**, Build your own **(done)**, day and night **(done)**,
    readability checks **(done)**, project saving **(done)**, tach and speed scene, gradient backgrounds.
 3. `.dgf` export **(done)**. The firmware's own reader and drawing code were used to check it.
-4. USB sending **(done)**, and Bluetooth sending **(app side done)**.
+4. USB sending **(done)**, and Bluetooth sending **(built, not tried on hardware)**.
 5. The iOS and Android apps.
 
 Test the first exported face on the real screen before adding more styles.

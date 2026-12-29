@@ -32,7 +32,7 @@ the finished files in `dist/`.
   your own points or formula, a simulated voltage, and which readings come from OBD2.
   It saves the car setup file that the gauge firmware reads
 - Gauge page: connect by Bluetooth or USB, send the design and the sensor setup, and choose what the
-  gauge shows. Bluetooth waits for gauge firmware that supports it ([PLAN.md](PLAN.md))
+  gauge shows. Bluetooth asks for the code on the gauge's screen. Not yet tried on a real gauge
 - Simulated values, automatic sweep, lost sensor, and an actual-size view
 - Readability warnings, undo and redo, automatic saving in the browser
 - Several named designs. Save one or all to a `.dgproj` file, and open it on another device

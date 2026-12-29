@@ -170,6 +170,10 @@ main.sensors { display: block; width: 100%; max-width: calc(620px + 2 * var(--gu
 
 /* Gauge: sending designs. */
 .btn.main { background: #fff; color: #000; }
+.code { display: grid; gap: 14px; }
+.code label { font-weight: 400; }
+.code input { width: 100%; height: 64px; border: 0; border-radius: 16px; background: var(--surface); text-align: center; font-size: 2rem; font-weight: 600; letter-spacing: 0.3em; text-indent: 0.3em; font-variant-numeric: tabular-nums; -webkit-user-select: text; user-select: text; }
+.code input::placeholder { color: var(--track); }
 progress { -webkit-appearance: none; appearance: none; width: 100%; height: 6px; border: 0; border-radius: 3px; overflow: hidden; background: var(--track); }
 progress::-webkit-progress-bar { background: var(--track); }
 progress::-webkit-progress-value { background: #fff; }

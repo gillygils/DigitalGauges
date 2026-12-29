@@ -35,6 +35,11 @@ export async function deflate(bytes: Uint8Array): Promise<Uint8Array> {
   return new Uint8Array(await new Response(packed).arrayBuffer())
 }
 
+/** The gauge shows a code on its screen, and answers nothing until it gets it. */
+export class LockedError extends Error {
+  constructor() { super('The gauge is waiting for the code on its screen.') }
+}
+
 export class GaugeLink {
   private readonly pipe: Pipe
   private waiting: Waiting | null = null
@@ -118,7 +123,8 @@ export class GaugeLink {
   }
 
   private async askInfo(ms?: number): Promise<GaugeInfo> {
-    const line = await this.ask('@HELLO', ['@GAUGE'], ms)
+    const line = await this.ask('@HELLO', ['@GAUGE', '@LOCKED'], ms)
+    if (line === '@LOCKED') throw new LockedError()
     try {
       return JSON.parse(line.slice(7))
     } catch {
@@ -128,19 +134,22 @@ export class GaugeLink {
 
   info = () => this.turn(() => this.askInfo())
 
-  /** Says hello until the gauge answers. Opening a USB port can restart it. */
-  hello = (tries: number) => this.turn(async () => {
+  /** Says hello until the gauge answers. Opening a USB port can restart it. Throws a LockedError if it wants its code. */
+  hello = (tries: number, ms = 1500) => this.turn(async () => {
     await this.pipe.write(new TextEncoder().encode('\n'))
     for (let i = 1; ; i++) {
       try {
-        const info = await this.askInfo(1500)
+        const info = await this.askInfo(ms)
         if (info.link < 2 || info.format !== 1) throw new RangeError('The gauge and the app are different versions. Update the gauge program.')
         return info
       } catch (e) {
-        if (this.closed || i >= tries || e instanceof RangeError) throw e
+        if (this.closed || i >= tries || e instanceof RangeError || e instanceof LockedError) throw e
       }
     }
   })
+
+  /** Sends the code from the gauge's screen. After a wrong one the gauge hangs up. */
+  unlock = (code: string) => this.turn(() => this.ask(`@CODE ${code}`, ['@UNLOCKED']))
 
   show = (slot: number) => this.turn(() => this.ask(`@SHOW ${slot}`, ['@DONE'], 10000))
   remove = (slot: number) => this.turn(() => this.ask(`@DELETE ${slot}`, ['@DONE'], 20000))

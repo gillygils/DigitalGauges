@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { inflateRawSync } from 'node:zlib'
 import { crc32 } from '../src/gauge/crc.ts'
-import { GaugeLink, type GaugeInfo, type Pipe } from '../src/link/link.ts'
+import { GaugeLink, LockedError, type GaugeInfo, type Pipe } from '../src/link/link.ts'
 
 /** A pretend gauge that follows the firmware's messages. */
 function fakeGauge(o: { deflate?: boolean; damage?: number[]; piece?: number; answer?: (line: string) => string | null } = {}) {
@@ -104,4 +104,22 @@ test('refusals, old programs, silence and lost connections are explained', async
   await assert.rejects(link.show(0), /not connected/)
   assert.equal(closed, 1)
   await assert.rejects(new GaugeLink(g.pipe).sendFace(face, { maxBytes: 10 } as GaugeInfo, () => {}), /too big/)
+})
+
+test('a locked gauge asks for its code once, then works', async () => {
+  let locked = true, hellos = 0
+  const g = fakeGauge({ answer: (line) => {
+    if (line === '@HELLO') hellos++
+    if (line === '@CODE 012345') { locked = false; return '@UNLOCKED' }
+    if (line.startsWith('@CODE')) return '@ERROR that is not the code on the gauge'
+    if (!locked) return null
+    return line === '@HELLO' ? '@LOCKED\n@ERROR the gauge is waiting for the code on its screen' : line ? '@ERROR locked' : null
+  } })
+  const link = new GaugeLink(g.pipe)
+  await assert.rejects(link.hello(3), LockedError)
+  assert.equal(hellos, 1)
+  await new Promise((r) => setTimeout(r, 10))
+  await assert.rejects(link.unlock('999999'), /not the code/)
+  await link.unlock('012345')
+  assert.equal((await link.hello(1)).link, 2)
 })
