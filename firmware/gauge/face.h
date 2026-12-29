@@ -23,6 +23,13 @@ static const int SOURCE_COUNT = 8;
 
 enum ElementType : uint8_t { NEEDLE, ARC, NUMBER, ALERT, NO_DATA };
 
+// How a bar shows a zone color. The app calls it "warn".
+enum WarnStyle : uint8_t {
+  WARN_WHOLE,  // the whole bar changes at once
+  WARN_PAST,   // only the part of the bar inside the zone has its color
+  WARN_FADE,   // the whole bar changes over a quarter of a second
+};
+
 struct ColorPair {
   uint16_t c[2];  // day, night
 };
@@ -62,6 +69,8 @@ struct Element {
   ColorPair capColor, capInnerColor;
   float rInner, rOuter, gap, marker;
   int segments;
+  WarnStyle warn;
+  float pastFrom[MAX_ZONES], pastTo[MAX_ZONES];  // for WARN_PAST: each zone in degrees along the sweep, empty if from >= to
   // Number, alert and no-data mark
   int x, y, align, decimals;
   DigitFont font;
@@ -262,6 +271,27 @@ class FaceReader {
     if (e.sweepDeg == 0) fail("sweepDeg must not be zero");
   }
 
+  // Works out where each zone lies along a bar. A zone that starts at or below `min`
+  // is a low warning. The bar always passes through it, so it is left out here and
+  // colors the whole bar while the reading is in it.
+  static void placeZones(Element &e) {
+    float sweep = fabsf(e.sweepDeg), perUnit = sweep / (e.max - e.min);
+    for (int i = 0; i < e.zoneCount; i++) {
+      const Zone &z = e.zones[i];
+      float from = (z.from - e.min) * perUnit, to = (fminf(z.to, e.max) - e.min) * perUnit;
+      if (z.to >= e.max) to = sweep + 90;  // past the soft end
+      if (z.from <= e.min || from >= sweep) from = to = 0;
+      if (e.segments && to > from) {
+        // A piece is never split. It belongs to the zone if its middle does.
+        float each = sweep / e.segments;
+        from = ceilf(from / each - 0.5f) * each;
+        if (z.to < e.max) to = ceilf(to / each - 0.5f) * each;
+      }
+      e.pastFrom[i] = from;
+      e.pastTo[i] = to;
+    }
+  }
+
   void element(const cJSON *o, const Face &face, Element &e) {
     const char *type = str(o, "type"), *channel = str(o, "channel");
     e.channel = -1;
@@ -300,6 +330,12 @@ class FaceReader {
         e.gap = num(look, "gap", 0, 90, 0);
         e.marker = num(look, "marker", 0, 180, 0);
       }
+      const cJSON *warn = get(o, "warn");
+      const char *style = cJSON_IsString(warn) ? warn->valuestring : "";
+      // A marker is too short to show part of itself in another color.
+      if (!strcmp(style, "past") && e.marker == 0) e.warn = WARN_PAST;
+      else if (!strcmp(style, "fade")) e.warn = WARN_FADE;
+      if (!error[0]) placeZones(e);
     } else if (!strcmp(type, "number")) {
       e.type = NUMBER;
       e.x = (int)lroundf(num(o, "x", -SCREEN, SCREEN * 2));

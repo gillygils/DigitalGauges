@@ -34,6 +34,7 @@ struct PartState {
   char text[16];
   int x0, x1;        // number
   float from, to;    // arc: lit range in degrees along the sweep
+  bool whole;        // arc: one color all along, even with WARN_PAST
 };
 
 // Where every pixel of a bar lies, worked out once when the face loads. Doing that sum
@@ -76,6 +77,7 @@ class FaceDrawer {
     }
     memset(alertOn, 0, sizeof alertOn);
     for (float &s : shown) s = NAN;
+    for (Fade &f : fades) f = {0, 0, 1e9f};
     numberAge = 1e9f;
   }
 
@@ -93,7 +95,7 @@ class FaceDrawer {
       latest[i] = v;
       if (newNumbers || isnan(v) || isnan(printed[i])) printed[i] = v;
     }
-    for (int i = 0; i < face->elementCount; i++) place(i);
+    for (int i = 0; i < face->elementCount; i++) place(i, ms);
   }
 
   void drawAll(uint16_t *out, int buffer) {
@@ -173,19 +175,42 @@ class FaceDrawer {
     return -1;
   }
 
-  void place(int i) {
+  struct Fade {
+    uint16_t from, to;
+    float ms;  // since it began
+  };
+  Fade fades[MAX_ELEMENTS];
+
+  // Moves to a new color in a few steps, because each step redraws the whole bar.
+  static uint16_t fadeColor(Fade &f, uint16_t target, float ms) {
+    const float STEP_MS = 50;
+    const int STEPS = 5;
+    int before = f.ms >= STEP_MS * STEPS ? STEPS : (int)(f.ms / STEP_MS);
+    if (target != f.to) f = {blend565(f.from, f.to, before * 32 / STEPS), target, 0};
+    f.ms += ms;
+    int step = f.ms >= STEP_MS * STEPS ? STEPS : (int)(f.ms / STEP_MS);
+    return blend565(f.from, f.to, step * 32 / STEPS);
+  }
+
+  void place(int i, float ms) {
     const Element &e = face->elements[i];
     PartState &s = wanted[i];
     float v = latest[e.channel];
     bool none = isnan(v);
     s.color = e.color.c[theme];
     float judged = e.type == NUMBER ? printed[e.channel] : v;
+    s.whole = true;
+    bool past = e.type == ARC && e.warn == WARN_PAST;
+    if (past) s.whole = false;
     if (!none)
       for (int z = 0; z < e.zoneCount; z++)
         if (judged >= e.zones[z].from && judged <= e.zones[z].to) {
+          if (past && e.zones[z].from > e.min) continue;  // blendArc() colors this part
           s.color = e.zones[z].color.c[theme];
+          s.whole = true;
           break;
         }
+    if (e.type == ARC && e.warn == WARN_FADE) s.color = fadeColor(fades[i], s.color, none ? 1e9f : ms);
     s.visible = true;
 
     if (e.type == NEEDLE) {
@@ -258,8 +283,9 @@ class FaceDrawer {
   void needleChanges(uint16_t *out, const Element &, const PartState &was, const PartState &now);
 
   void arcChanges(uint16_t *out, const Element &e, const ArcMap &map, const PartState &was, const PartState &now) {
-    if (was.color == now.color && was.from == now.from && was.to == now.to) return;
-    bool sameColor = was.color == now.color && !e.marker;
+    bool recolored = was.color != now.color || was.whole != now.whole;
+    if (!recolored && was.from == now.from && was.to == now.to) return;
+    bool sameColor = !recolored && !e.marker;
     if (sameColor) {
       // Only the part between the old and new end changed.
       arcBoxes(out, e, fminf(was.to, now.to), fmaxf(was.to, now.to));
@@ -474,8 +500,19 @@ void IRAM_ATTR FaceDrawer::blendArc(const Element &e, const ArcMap &m, const Par
       int soft = (int)((end * sqrtf(dx * dx + dy * dy) * 0.01745329252f + 0.5f) * 32);
       if (soft < alpha) alpha = soft;
     }
-    if (alpha >= 32) row[x] = s.color;
-    else if (alpha > 0) row[x] = blend565(row[x], s.color, alpha);
+    uint16_t color = s.color;
+    if (!s.whole)
+      for (int z = 0; z < e.zoneCount; z++) {
+        float a = at * 0.01f - 180 - e.pastFrom[z], b = e.pastTo[z] - e.pastFrom[z] - a;
+        if (a < -near || b < -near || e.pastTo[z] <= e.pastFrom[z]) continue;
+        // Soft where the color changes, like the bar's own ends.
+        float dx = x - e.cx, share = a > near && b > near ? 1 : fminf(a, b) * sqrtf(dx * dx + dy * dy) * 0.01745329252f + 0.5f;
+        if (share >= 1) color = e.zones[z].color.c[theme];
+        else if (share > 0) color = blend565(color, e.zones[z].color.c[theme], (int)(share * 32));
+        break;
+      }
+    if (alpha >= 32) row[x] = color;
+    else if (alpha > 0) row[x] = blend565(row[x], color, alpha);
   }
 }
 
