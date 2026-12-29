@@ -2,6 +2,7 @@
 //   g++ -fsanitize=address,undefined -I<cjson> -I../gauge face_test.cpp <cjson>/cJSON.c -o face_test
 //   ./face_test ../faces [folder with previews from make_samples.mjs]
 #include <stdlib.h>
+#include <algorithm>
 #include <string>
 #include <vector>
 #include "draw.h"
@@ -145,9 +146,11 @@ static void survivesDamage(const std::string &id, const std::vector<uint8_t> &go
 }
 
 // The same face with every bar's warning style changed.
-static std::vector<uint8_t> withWarn(const std::vector<uint8_t> &f, const std::string &style) {
+static std::vector<uint8_t> withWarn(const std::vector<uint8_t> &f, const std::string &style, const char *zones = nullptr) {
   uint32_t at = read32(&f[16]), len = read32(&f[20]), assets = read32(&f[24]);
   std::string text((const char *)&f[at], len);
+  if (zones)
+    for (size_t p = 0; (p = text.find("\"zones\":[]", p)) != std::string::npos; p += 9) text.replace(p, 10, std::string("\"zones\":") + zones);
   const std::string mark = "\"type\":\"arc\",";
   for (size_t p = 0; (p = text.find(mark, p)) != std::string::npos; p += mark.size() + 1)
     text.insert(p, "\"warn\":\"" + style + "\","), p += style.size() + 9;
@@ -210,6 +213,44 @@ static void warnStyles(const std::string &dir, const char *saveTo) {
   }
 }
 
+// Three color ranges that meet, on a bar with pieces and on a solid one.
+static void colorBands(const std::string &dir, const char *saveTo) {
+  const char *zones = "[{\"from\":-1e9,\"to\":50,\"color\":{\"day\":\"#0000FF\"}},{\"from\":50,\"to\":100,\"color\":{\"day\":\"#00FF00\"}},"
+                      "{\"from\":100,\"to\":1e9,\"color\":{\"day\":\"#FF0000\"}}]";
+  static Face face;
+  static FaceDrawer d;
+  for (int solid = 0; solid < 2; solid++) {
+    std::string id = solid ? "bands solid" : "bands";
+    std::vector<uint8_t> f = withWarn(load(dir + "/speed.dgf"), "bands", zones);
+    if (solid) {  // blank out the pieces
+      std::string look = "\"segments\"";
+      auto p = std::search(f.begin(), f.end(), look.begin(), look.end());
+      p[1] = 'x';
+      setCrc(f);
+    }
+    const char *error = FaceReader().read(f.data(), f.size(), face);
+    if (error) printf("%s\n", error);
+    check(!error, "refused color ranges", id);
+    if (error) continue;
+    partialEqualsFull(id, face);
+    const Element *bar = nullptr;
+    for (int i = 0; i < face.elementCount; i++)
+      if (face.elements[i].type == ARC) bar = &face.elements[i];
+    float v[] = {233, 0, 0, 0, 1, 0, 0, 14};  // about 145 mph
+    d.setFace(&face);
+    d.update(v, 1000, false);
+    d.drawAll(full, 0);
+    if (saveTo) savePpm(std::string(saveTo) + (solid ? "/bands1.ppm" : "/bands0.ppm"), full);
+    check(countColor(full, 0x001F) > 3000 && countColor(full, 0x07E0) > 3000 && countColor(full, 0xF800) > 3000, "a range is missing", id);
+    // The bar's own color must not show anywhere, not even as a thin line between ranges.
+    check(countColor(full, bar->color.c[0]) == 0, "the normal color shows between ranges", id);
+    v[0] = 48;  // 30 mph, so only the first range is lit
+    d.update(v, 1000, false);
+    d.drawAll(full, 0);
+    check(countColor(full, 0x07E0) == 0, "an unlit range has its color", id);
+  }
+}
+
 int main(int argc, char **argv) {
   for (std::string id : {"boost", "tach", "speed", "four", "mixed"}) {
     std::vector<uint8_t> file = load(std::string(argv[1]) + "/" + id + ".dgf");
@@ -224,6 +265,7 @@ int main(int argc, char **argv) {
     survivesDamage(id, file);
   }
   warnStyles(argv[1], argc > 2 ? argv[2] : nullptr);
+  colorBands(argv[1], argc > 2 ? argv[2] : nullptr);
   printf(failures ? "%d FAILED\n" : "all passed\n", failures);
   return failures != 0;
 }
