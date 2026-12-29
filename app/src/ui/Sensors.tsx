@@ -85,7 +85,7 @@ export function Sensors({ setup, setSetup, saved }: { setup: CarSetup; setSetup:
         </div>
         {note && <p className={note.bad ? 'error' : 'hint'} role={note.bad ? 'alert' : 'status'}>{note.text}</p>}
         {setupTooBig(setup) && <p className="error" role="alert">This setup is too big for the gauge. Use fewer points.</p>}
-        <p className="hint">A backup, and a way to move the setup to another device. The app cannot send it to the gauge yet.</p>
+        <p className="hint">A backup, and a way to move the setup to another device. Send it to the gauge on the Gauge page.</p>
       </Section>
     </main>
   )

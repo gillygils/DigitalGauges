@@ -7,12 +7,15 @@ import { Settings } from './Settings.tsx'
 import { Stage } from './Stage.tsx'
 import { useImage } from './images.ts'
 import { useSetup } from './useSetup.ts'
+import { GaugePage } from './GaugePage.tsx'
+import { useGauge } from './useGauge.ts'
 import { useScene } from './useScene.ts'
 
 export function App() {
   const { id, name, load, rename, scene, edit, saved, undo, redo, canUndo, canRedo } = useScene()
-  const [page, setPage] = useState<'design' | 'sensors'>('design')
+  const [page, setPage] = useState<'design' | 'sensors' | 'gauge'>('design')
   const car = useSetup()
+  const gauge = useGauge()
   const [listing, setListing] = useState(false)
   const [theme, setTheme] = useState<Theme>('day')
   const [picked, setPicked] = useState(0)
@@ -54,12 +57,13 @@ export function App() {
   }
 
   return (
-    <div className={`app ${page}-page`}>
+    <div className={`app ${page === 'design' ? 'design-page' : 'sensors-page'}`}>
       <header>
-        <h1>Gauge Studio<small>{page === 'design' ? name : 'Your car'}</small></h1>
+        <h1>Gauge Studio<small>{page === 'sensors' ? 'Your car' : name}</small></h1>
         <nav className="segmented" aria-label="Pages">
           <button aria-current={page === 'design' ? 'page' : undefined} onClick={() => go('design')}>Design</button>
           <button aria-current={page === 'sensors' ? 'page' : undefined} onClick={() => go('sensors')}>Sensors</button>
+          <button aria-current={page === 'gauge' ? 'page' : undefined} onClick={() => go('gauge')}>Gauge</button>
         </nav>
         {page === 'design' && <div className="buttons">
           <button className="round" aria-label="Undo" title="Undo" onClick={undo} disabled={!canUndo}>
@@ -72,7 +76,8 @@ export function App() {
         </div>}
       </header>
       {!saved && <p className="banner" role="alert">This design could not be saved in the browser. It will be lost when you close the page. Open Designs and save it to a file.</p>}
-      {page === 'sensors' ? <Sensors {...car} /> : <main>
+      {page === 'sensors' ? <Sensors {...car} />
+        : page === 'gauge' ? <GaugePage gauge={gauge} name={name} scene={scene} image={image} setup={car.setup} setSetup={car.setSetup} /> : <main>
         <Stage scene={scene} image={image} theme={theme} onTheme={setTheme} selected={selected} onSelect={setPicked}
           part={part} onPart={pickPart} edit={edit} />
         <Settings scene={scene} image={image} theme={theme} edit={edit} selected={selected} onSelect={setPicked}

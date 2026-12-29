@@ -168,6 +168,20 @@ main.sensors { display: block; width: 100%; max-width: calc(620px + 2 * var(--gu
 .from div { display: flex; justify-content: space-between; gap: 16px; padding: 11px 0; border-top: 1px solid var(--line); }
 .from dd { color: var(--muted); font-weight: 400; text-align: right; }
 
+/* Gauge: sending designs. */
+.btn.main { background: #fff; color: #000; }
+progress { -webkit-appearance: none; appearance: none; width: 100%; height: 6px; border: 0; border-radius: 3px; overflow: hidden; background: var(--track); }
+progress::-webkit-progress-bar { background: var(--track); }
+progress::-webkit-progress-value { background: #fff; }
+progress::-moz-progress-bar { background: #fff; }
+.send { display: flex; align-items: center; gap: 18px; }
+.send canvas { flex: none; width: 96px; height: 96px; border-radius: 50%; box-shadow: 0 0 0 1px var(--track); }
+.send h3 { overflow-wrap: anywhere; }
+.on-gauge { list-style: none; }
+.on-gauge li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 10px 0; border-top: 1px solid var(--line); }
+.on-gauge li:first-child { border-top: 0; }
+.on-gauge li > span { overflow-wrap: anywhere; font-weight: 600; }
+
 /* Designs: a panel on a PC, and the whole screen on a phone. */
 .designs { width: min(560px, 100%); max-width: none; max-height: min(86dvh, 860px); margin: auto; border: 0; border-radius: 28px; background: #0d0d0f; color: inherit; }
 .designs::backdrop { background: rgba(0, 0, 0, 0.7); }

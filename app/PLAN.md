@@ -21,7 +21,7 @@ the firmware side has agreed to it.
 | 2 | Styles | **Decided:** analog, digital or a combo, chosen per gauge |
 | 3 | Readings per scene | **Decided:** one dedicated gauge up to about four readings |
 | 4 | Drawing library on the gauge | **Decided:** LVGL. Version and settings are for the firmware chat |
-| 5 | Transfer | Open. Recommended: USB on the PC first, then Wi-Fi for phones |
+| 5 | Transfer | **Decided:** Bluetooth from phones, USB from a PC |
 
 ## Scenes
 
@@ -220,6 +220,24 @@ Compression can be added later if this is annoying.
 
 The firmware has no receiver yet. Until it does, the app saves the `.dgf` file only.
 
+### Bluetooth, as the app has built it
+
+The web page cannot reach a gauge over Wi-Fi: browsers block an `https` page from talking to a plain
+`http` device. Bluetooth works from the page, in Bluefy on an iPhone and Chrome elsewhere. The app side is
+done and tested against the firmware's own link code. The firmware side is **not built yet**. It needs:
+
+- **Service:** Nordic UART, `6e400001-b5a3-f393-e0a9-e50e24dcca9e`, and its id in the advertisement, because the
+  app looks for it. The app writes to `6e400002-...` (allow write and write without response) and gets
+  notifications from `6e400003-...`.
+- **Bytes:** the same messages as USB, as a plain stream with no extra framing. Writes are up to 180 bytes, so
+  the connection must allow packets of at least 183. Answers may be cut anywhere.
+- **Pace:** every 12th write and the last of a block ask for confirmation. After a `@RETRY` all of them do.
+- **Packed faces:** if `@GAUGE` has `"deflate": true`, the app sends `@SENDZ <packed bytes> <crc32 of packed, hex>
+  <unpacked bytes>` instead of `@SEND`. The data is raw deflate, with the same blocks and answers. A face of
+  about 940 kB packs to 16 to 34 kB.
+- **Safety:** nobody nearby should be able to change a gauge in a car, so pairing or a short connection window
+  is needed before it is sold. Undecided.
+
 ## Face file, draft 1
 
 One `.dgf` file: a 32-byte header, a JSON layout, then raw picture data. It does
@@ -365,9 +383,9 @@ use another 921,600. Together that is about 1.8 MB of the 8 MB.
    analog, digital and combo.
 2. Sensor setup screen **(done)**, four-reading scene **(done)**, Build your own **(done)**, day and night **(done)**,
    readability checks **(done)**, project saving **(done)**, tach and speed scene, gradient backgrounds.
-3. `.dgf` export, with a checker that reads the file back and redraws it.
-4. USB sending, once the firmware can receive.
-5. Wi-Fi sending, then the iOS and Android apps.
+3. `.dgf` export **(done)**. The firmware's own reader and drawing code were used to check it.
+4. USB sending **(done)**, and Bluetooth sending **(app side done)**.
+5. The iOS and Android apps.
 
 Test the first exported face on the real screen before adding more styles.
 Daylight readability and drawing speed can only be judged there.
