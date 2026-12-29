@@ -112,6 +112,14 @@ assert.equal(await page.getByLabel('Message ID').inputValue(), '1F0')
 await page.waitForTimeout(600)
 if (process.argv[3]) await page.screenshot({ path: process.argv[3].replace('.png', '-car.png'), fullPage: true })
 
+// Screen tuning
+await page.click('#tab-screen')
+await page.waitForFunction(() => document.getElementById('mhz').value === '16' && !document.getElementById('gauge').inert)
+await page.selectOption('#edge', '1')
+await status('Changed')
+await page.waitForFunction(() => document.getElementById('edge').value === '1' && document.getElementById('drive').value === '2')
+await page.waitForFunction(() => !document.getElementById('gauge').inert)
+
 // Wi-Fi settings, over USB
 await page.click('#tab-wifi')
 await page.locator('#wifi-state', { hasText: 'cannot connect' }).waitFor()

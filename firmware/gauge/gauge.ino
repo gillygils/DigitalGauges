@@ -19,7 +19,11 @@
 #include "unpack.h"
 #include "code_screen.h"
 
-static const uint32_t PIXEL_CLOCK_HZ = 16000000;  // 18 MHz glitched on jumper wires
+// How the screen is driven. Can be changed from gauge_tool.html, because it depends on the wiring.
+struct ScreenTuning {
+  uint8_t edge = 0, mhz = 16, drive = 2;  // 18 MHz glitched on jumper wires
+};
+static ScreenTuning tuning;
 static const uint32_t SERIAL_BAUD = 921600;
 
 static FaceStore store;
@@ -27,6 +31,8 @@ static FaceDrawer drawer;
 static Face face;
 static uint8_t *faceData = nullptr;  // null when there is no face to show
 static int currentSlot = -1;
+static bool patternOn = false;
+static uint32_t patternAt = 0;
 static bool nightMode = false, lostSensors = false;
 
 static void halt(const char *msg) {
@@ -321,6 +327,23 @@ struct Host : LinkHost {
     link->say("@DONE");
   }
 
+  void sendScreen() override {
+    out->printf("@SCREEN {\"edge\":%d,\"mhz\":%d,\"drive\":%d}\n", tuning.edge, tuning.mhz, tuning.drive);
+  }
+  void screen(int edge, int mhz, int drive) override {
+    tuning.edge = edge;
+    tuning.mhz = mhz;
+    tuning.drive = drive;
+    setupPrefs.putBytes("screen", &tuning, sizeof tuning);
+    tuneScreen(edge, mhz, drive);
+    link->say("@DONE");
+  }
+  // The page repeats this too, so the pattern cannot get stuck on the screen.
+  void pattern(bool on) override {
+    patternOn = on;
+    patternAt = millis();
+  }
+
   bool locked() override { return !usb && wireless.locked(); }
   void askForCode() override { wireless.askForCode(); }
   bool tryCode(uint32_t code) override { return wireless.tryCode(code); }
@@ -479,10 +502,12 @@ void setup() {
   delay(300);
   if (!psramFound()) halt("no PSRAM. Set Tools > PSRAM > OPI PSRAM and upload again.");
   if (!store.begin()) halt("the face storage is missing. Upload the whole gauge folder again.");
-  esp_err_t err = startPanel(PIXEL_CLOCK_HZ);
+  esp_err_t err = startPanel(16000000);
   if (err != ESP_OK) halt(esp_err_to_name(err));
   if (!startHardware()) halt("not enough memory for the sensor and CAN tasks");
   loadSetup();
+  if (setupPrefs.getBytesLength("screen") == sizeof tuning) setupPrefs.getBytes("screen", &tuning, sizeof tuning);
+  tuneScreen(tuning.edge, tuning.mhz, tuning.drive);
   int slot = store.chosen();
   if (slot >= 0) showSlot(slot);
   if (!wireless.begin()) halt("not enough memory for the wireless task");
@@ -509,8 +534,22 @@ void loop() {
     delay(10);
     return;
   }
-  if (codeShown) {
+  if (patternOn && millis() - patternAt > 5000) patternOn = false;
+  static bool patternShown = false;
+  if (patternOn) {
+    if (!patternShown)
+      for (int k = 0; k < 2; k++) {
+        int back = onScreen ^ 1;
+        drawRamps(fb[back]);
+        showBuffer(fb[back]);
+      }
+    patternShown = true;
     codeShown = false;
+    delay(10);
+    return;
+  }
+  if (codeShown || patternShown) {
+    codeShown = patternShown = false;
     if (faceData) redrawAll();
   }
   if (!faceData) {

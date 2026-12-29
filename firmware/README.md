@@ -119,6 +119,15 @@ JSON of up to 3900 bytes. It belongs to the car, not to a face. All values are i
 - **`"source": "supply"`** measures the sensors' 5 V. Sensors marked `ratiometric` are corrected with it.
 - **CAN:** `mode` is `off`, `listen` or `obd`.
 
+## Colored dots on pictures
+
+Photos and gradients can show green or red dots along lines where the brightness changes slightly. There, many
+color wires switch at once (31 to 32 is `011111` to `100000`), and the screen reads some of them too early or too late.
+Flat colors never show it. The tool's **Screen** tab shows ramps that reveal it, and changes the clock edge, signal
+strength and speed while the gauge runs. Short wires and a ground wire beside the clock wire help too.
+
+The right clock edge for this panel is **not confirmed**. The current one was only checked with flat colors.
+
 ## Wireless
 
 One way at a time: Bluetooth (the setting on a new gauge), Wi-Fi or off. Change it in the tool's Wireless tab, over
@@ -174,6 +183,9 @@ Lines of text ending in a newline, at 921600 baud over USB. The gauge's messages
 | `@SETUP <bytes> <crc32 in hex>` | Like `@SEND`, for a car setup. Ends with `@SAVED 0` |
 | `@LIVE 1`, repeat at least every 5 seconds | `@LIVE {...}` about 6 times a second |
 | `@WATCH 1`, repeat at least every 5 seconds | `@MSG` and `@PID` lines as they change |
+| `@GETSCREEN` | `@SCREEN {...}` with `edge`, `mhz`, `drive` |
+| `@SETSCREEN <edge 0 or 1> <MHz 8 to 18> <drive 0 to 3>` | `@DONE`. Kept after a restart |
+| `@PATTERN 1`, repeat at least every 5 seconds | Nothing. Shows the test ramps |
 | `@GETRADIO` (USB only) | `@RADIO {...}` with `mode`, `running`, `failed`, `name`, `password`, `address`, `phones` |
 | `@SETRADIO off`, `wifi` or `bluetooth`, and `@NEWPASSWORD` (USB only) | `@DONE`. The change takes a few seconds |
 | `@LOST 0` or `1`, pretends the sensors are gone | `@DONE` |
