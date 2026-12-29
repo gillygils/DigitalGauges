@@ -29,7 +29,7 @@ Use the column for your layout. T = top row, B = bottom row, counted from the le
 
 | Display pin | Signal | Layout A | Layout B | Connect to |
 | --- | --- | --- | --- | --- |
-| 1 | LED_K | T1 | B20 | Backlight supply negative **and** ESP32 GND |
+| 1 | LED_K | T1 | B20 | Backlight supply negative **and** ESP32 GND. With a driver board, only its LED- (section 3) |
 | 2 | LED_A | B1 | T20 | Backlight supply positive (section 3) |
 | 3 | VDD | T2 | B19 | ESP32 3V3 |
 | 4 | GND | B2 | T19 | GND |
@@ -85,8 +85,33 @@ the current, not just the voltage.
 
 - **Bench supply:** limit the current to 100 mA first, then set 6.0 V.
 - **Fixed 12 V supply:** put a **62 ohm, 1 W or larger** resistor in series with LED_A.
+- **Everything from one USB-C cable:** use the driver board below.
 - **In the car:** use a constant-current LED driver. Car voltage moves too much
   for a resistor. LED_K then goes to the driver, not to ground. See [SPEC.md](SPEC.md).
+
+### Backlight from USB: Adafruit 6354 (TPS61169 board)
+
+This is the same driver chip as the board spec. The whole test then runs from the dev board's
+USB port, on a desk or from a car USB port.
+
+| Adafruit 6354 | Connect to |
+| --- | --- |
+| IN | Dev board 5V pin |
+| GND | Dev board GND |
+| L+ | LED_A (display pin 2) |
+| LED- | LED_K (display pin 1). **Do not also connect LED_K to GND** |
+| PWM | GPIO 21 later. The display test does not drive it, so if the backlight stays off, connect it to 3V3 |
+
+1. With the power off, set the current switches: **25 and 50 on, 100 and 200 off**. The board
+   adds these to a fixed 25 mA, which makes 100 mA. Never turn on 100 or 200.
+2. Plug in USB with the Adafruit board disconnected. Check that the 5V pin reads about 4.5 to
+   5.25 V. Some dev boards need a solder pad (often marked IN-OUT) bridged before USB power
+   reaches that pin.
+3. Unplug USB before connecting or disconnecting the screen. With no screen attached, this
+   driver's output can climb to about 39 V.
+
+Do not feed a separate 3.2 V or 3.3 V supply into the dev board's 3V3 pin while USB is
+connected. The dev board already makes that voltage.
 
 The backlight works on its own. This is a normally black screen, so with the
 backlight on and no data it looks very dark, with a faint glow in a dark room.
@@ -126,6 +151,28 @@ backlight on and no data it looks very dark, with a faint glow in a dark room.
 **Never connect a 5 V sensor or 12 V straight to an ESP32 or ADC pin.** Boost,
 AFR, fuel and oil pressure senders usually output 0-5 V, and battery voltage
 reaches 14 V or more with spikes. Each needs a voltage divider and protection.
+
+## 7. First car test: AFR gauge into the ADS1115
+
+Not tried yet. The wideband gauge's 0-5 V output goes through two resistors, then into input A1.
+
+| From | To |
+| --- | --- |
+| ADS1115 VDD | Dev board 3V3. **Not 5V**, or its I2C lines go above the ESP32's limit |
+| ADS1115 GND | Dev board GND |
+| ADS1115 SDA, SCL | GPIO 39, GPIO 47 |
+| ADS1115 ADDR | GND (address 0x48) |
+| AFR 0-5 V wire | 10k resistor, then ADS1115 A1 |
+| ADS1115 A1 | 15k resistor to GND, and 100 nF to GND |
+| AFR gauge ground | ADS1115 GND |
+
+1. Before connecting the AFR wire, measure it with the engine running. It must stay between 0 and
+   5 V. Sellers list 0 V = 10 AFR and 5 V = 20 AFR, so 14.7 on the gauge should be about 2.35 V.
+2. With the AFR wire connected, A1 must never read above 3.0 V.
+3. The gauge program needs a saved car setup: chip 0, pin 1, `lambda`, divider 1.666667. With two
+   equal resistors, such as 10k and 10k, the divider is 2.
+
+CAN is not needed for this test.
 
 ## Sources
 

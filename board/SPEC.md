@@ -1,17 +1,35 @@
 # Board spec, draft 1
 
-Status: a paper design from datasheets. Nothing here has been built or tested.
+Status: a paper design from datasheets. The screen and dev board wiring has run on hardware
+(measured by the Firmware chat). Nothing else here has been built or tested.
 **[OPEN]** means not confirmed. Bench wiring for the first picture stays in [WIRING.md](WIRING.md).
 
 ## 1. The design in one picture
 
 ```
-Car 12 V -> fuse -> spike clamp -> reverse diode -+-> 5 V buck -+-> 3.2 V buck -> ESP32, screen, CAN, ADCs
-                                                  |             +-> backlight driver -> LED_A / LED_K
-                                                  +-> protected 5 V supply -> external sensors
-OBD2 pins 6 / 14 -> CAN transceiver -> ESP32 GPIO 40 / 41
-Sensors, battery -> dividers -> 2x ADS1115 -> ESP32 GPIO 39 / 47
+ADD-ON BOARD (car side)
+Ign 12 V -> fuse -> spike clamp -> reverse protection -+-> 5 V buck -> link
+                                                       +-> protected 5 V supply -> external sensors
+Sensors, battery -> dividers -> 3x ADS1115 -> I2C -> link
+OBD2 pins 6 / 14 -> CAN High / Low -> link
+
+MAIN BOARD (behind the screen)
+5 V from link or USB-C -> source select -+-> 3.2 V buck -> ESP32, screen VDD, CAN chip, link (ADCs)
+                                         +-> backlight boost -> LED_A / LED_K
+CAN High / Low -> CAN transceiver -> ESP32 GPIO 40 / 41
+I2C -> ESP32 GPIO 39 / 47, light sensor, board temperature sensor
 ```
+
+### Two boards
+
+Car voltage, its heat and all car wiring stay on the add-on board. The main board only sees
+5 V, so it also runs alone from USB-C on a desk.
+
+The link between them needs 8 pins: 5 V, 3.2 V (for the ADCs), GND x2, CAN High, CAN Low,
+I2C SDA and I2C SCL. Keep it short, since I2C is not meant for long cables. **[OPEN]** Connector type.
+
+**Source select:** USB-C and the add-on both supply 5 V, so the main board needs a power
+switch chip or diodes to stop one feeding the other. **[OPEN]** Part not chosen.
 
 Three things to know first:
 
@@ -44,10 +62,19 @@ alternator, may need a cutoff circuit.
 
 | Rail | Part | Key facts | Estimated load |
 | --- | --- | --- | --- |
-| 5 V | LMR36015-Q1, adjustable, 400 kHz | 4.2 to 60 V in, 66 V absolute max, 1.5 A, automotive grade [6] | 0.65 A peak |
+| 5 V | LMR36015FSCQRNXRQ1, adjustable, 2.1 MHz | 4.2 to 60 V in, 66 V absolute max, 1.5 A, automotive grade [6] | 0.65 A peak |
 | 3.2 V | TLV62569 | 2.5 to 5.5 V in, 2 A [7] | 0.7 A peak |
 | 5 V sensors | TPS7B4250-Q1 | Made for off-board sensors, survives output shorts to battery or ground, 50 mA [8] | 30 mA limit |
 
+- **5 V buck circuit:** based on the owner's RGB controller board, which uses the fixed 3.3 V
+  version, LMR36015FSC3RNXRQ1. The adjustable one has the same pins. Set it to 5.0 V with 100k
+  from output to FB and 24.9k from FB to ground. TI lists 2.2 uH, 2x 22 uF out, and 4.7 uF plus
+  2x 220 nF in [6]. **[OPEN]** Coil current and capacitor voltage ratings. It is not known
+  whether the RGB board has been tested.
+- **Do not use the fixed 3.3 V version for the screen.** It can reach 3.37 V [6], and the
+  screen's limit is 3.3 V.
+- **Reverse protection option:** the RGB board uses an LM74700-Q1, which wastes less power than
+  the SS2H10 diode. **[OPEN]** Review that circuit before choosing.
 - **3.2 V load:** Espressif asks for a supply of at least 0.5 A [2]. Add 36 mA for the
   screen and 60 mA for CAN [1][9], then margin.
 - **Setting 3.2 V:** the TLV62569 reference is 2% accurate. With 0.1% resistors the rail
@@ -62,18 +89,25 @@ alternator, may need a cutoff circuit.
 module. The board makes its own 3.3 V, so measure that before connecting the screen. Do not
 connect USB and external 5 V together until the board's schematic shows that is safe. **[OPEN]**
 
-### Always-on or ignition power
+### Ignition power (decided)
 
-OBD2 pin 16 is normally live with the car off. An awake gauge might draw around 150 mA,
-or 3.6 Ah per day, enough to flatten a parked car's battery in days to weeks.
+The gauge runs from a **fused, ignition-switched 12 V wire**, so it is fully off when the
+car is off. OBD2 carries data only, and its pin 16 (always live) stays unconnected. No sleep
+mode is needed.
 
-- **Simplest: a fused, ignition-switched 12 V wire.** OBD2 then carries data only.
-- **Plug in and forget: OBD2 pin 16**, with the gauge sleeping when the engine is off. CAN
-  traffic cannot wake the ESP32 from deep sleep on GPIO 40, because only GPIO 0 to 21 can.
-  It could instead wake on a timer and check battery voltage. The screen's sleep current is
-  not in its datasheet. **[OPEN]**
+- **Choosing the wire:** it must be live with the key on **and while cranking**. Many
+  accessory circuits switch off during cranking, which would restart the gauge. Check with
+  a multimeter. **[OPEN]** Depends on the vehicle.
+- **Power disappears without warning** at key-off. Firmware should save settings when they
+  change, not at shutdown.
+- **CAN while unpowered:** the gauge stays connected to the car's CAN wires when off, so its
+  transceiver must not load them. **[OPEN]** Confirm in the transceiver datasheet, including
+  for any bench board used in the car.
 
 ## 3. Backlight driver
+
+This supply is only for the LEDs, ribbon pins 1 and 2. The screen's electronics (pin 3, VDD)
+use the 3.2 V rail and must never see 6 V.
 
 The LEDs need 5.5 to 6.5 V at 100 mA, 75 to 125 mA allowed [1]. **TPS61169** boosts the
 clean 5 V rail and controls the current directly, so car voltage changes do not reach
@@ -81,11 +115,16 @@ the backlight [10].
 
 - Current = 0.204 V / sense resistor. **2.0 ohm, 1%** gives about 102 mA (93 to 111 mA
   across tolerances).
+- Other parts: 4.7 uH coil (TI's examples are rated 1.9 A or more), 40 V Schottky diode,
+  4.7 uF in, 1 to 4.7 uF out.
+- **No screen connected:** the output can climb to about 39 V before the chip shuts off [10].
+  Use a 50 V output capacitor, and never plug or unplug the ribbon with power on.
 - GPIO 21 drives CTRL with PWM. Use 20 kHz; TI recommends 5 to 100 kHz. CTRL has its own
   pull-down, so the backlight stays off during startup.
 - **LED_A** goes to the driver output. **LED_K** goes to the FB pin and sense resistor, **not
   to ground**. With the screen unpowered, check that LED_K and GND are not joined inside it. **[OPEN]**
-- Check for a faint glow when "off", since a boost driver does not fully disconnect the LEDs. **[OPEN]**
+- Check for a faint glow when "off", since a boost driver does not fully disconnect the LEDs.
+  If it glows, add a switch in the 5 V feed. **[OPEN]**
 - The datasheet has no brightness-versus-heat curve. Plan to dim when hot. **[OPEN]**
 
 ## 4. CAN / OBD2
@@ -95,7 +134,7 @@ the backlight [10].
 | 4, 5 | Chassis ground, signal ground | Gauge ground, joined at one point |
 | 6 | CAN High | Transceiver CANH |
 | 14 | CAN Low | Transceiver CANL |
-| 16 | Battery 12 V | Input protection, or unused with ignition power |
+| 16 | Battery 12 V, always live | Not connected |
 
 - **Transceiver: TCAN3413** for the car. It runs from 3.0 to 3.6 V, survives +/-58 V on the
   bus, and releases the bus if the firmware hangs while transmitting [9]. Tie its STB pin to ground.
@@ -112,8 +151,8 @@ the backlight [10].
 
 ## 5. Sensor inputs
 
-**ADC: two ADS1115 chips**, I2C addresses 0x48 and 0x49, powered from the 3.2 V rail. That
-gives eight inputs, and boards are easy to buy. Inputs must stay below the chip's supply + 0.3 V,
+**ADC: three ADS1115 chips** on the add-on board, I2C addresses 0x48, 0x49 and 0x4A, powered
+from the 3.2 V rail. That gives twelve inputs, and boards are easy to buy. Inputs must stay below the chip's supply + 0.3 V,
 with fault current under 10 mA [15].
 
 | Input | Signal | Top / bottom resistor | At the ADC |
@@ -124,14 +163,25 @@ with fault current under 10 mA [15].
 | A3 | Oil pressure, 0-5 V | 10k / 15k | same |
 | B0 | Battery | 47k / 10k | 14.4 V becomes 2.53 V, reads to about 18 V |
 | B1 | Sensor 5 V supply | 10k / 15k | Corrects sensors that scale with their supply |
-| B2, B3 | Spare | 10k / 15k | |
+| B2 | Oil temperature | Depends on sensor **[OPEN]** | |
+| B3 | Coolant temperature, if OBD2 does not give it | Depends on sensor **[OPEN]** | |
+| C0 to C3 | Spare | 10k / 15k | |
 
+- **Boost sensor on order:** a generic 3-wire sensor (AliExpress 3256807564547543). Its supply
+  voltage, output, range and pinout are unknown, so A0 above is not confirmed for it. Do not
+  assume 5 V, and do not connect it to 12 V. **[OPEN]** Identify and measure it first.
+- **AFR source:** the owner already has a 52 mm wideband gauge kit with an LSU 4.9 sensor fitted
+  (sold as FHRHRY, Amazon B09N9CY37T), so no new controller is needed. Resellers list a 0-5 V
+  output for 10-20 AFR, which suits A1. **[OPEN]** Find the output wire in its manual, then
+  measure it against the gauge's own display before trusting the scale.
+- **Temperature sensors** usually change resistance, so each needs a resistor matched to it.
 - Use 0.1% resistors, and 100 nF from each ADC pin to ground. ADC range is +/-4.096 V.
 - **Faults:** 16 V on a sensor wire pushes about 1 mA into the ADC pin, and 35 V about 3 mA.
   Both are under the 10 mA limit, though readings are wrong during the fault.
 - **Extra clamp:** avoid the common BAT54S here. Its leakage climbs when hot and would shift
   readings. A low-leakage type such as BAV199 is a candidate. **[OPEN]** Datasheet not checked.
-- Take the battery reading after the fuse but before the reverse diode. It draws 0.25 mA.
+- Take the battery reading after the fuse but before the reverse diode. It measures the
+  ignition wire, so it may read slightly below the battery itself.
 - Run each sensor's ground back to the gauge. A ground picked up elsewhere, such as an AFR
   controller's, can shift the reading.
 - **Two-wire resistance senders** (common for older oil gauges) do not output 0-5 V and need
@@ -156,8 +206,12 @@ Matches [board_pins.h](../firmware/display_test/board_pins.h). **This draft need
 | Do not use | 26-32 flash, 33-37 PSRAM |
 | Leave free | 0 BOOT, 19/20 USB, 43/44 serial |
 
-There is effectively **no spare pin**. Buttons, a buzzer or an SD card would need an I2C
-expander chip.
+There is effectively **no spare pin**. Buttons or a buzzer would need an I2C expander chip.
+An SD card is not practical, because an expander is too slow for it.
+
+**Wanted extras, all on the existing I2C pins:** a light sensor for automatic dimming, which
+must see cabin light but not the screen's glow, and a board temperature sensor for dimming
+when hot. **[OPEN]** Parts not chosen.
 
 ## 7. Parts list
 
@@ -167,15 +221,17 @@ Prices and stock have not been checked.
 | --- | --- | --- |
 | Controller | Your N16R8 board | ESP32-S3-WROOM-1-N16R8 |
 | Screen connection | NHD-FFC40 | 40-pin 0.5 mm connector, Molex 54104 series [1] |
-| 12 V protection | Fuse, SMBJ33CA, SS2H10 | Same |
-| 5 V | Automotive 12 V to 5 V module **[OPEN]** | LMR36015-Q1 |
+| 12 V protection | Fuse, SMBJ33CA, SS2H10 | Same, or LM74700-Q1 in place of SS2H10 **[OPEN]** |
+| 5 V | Automotive 12 V to 5 V module **[OPEN]** | LMR36015FSCQRNXRQ1 |
 | Logic rail | Dev board's 3.3 V | TLV62569 at 3.2 V |
-| Backlight | 100 mA constant-current driver with PWM **[OPEN]** | TPS61169, 2.0 ohm 1% |
+| Backlight | Adafruit 6354 (TPS61169 board), set to 100 mA | TPS61169, 2.0 ohm 1% |
 | CAN | SN65HVD230 board, 120 ohm removed | TCAN3413, plus bus spike clamp **[OPEN]** |
-| ADC | 2x ADS1115 board | 2x ADS1115 |
+| ADC | 2x or 3x ADS1115 board | 3x ADS1115 |
+| USB-C and 5 V source select | On the dev board | **[OPEN]** |
+| Light and temperature sensors | **[OPEN]** | **[OPEN]** |
 | Sensor 5 V | Fused 5 V, short test runs only | TPS7B4250-Q1 |
 | Dividers | 0.1% 10k, 15k, 47k; 100 nF | Same |
-| Car connection | OBD2 plug and cable | Same |
+| Car connection | OBD2 plug and cable (data), fused ignition wire (power) | Same |
 
 Inductors, capacitors and connectors come with the schematic.
 
@@ -183,9 +239,10 @@ Inductors, capacitors and connectors come with the schematic.
 
 1. **Vehicle:** make, model, year, and whether the alternator is original.
 2. **Sensors:** which do you own, with part numbers? If none yet, 0-5 V types fit this design.
-3. **Build:** add-on boards first, or straight to a custom PCB? Suggested: add-on boards
-   first, then a PCB once the screen, CAN and sensors work.
-4. **Power:** ignition-switched wire, or everything from the OBD2 plug?
+3. **Build:** leaning straight to the two custom boards (section 1), ordered together with the
+   owner's RGB controller board to share shipping. The screen's pin map already works on the dev board. Before ordering, also try
+   the ADS1115 with the AFR gauge, and CAN on the car.
+4. **Power: decided.** Ignition-switched wire, fully off with the car.
 
 ## Sources
 
