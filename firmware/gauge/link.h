@@ -10,6 +10,30 @@ static const int LINK_VERSION = 6;
 static const uint32_t LINK_BLOCK = 4096;
 static const uint32_t LINK_TIMEOUT_MS = 3000;
 
+static const size_t MAX_GAUGE_NAME = 24;  // bytes, so it fits in a Bluetooth advertisement
+
+// Cuts spaces from both ends. Returns null if what is left is not 1 to 24 bytes of
+// proper UTF-8 without control characters.
+static char *cleanName(char *s) {
+  while (*s == ' ') s++;
+  size_t n = strlen(s);
+  while (n && s[n - 1] == ' ') s[--n] = 0;
+  if (n < 1 || n > MAX_GAUGE_NAME) return nullptr;
+  for (const uint8_t *p = (const uint8_t *)s; *p;) {
+    int more = *p < 0x80 ? 0 : *p >= 0xC2 && *p < 0xE0 ? 1 : (*p & 0xF0) == 0xE0 ? 2 : *p >= 0xF0 && *p < 0xF5 ? 3 : -1;
+    if (more < 0 || *p < 32 || *p == 127) return nullptr;
+    uint32_t c = more ? *p & (0x3F >> more) : *p;
+    for (p++; more > 0; more--, p++) {
+      if ((*p & 0xC0) != 0x80) return nullptr;
+      c = c << 6 | (*p & 0x3F);
+    }
+    // Hidden control characters, halves of pairs, and codes written longer than needed.
+    if ((c >= 0x80 && c < 0xA0) || (c >= 0xD800 && c < 0xE000) || c > 0x10FFFF) return nullptr;
+    if ((p[-1] & 0x80) && c < 0x80) return nullptr;
+  }
+  return s;
+}
+
 // What the link asks the rest of the program to do.
 struct LinkHost {
   virtual void send(const char *text) = 0;
@@ -25,6 +49,7 @@ struct LinkHost {
   virtual void night(bool on) = 0;
   virtual void lost(bool on) = 0;
   virtual void demo(bool on) = 0;
+  virtual void rename(const char *name) = 0;  // already checked
   virtual void sendScreen() = 0;
   virtual void screen(int edge, int mhz, int drive) = 0;
   virtual void pattern(bool on) = 0;
@@ -226,6 +251,10 @@ class Link {
       host.night(a != 0);
     } else if (sscanf(line, "@LOST %u", &a) == 1) {
       host.lost(a != 0);
+    } else if (!strncmp(line, "@NAME ", 6)) {
+      char *name = cleanName(line + 6);
+      if (name) host.rename(name);
+      else say("@ERROR a name needs 1 to 24 characters, and accents and symbols count as more than one");
     } else if (sscanf(line, "@DEMO %u", &a) == 1) {
       host.demo(a != 0);
     } else if (!strcmp(line, "@GETSCREEN")) {

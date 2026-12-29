@@ -26,6 +26,7 @@ struct ScreenTuning {
   uint8_t edge = 1, mhz = 16, drive = 2;
 };
 static ScreenTuning tuning;
+static char gaugeName[MAX_GAUGE_NAME + 1] = "";  // chosen by the owner, or empty
 static const uint32_t SERIAL_BAUD = 921600;
 
 static FaceStore store;
@@ -180,7 +181,7 @@ static bool showSlot(int slot) {
   return true;
 }
 
-// With no faces stored: a plain ring, so it is clear the gauge itself is running.
+// With no faces stored: a turning ring, and what to do next.
 static void drawWaiting() {
   uint16_t *out = fb[onScreen ^ 1];
   float spin = millis() * 0.12f;
@@ -191,10 +192,20 @@ static void drawWaiting() {
       if (d > 190 * 190 && d < 200 * 200) c = fmodf(fastAngle(dx, dy) - spin + 72000000, 360) < 60 ? 0xFB60 : 0x2945;
       out[y * W + x] = c;
     }
+  drawText(out, SETUP_TEXT, 198);
   showBuffer(out);
 }
 
 // ---------- messages from the PC or phone ----------
+
+static const char *shownName() { return gaugeName[0] ? gaugeName : wireless.network; }
+
+static void printEscaped(Print &to, const char *text) {
+  for (const char *p = text; *p; p++) {
+    if (*p == '"' || *p == '\\') to.print('\\');
+    if ((uint8_t)*p >= 32) to.print(*p);
+  }
+}
 
 struct Host : LinkHost {
   Link *link = nullptr;
@@ -208,16 +219,15 @@ struct Host : LinkHost {
   void send(const char *text) override { out->printf("%s\n", text); }
 
   void describe() override {
-    out->printf("@GAUGE {\"version\":\"%s\",\"link\":%d,\"format\":%d,\"screen\":[%d,%d],\"maxBytes\":%u,\"slots\":%d,\"current\":%d,\"night\":%s,\"demo\":%s,\"deflate\":true,\"warnStyles\":[\"whole\",\"past\",\"fade\",\"bands\"],\"faces\":[",
+    out->printf("@GAUGE {\"id\":\"%s\",\"name\":\"", wireless.id);
+    printEscaped(*out, shownName());
+    out->printf("\",\"version\":\"%s\",\"link\":%d,\"format\":%d,\"screen\":[%d,%d],\"maxBytes\":%u,\"slots\":%d,\"current\":%d,\"night\":%s,\"demo\":%s,\"deflate\":true,\"warnStyles\":[\"whole\",\"past\",\"fade\",\"bands\"],\"faces\":[",
                   FIRMWARE_VERSION, LINK_VERSION, FACE_FORMAT, W, H, (unsigned)MAX_FACE_BYTES, SLOTS, currentSlot, nightMode ? "true" : "false", madeUp() ? "true" : "false");
     bool first = true;
     for (int i = 0; i < SLOTS; i++) {
       if (!store.used(i)) continue;
       out->printf("%s{\"slot\":%d,\"name\":\"", first ? "" : ",", i);
-      for (const char *p = store.name(i); *p; p++) {
-        if (*p == '"' || *p == '\\') out->print('\\');
-        if ((uint8_t)*p >= 32) out->print(*p);
-      }
+      printEscaped(*out, store.name(i));
       out->print("\"}");
       first = false;
     }
@@ -336,6 +346,12 @@ struct Host : LinkHost {
     demoOn = on;
     link->say("@DONE");
   }
+  void rename(const char *name) override {
+    snprintf(gaugeName, sizeof gaugeName, "%s", name);
+    setupPrefs.putString("name", gaugeName);
+    wireless.rename(gaugeName);
+    link->say("@DONE");
+  }
   void sendScreen() override {
     out->printf("@SCREEN {\"edge\":%d,\"mhz\":%d,\"drive\":%d}\n", tuning.edge, tuning.mhz, tuning.drive);
   }
@@ -365,8 +381,8 @@ struct Host : LinkHost {
   }
   void sendRadio() override {
     if (!needsUsb()) return;
-    out->printf("@RADIO {\"mode\":\"%s\",\"running\":%s,\"failed\":%s,\"name\":\"%s\",\"password\":\"%s\",\"address\":\"http://192.168.4.1\",\"phones\":%d}\n",
-                RADIO_NAMES[wireless.mode], wireless.running ? "true" : "false", wireless.failed ? "true" : "false", wireless.name,
+    out->printf("@RADIO {\"mode\":\"%s\",\"running\":%s,\"failed\":%s,\"network\":\"%s\",\"password\":\"%s\",\"address\":\"http://192.168.4.1\",\"phones\":%d}\n",
+                RADIO_NAMES[wireless.mode], wireless.running ? "true" : "false", wireless.failed ? "true" : "false", wireless.network,
                 wireless.password, wireless.phones);
   }
   void radio(const char *mode) override {
@@ -517,9 +533,10 @@ void setup() {
   loadSetup();
   if (setupPrefs.getBytesLength("screen") == sizeof tuning) setupPrefs.getBytes("screen", &tuning, sizeof tuning);
   tuneScreen(tuning.edge, tuning.mhz, tuning.drive);
+  setupPrefs.getString("name", gaugeName, sizeof gaugeName);
   int slot = store.chosen();
   if (slot >= 0) showSlot(slot);
-  if (!wireless.begin()) halt("not enough memory for the wireless task");
+  if (!wireless.begin(gaugeName)) halt("not enough memory for the wireless task");
   Serial.printf("Gauge %s ready%s\n", FIRMWARE_VERSION, faceData ? "" : ", no faces stored yet");
 }
 
@@ -529,6 +546,7 @@ void loop() {
   usbHost.report();
   airHost.report();
   wireless.flush();
+  wireless.stayOn = !faceData;
   wireless.moving = !madeUp() && readings[0] > 5;
 
   static bool codeShown = false;

@@ -171,7 +171,13 @@ sketch is too big, set Tools > Partition Scheme to **Custom**. The gauge's own `
 - Nobody can connect while the car is moving, if the gauge has a speed reading, so a stranger cannot cover the face.
 - **The radio link itself is not encrypted.** Someone nearby with the right equipment could listen in while a face is sent.
 
+- **Names:** `@NAME` sets what phones see in the Bluetooth list. The gauge starts using it once nobody is connected, so
+  renaming never cuts anyone off. Without one it is `Gauge-XXXX`. `id` in `@GAUGE` comes from the chip and never changes.
+- A gauge with no faces stays findable until it has one, instead of stopping after 3 minutes. The code is still needed.
+
 ### Wi-Fi
+
+The network name does not follow the gauge's name, so phones that already know the network keep working.
 
 1. Join the network `Gauge-XXXX` with the password from the Wireless tab. Each gauge makes its own random one.
 2. Open `http://192.168.4.1`. The gauge serves its own copy of `gauge_tool.html`, so phones need no app.
@@ -196,7 +202,7 @@ Lines of text ending in a newline, at 921600 baud over USB. The gauge's messages
 
 | To the gauge | Answer |
 | --- | --- |
-| `@HELLO` | `@GAUGE {...}` with `version`, `link`, `format`, `screen`, `maxBytes`, `slots`, `current`, `night`, `demo`, `deflate`, `warnStyles`, `faces` |
+| `@HELLO` | `@GAUGE {...}` with `id`, `name`, `version`, `link`, `format`, `screen`, `maxBytes`, `slots`, `current`, `night`, `demo`, `deflate`, `warnStyles`, `faces` |
 | `@SEND <bytes> <crc32 in hex>` | `@READY <block size>`, then see below |
 | `@SENDZ <packed bytes> <crc32 of packed, in hex> <unpacked bytes>` | Like `@SEND`, for a face packed with raw deflate |
 | `@CODE <digits>`, for Bluetooth | `@UNLOCKED` |
@@ -206,11 +212,12 @@ Lines of text ending in a newline, at 921600 baud over USB. The gauge's messages
 | `@SETUP <bytes> <crc32 in hex>` | Like `@SEND`, for a car setup. Ends with `@SAVED 0` |
 | `@LIVE 1`, repeat at least every 5 seconds | `@LIVE {...}` about 6 times a second |
 | `@WATCH 1`, repeat at least every 5 seconds | `@MSG` and `@PID` lines as they change |
+| `@NAME <text>`, 1 to 24 bytes of UTF-8 | `@DONE`. Kept after a restart or a new program |
 | `@DEMO 0` or `1`, made-up readings until a restart | `@DONE` |
 | `@GETSCREEN` | `@SCREEN {...}` with `edge`, `mhz`, `drive` |
 | `@SETSCREEN <edge 0 or 1> <MHz 8 to 18> <drive 0 to 3>` | `@DONE`. Kept after a restart |
 | `@PATTERN 1`, repeat at least every 5 seconds | Nothing. Shows the test ramps |
-| `@GETRADIO` (USB only) | `@RADIO {...}` with `mode`, `running`, `failed`, `name`, `password`, `address`, `phones` |
+| `@GETRADIO` (USB only) | `@RADIO {...}` with `mode`, `running`, `failed`, `network`, `password`, `address`, `phones` |
 | `@SETRADIO off`, `wifi` or `bluetooth`, and `@NEWPASSWORD` (USB only) | `@DONE`. The change takes a few seconds |
 | `@LOST 0` or `1`, pretends the sensors are gone | `@DONE` |
 
