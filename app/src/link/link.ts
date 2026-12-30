@@ -35,9 +35,10 @@ export interface GaugeInfo {
   demo?: boolean
   /** Ways a bar can show a warning. Older firmware only knows "whole". */
   warnStyles?: string[]
-  /** Kinds of parts, readings and other things it can take in a face. From firmware 1.3.0. */
+  /** Kinds of parts and readings it knows. Programs before 1.3.0 leave these three out. */
   parts?: string[]
   sources?: string[]
+  /** `custom` means it takes readings the user made up. */
   extras?: string[]
 }
 

@@ -38,9 +38,18 @@ class Wireless : public BLEServerCallbacks, public BLECharacteristicCallbacks {
   volatile Radio mode = RADIO_BLUETOOTH;
   volatile bool running = false, failed = false;
   volatile int phones = 0;
-  char name[20] = "", password[16] = "";
+  char network[20] = "", password[16] = "";  // for Wi-Fi
+  char id[13] = "";                          // never changes for this board
+  volatile bool stayOn = false;              // set by loop() while the gauge is new, so it can always be found
 
-  bool begin() {
+  // `name` is what phones see over Bluetooth. Empty means the usual one.
+  bool begin(const char *name) {
+    uint8_t mac[6];
+    esp_read_mac(mac, ESP_MAC_EFUSE_FACTORY);
+    snprintf(id, sizeof id, "%02X%02X%02X%02X%02X%02X", mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
+    esp_read_mac(mac, ESP_MAC_WIFI_SOFTAP);
+    snprintf(network, sizeof network, "Gauge-%02X%02X", mac[4], mac[5]);
+    snprintf(wantedName, sizeof wantedName, "%s", name[0] ? name : network);
     serverLock = xSemaphoreCreateMutex();
     return serverLock && xTaskCreatePinnedToCore([](void *me) { ((Wireless *)me)->task(); }, "wireless", 8192, this, 2, &taskHandle, 0) == pdPASS;
   }
@@ -53,6 +62,14 @@ class Wireless : public BLEServerCallbacks, public BLECharacteristicCallbacks {
   void newPassword() { request = NEW_PASSWORD; }
 
   bool connected() const { return client >= 0; }
+
+  // Phones see a new name once nobody is connected, so renaming never cuts anyone off.
+  void rename(const char *name) {
+    portENTER_CRITICAL(&nameLock);
+    snprintf(wantedName, sizeof wantedName, "%s", name);
+    portEXIT_CRITICAL(&nameLock);
+    renamed = true;
+  }
 
   // ---------- the Bluetooth code ----------
 
@@ -113,6 +130,9 @@ class Wireless : public BLEServerCallbacks, public BLECharacteristicCallbacks {
   httpd_handle_t server = nullptr;
   StreamBufferHandle_t incoming = nullptr;
   MessageBufferHandle_t outgoing = nullptr;
+  char wantedName[MAX_GAUGE_NAME + 1] = "";
+  portMUX_TYPE nameLock = portMUX_INITIALIZER_UNLOCKED;
+  volatile bool renamed = false;
   SemaphoreHandle_t serverLock = nullptr;  // held while the server is stopped
   Preferences prefs;
   TaskHandle_t taskHandle = nullptr;
@@ -129,9 +149,6 @@ class Wireless : public BLEServerCallbacks, public BLECharacteristicCallbacks {
     prefs.begin("radio", false);
     uint8_t saved = prefs.getUChar("mode", RADIO_BLUETOOTH);
     mode = saved <= RADIO_BLUETOOTH ? (Radio)saved : RADIO_OFF;
-    uint8_t mac[6];
-    esp_read_mac(mac, ESP_MAC_WIFI_SOFTAP);
-    snprintf(name, sizeof name, "Gauge-%02X%02X", mac[4], mac[5]);
     prefs.getString("password", password, sizeof password);
     uint32_t busyAt = millis();
     start();
@@ -157,7 +174,13 @@ class Wireless : public BLEServerCallbacks, public BLECharacteristicCallbacks {
       if (!running) continue;
       if (mode == RADIO_BLUETOOTH) runBluetooth();
       phones = mode == RADIO_WIFI ? WiFi.softAPgetStationNum() : client >= 0 ? 1 : 0;
-      if (phones > 0) busyAt = millis();
+      if (renamed && mode == RADIO_BLUETOOTH && client < 0) {
+        stop();
+        start();
+        busyAt = millis();
+        continue;
+      }
+      if (phones > 0 || stayOn) busyAt = millis();
       else if (millis() - busyAt > RADIO_IDLE_MS || (mode == RADIO_BLUETOOTH && wrongCodes >= CODE_TRIES)) stop();
     }
   }
@@ -197,6 +220,11 @@ class Wireless : public BLEServerCallbacks, public BLECharacteristicCallbacks {
   // ---------- Bluetooth ----------
 
   void startBluetooth() {
+    char name[sizeof wantedName];
+    renamed = false;
+    portENTER_CRITICAL(&nameLock);
+    memcpy(name, wantedName, sizeof name);
+    portEXIT_CRITICAL(&nameLock);
     if (!BLEDevice::init(name)) return;
     BLEDevice::setMTU(256);
     BLEServer *s = BLEDevice::createServer();
@@ -289,7 +317,7 @@ class Wireless : public BLEServerCallbacks, public BLECharacteristicCallbacks {
     WiFi.persistent(false);
     if (!WiFi.mode(WIFI_AP)) return;
     if (strlen(password) < 8) makePassword();  // the radio is on, so the numbers are truly random
-    if (!WiFi.softAP(name, password, 6, 0, 2)) {
+    if (!WiFi.softAP(network, password, 6, 0, 2)) {
       stop();
       return;
     }

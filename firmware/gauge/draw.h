@@ -35,6 +35,29 @@ struct PartState {
   int x0, x1;        // number
   float from, to;    // arc: lit range in degrees along the sweep
   bool whole;        // arc: one color all along, even with WARN_PAST or WARN_BANDS
+  int16_t x, y;      // sprite
+  uint8_t strips[SCREEN / 16 + 1];  // sprite: the frame shown in each 16 screen rows, or HIDDEN
+};
+static const uint8_t HIDDEN = 255;
+
+struct Dot {
+  int16_t x, y;
+  uint8_t r, alpha;  // alpha 0 (not there) to 32
+};
+
+// The liquid of a fill. Heights are in 1/16 pixel, for a soft edge.
+struct FillState {
+  bool visible;
+  uint16_t front, back;           // colors
+  int16_t surface[SCREEN], rear[SCREEN];
+  int16_t high, low;              // rows between which the surfaces lie
+};
+
+// Everything that is on the screen in one frame, besides the parts themselves.
+struct SceneState {
+  uint8_t backgrounds[SCREEN / 16];  // for each 16 rows: 0 the usual one, or 1 + index
+  Dot dots[MAX_DOT_GROUPS][MAX_DOTS];
+  FillState fill;
 };
 
 // Where every pixel of a bar lies, worked out once when the face loads. Doing that sum
@@ -43,6 +66,21 @@ struct ArcMap {
   uint32_t *cells;  // position along the sweep in 1/100 degree, plus 180 degrees, and coverage (0 to 32) above it
   int x0, y0, w, h;
 };
+
+// How many pixels at each end of a row lie outside the round screen.
+INLINE int roundEdge(int y) {
+  static uint8_t edges[SCREEN];
+  static bool ready = false;
+  if (!ready) {
+    for (int k = 0; k < SCREEN; k++) {
+      float d = k - 239.5f, half = 241.5f * 241.5f - d * d;
+      int side = 240 - (int)ceilf(sqrtf(half > 0 ? half : 0));
+      edges[k] = side < 0 ? 0 : side;
+    }
+    ready = true;
+  }
+  return edges[y];
+}
 
 INLINE uint16_t blend565(uint16_t under, uint16_t over, uint32_t alpha) {  // alpha 0..32
   uint32_t u = (under | ((uint32_t)under << 16)) & 0x07E0F81F;
@@ -79,11 +117,19 @@ class FaceDrawer {
     for (float &s : shown) s = NAN;
     for (Fade &f : fades) f = {0, 0, 1e9f};
     numberAge = 1e9f;
+    memset(showOn, 0, sizeof showOn);
+    memset(backgroundOn, 0, sizeof backgroundOn);
+    memset(wanted, 0, sizeof wanted);
+    memset(&scene, 0, sizeof scene);
+    for (PartState &p : wanted) memset(p.strips, HIDDEN, sizeof p.strips);
   }
 
   // Works out the next frame. `ms` is the time since the last one.
+  // A second or more means a fresh start, so everything is shown at once.
   void update(const float *readings, float ms, bool night) {
     theme = night ? 1 : 0;
+    clock += ms / 1000;
+    allowance = ms >= 1000 ? 1 << 30 : STRIP_PIXELS;
     bool newNumbers = (numberAge += ms) >= 100;  // digits changing faster are unreadable
     if (newNumbers) numberAge = 0;
     float follow = 1 - expf(-ms / 50);
@@ -95,18 +141,27 @@ class FaceDrawer {
       latest[i] = v;
       if (newNumbers || isnan(v) || isnan(printed[i])) printed[i] = v;
     }
+    placeBackground();
     for (int i = 0; i < face->elementCount; i++) place(i, ms);
+    firstStrip++;
   }
 
   void drawAll(uint16_t *out, int buffer) {
     for (int y = 0; y < SCREEN; y++) drawPiece(out, y, 0, SCREEN - 1);
-    memcpy(drawn[buffer], wanted, sizeof wanted);
+    remember(buffer);
   }
 
   void drawChanges(uint16_t *out, int buffer);
 
  private:
   const Face *face = nullptr;
+  double clock = 0;  // seconds
+  // Large pictures change a few strips at a time, so a full-screen fire cannot hold up
+  // the number. This is how many pixels of them may change in one frame.
+  static const int STRIP_PIXELS = 20000;
+  int allowance = 0, firstStrip = 0;
+  bool showOn[MAX_ELEMENTS], backgroundOn[MAX_BACKGROUNDS];
+  SceneState scene, shownScene[2];
   int theme = 0;
   float shown[MAX_CHANNELS], latest[MAX_CHANNELS], printed[MAX_CHANNELS];
   bool alertOn[MAX_ELEMENTS];
@@ -192,11 +247,143 @@ class FaceDrawer {
     return blend565(f.from, f.to, step * 32 / STEPS);
   }
 
+  // Whether a part or background is there. `on` remembers the last answer.
+  static bool shows(const Show &s, float v, bool &on) {
+    float gap = on ? s.gap : 0;
+    return on = !isnan(v) && v >= s.from - gap && v <= s.to + gap;
+  }
+
+  bool flashOn(const Element &e) const {
+    if (e.flash <= 0) return true;
+    double turns = clock * e.flash;
+    return turns - floor(turns) < 0.75;
+  }
+
+  // Changes the background strip by strip, like the sprites.
+  void placeBackground() {
+    int want = 0;
+    for (int i = 0; i < face->backgroundCount; i++)
+      if (shows(face->backgrounds[i].show, latest[face->backgrounds[i].channel], backgroundOn[i]) && !want) want = i + 1;
+    for (uint8_t &strip : scene.backgrounds)
+      if (strip != want && allowance > 0) {
+        strip = want;
+        allowance -= 16 * SCREEN;
+      }
+  }
+
+  void placeSprite(const Element &e, PartState &s, float v) {
+    int frame = HIDDEN;
+    const ColorPicture &p = e.sprite;
+    if (s.visible) {
+      if (e.byValue) {
+        float at = (v - e.frameFrom) / (e.frameTo - e.frameFrom) * p.frames;
+        frame = at < 0 ? 0 : at >= p.frames ? p.frames - 1 : (int)at;
+      } else {
+        frame = (int)((int64_t)(clock * e.fps) % p.frames);
+      }
+    }
+    int count = ((p.h << e.shift) + 15) / 16;
+    if (e.travels) {
+      // A moving picture changes as a whole, and only with its frames.
+      double at = e.fps > 0 ? floor(clock * e.fps) / e.fps : clock;
+      float share = (float)(fmod(at * 1000, e.travelMs) / e.travelMs);
+      s.x = (int16_t)lroundf(e.x + (e.toX - e.x) * share);
+      s.y = (int16_t)lroundf(e.y + (e.toY - e.y) * share);
+      memset(s.strips, frame, count);
+      return;
+    }
+    s.x = e.x;
+    s.y = e.y;
+    // Starts at a different strip each time, so every one gets its turn.
+    for (int k = 0; k < count && allowance > 0; k++) {
+      uint8_t &strip = s.strips[(k + firstStrip) % count];
+      if (strip == frame) continue;
+      strip = frame;
+      allowance -= 16 * p.w << e.shift;
+    }
+  }
+
+  // Steady made-up numbers from 0 to 1, different for each dot.
+  static float scatter(int i, int k) {
+    uint32_t h = (i * 73856093u) ^ (k * 19349663u + 83492791u);
+    h = (h ^ (h >> 13)) * 1274126177u;
+    return ((h ^ (h >> 16)) & 0xFFFF) / 65536.0f;
+  }
+  static float turnOf(double t) { return (float)(t - floor(t)); }
+
+  void placeDots(const Element &e, bool there, float surface) {
+    if (!e.dots) return;
+    for (int i = 0; i < e.dots; i++) {
+      Dot &d = scene.dots[e.group][i];
+      d.alpha = 0;
+      if (!there) continue;
+      float a = scatter(i, 1), b = scatter(i, 2), c = scatter(i, 3), size = scatter(i, 4);
+      float sway = sinf(turnOf(clock * (e.motion == RISE ? 0.32 : 0.16) + b) * 6.2831853f);
+      if (e.motion == FALL) {
+        d.x = (int16_t)(c * SCREEN + sway * 10);
+        d.y = (int16_t)(turnOf(a + clock * (18 + b * 26) / 520) * 520 - 20);
+        d.r = (uint8_t)(2 + size * 3);
+        d.alpha = 18;
+      } else if (e.motion == BURST) {
+        float p = turnOf(clock * (0.5 + a * 0.7) + b), angle = c * 6.2831853f;
+        d.x = (int16_t)(e.cx + cosf(angle) * p * 300);
+        d.y = (int16_t)(e.cy + sinf(angle) * p * 300);
+        d.r = (uint8_t)(3 + size * 5);
+        d.alpha = (uint8_t)((1 - p) * 32);
+      } else {
+        float p = turnOf(clock * (0.08 + a * 0.12) + b), y = SCREEN - p * (SCREEN - surface - 16);
+        d.x = (int16_t)(60 + c * 360 + sway * 6);
+        d.y = (int16_t)y;
+        d.r = (uint8_t)(3 + size * 5);
+        d.alpha = y > surface + 18 + e.wave ? 22 : 0;
+      }
+    }
+  }
+
+  void placeFill(const Element &e, const PartState &s, float at) {
+    FillState &f = scene.fill;
+    f.visible = s.visible;
+    float level = e.bottom - at * (e.bottom - e.top);
+    if (!s.visible) {
+      placeDots(e, false, level);
+      return;
+    }
+    f.front = s.color;
+    f.back = blend565(0, s.color, 13);
+    // Three waves, each a turning arrow that moves on by a fixed angle per column.
+    struct Arrow {
+      float c, s, stepC, stepS;
+      Arrow(double start, float step) : c(cosf(start)), s(sinf(start)), stepC(cosf(step)), stepS(sinf(step)) {}
+      float next() {
+        float now = s;
+        s = s * stepC + c * stepS;
+        c = c * stepC - now * stepS;
+        return now;
+      }
+    };
+    const double TURN = 6.283185307179586;
+    Arrow near(fmod(clock * 2.1 + 1, TURN), 0.018f), far(fmod(-clock * 1.6, TURN), 0.018f), both(fmod(-clock * 1.3, TURN), 0.035f);
+    int high = 32767, low = -32768;
+    for (int x = 0; x < SCREEN; x++) {
+      float shared = level + both.next() * e.wave * 0.45f;
+      int a = (int)((shared + near.next() * e.wave) * 16), b = (int)((shared + (far.next() - 1) * e.wave) * 16);
+      f.surface[x] = a;
+      f.rear[x] = b;
+      int top = a < b ? a : b, bottom = a > b ? a : b;
+      if (top < high) high = top;
+      if (bottom > low) low = bottom;
+    }
+    f.high = high >> 4;
+    f.low = (low >> 4) + 1;
+    placeDots(e, true, level);
+  }
+
   void place(int i, float ms) {
     const Element &e = face->elements[i];
     PartState &s = wanted[i];
     float v = latest[e.channel];
     bool none = isnan(v);
+    bool there = !e.show.used || shows(e.show, v, showOn[i]) || (none && e.type == NO_DATA);
     s.color = e.color.c[theme];
     float judged = e.type == NUMBER ? printed[e.channel] : v;
     s.whole = true;
@@ -211,7 +398,7 @@ class FaceDrawer {
           break;
         }
     if (e.type == ARC && e.warn == WARN_FADE) s.color = fadeColor(fades[i], s.color, none ? 1e9f : ms);
-    s.visible = true;
+    s.visible = there;
 
     if (e.type == NEEDLE) {
       placeNeedle(e, none ? 0 : share(e, shown[e.channel]), s.needle);
@@ -247,10 +434,20 @@ class FaceDrawer {
       if (none) on = false;
       else if (e.useAbove) on = v >= (on ? e.clearAt : e.limit);
       else on = v <= (on ? e.clearAt : e.limit);
-      s.visible = on;
-    } else {
+      s.visible = on && there && flashOn(e);
+    } else if (e.type == NO_DATA) {
       s.visible = none;
+    } else {
+      s.visible = there && !none && flashOn(e);
+      if (e.type == SPRITE) placeSprite(e, s, v);
+      else if (e.type == FILL) placeFill(e, s, none ? 0 : share(e, shown[e.channel]));
+      else placeDots(e, s.visible, 0);
     }
+  }
+
+  void remember(int buffer) {
+    memcpy(drawn[buffer], wanted, sizeof wanted);
+    memcpy(&shownScene[buffer], &scene, sizeof scene);
   }
 
   static void placeNeedle(const Element &e, float at, NeedleShape &n) {
@@ -320,6 +517,27 @@ class FaceDrawer {
     }
   }
 
+  // Redraws all of a part that has just come or gone.
+  void drawWhole(uint16_t *out, const Element &e, const PartState &s) {
+    if (e.type == NEEDLE || e.type == ARC) {
+      float r = e.type == ARC ? e.rOuter : fmaxf(fmaxf(e.length, e.tail), e.capR);
+      r += 2 + (e.type == ARC ? 0 : e.baseWidth);
+      drawBox(out, (int)(e.cx - r), (int)(e.cy - r), (int)(e.cx + r), (int)(e.cy + r));
+    } else if (e.type == NUMBER) {
+      drawBox(out, s.x0 - e.pad, e.y - e.pad, s.x1 + e.pad, e.y + e.font.mask.h - 1 + e.pad);
+    } else if (e.type == ALERT || e.type == NO_DATA) {
+      drawBox(out, e.x - e.pad, e.y - e.pad, e.x + e.image.w - 1 + e.pad, e.y + e.image.h - 1 + e.pad);
+    }
+  }
+
+  void spriteChanges(uint16_t *out, const Element &e, const PartState &was, const PartState &now);
+  void fillChanges(uint16_t *out, const FillState &was, const FillState &now);
+  void dotChanges(uint16_t *out, const Dot *was, const Dot *now, int count);
+  void blendSprite(const Element &e, const PartState &s, int y, int x0, int x1);
+  void blendFill(const FillState &f, int y, int x0, int x1);
+  void blendDots(const Dot *dots, int count, uint16_t color, int y, int x0, int x1);
+  void backgroundRow(int y, int x0, int x1);
+
   void drawBox(uint16_t *out, int x0, int y0, int x1, int y1) {
     if (y0 < 0) y0 = 0;
     if (y1 >= SCREEN) y1 = SCREEN - 1;
@@ -347,19 +565,39 @@ class FaceDrawer {
 // only allows that for functions written outside the class.
 
 void IRAM_ATTR FaceDrawer::drawChanges(uint16_t *out, int buffer) {
+  const SceneState &before = shownScene[buffer];
+  for (int k = 0; k < SCREEN / 16; k++)
+    if (before.backgrounds[k] != scene.backgrounds[k]) drawBox(out, 0, k * 16, SCREEN - 1, k * 16 + 15);
   for (int i = 0; i < face->elementCount; i++) {
     const Element &e = face->elements[i];
     const PartState &was = drawn[buffer][i], &now = wanted[i];
-    if (e.type == NEEDLE) needleChanges(out, e, was, now);
-    else if (e.type == ARC) arcChanges(out, e, maps[i], was, now);
-    else if (e.type == NUMBER) {
-      if (was.color != now.color || strcmp(was.text, now.text))
-        drawBox(out, was.x0 < now.x0 ? was.x0 : now.x0, e.y, was.x1 > now.x1 ? was.x1 : now.x1, e.y + e.font.mask.h - 1);
+    if (e.type == SPRITE) spriteChanges(out, e, was, now);
+    else if (e.type == FILL) {
+      fillChanges(out, before.fill, scene.fill);
+      if (e.dots) dotChanges(out, before.dots[e.group], scene.dots[e.group], e.dots);
+    } else if (e.type == PARTICLES) {
+      if (e.dots) dotChanges(out, before.dots[e.group], scene.dots[e.group], e.dots);
     } else if (was.visible != now.visible) {
-      drawBox(out, e.x, e.y, e.x + e.image.w - 1, e.y + e.image.h - 1);
+      if (was.visible) drawWhole(out, e, was);
+      if (now.visible) drawWhole(out, e, now);
+    } else if (!now.visible) {
+      continue;
+    } else if (e.type == NEEDLE) {
+      needleChanges(out, e, was, now);
+    } else if (e.type == ARC) {
+      arcChanges(out, e, maps[i], was, now);
+    } else if (e.type == NUMBER) {
+      if (was.color != now.color || strcmp(was.text, now.text)) {
+        PartState both = now;
+        if (was.x0 < both.x0) both.x0 = was.x0;
+        if (was.x1 > both.x1) both.x1 = was.x1;
+        drawWhole(out, e, both);
+      }
+    } else if (was.color != now.color) {
+      drawWhole(out, e, now);
     }
   }
-  memcpy(drawn[buffer], wanted, sizeof wanted);
+  remember(buffer);
 }
 
 Span IRAM_ATTR FaceDrawer::needleSpan(const NeedleShape &n, int y) {
@@ -403,16 +641,27 @@ void IRAM_ATTR FaceDrawer::needleChanges(uint16_t *out, const Element &, const P
 }
 
 void IRAM_ATTR FaceDrawer::drawPiece(uint16_t *out, int y, int x0, int x1) {
-  if (x0 < 0) x0 = 0;
-  if (x1 >= SCREEN) x1 = SCREEN - 1;
+  // Nothing outside the round screen is ever seen.
+  int side = roundEdge(y);
+  if (x0 < side) x0 = side;
+  if (x1 >= SCREEN - side) x1 = SCREEN - 1 - side;
   if (x0 > x1) return;
   size_t bytes = (x1 - x0 + 1) * 2;
   pixels += x1 - x0 + 1;
-  memcpy(row + x0, face->background[theme] + y * SCREEN + x0, bytes);
+  backgroundRow(y, x0, x1);
   for (int i = 0; i < face->elementCount; i++) {
     const Element &e = face->elements[i];
     const PartState &s = wanted[i];
-    if (e.type == NEEDLE) {
+    if (e.type == SPRITE) {
+      blendSprite(e, s, y, x0, x1);
+    } else if (e.type == PARTICLES) {
+      if (s.visible && e.dots) blendDots(scene.dots[e.group], e.dots, s.color, y, x0, x1);
+    } else if (!s.visible) {
+      continue;
+    } else if (e.type == FILL) {
+      blendFill(scene.fill, y, x0, x1);
+      if (e.dots) blendDots(scene.dots[e.group], e.dots, blend565(s.color, 0xFFFF, 11), y, x0, x1);
+    } else if (e.type == NEEDLE) {
       blendNeedle(s.needle, s.color, y, x0, x1);
       if (e.capR > 0) blendDisc(e.cx, e.cy, e.capR, e.capColor.c[theme], y, x0, x1);
       if (e.capInnerR > 0) blendDisc(e.cx, e.cy, e.capInnerR, e.capInnerColor.c[theme], y, x0, x1);
@@ -420,7 +669,8 @@ void IRAM_ATTR FaceDrawer::drawPiece(uint16_t *out, int y, int x0, int x1) {
       blendArc(e, maps[i], s, y, x0, x1);
     } else if (e.type == NUMBER) {
       blendNumber(e, s, y, x0, x1);
-    } else if (s.visible) {
+    } else {
+      if (e.pad) blendMask(e.outlineImage, 0, e.outlineImage.w, e.x - e.pad, y - e.y + e.pad, e.outlineColor.c[theme], x0, x1);
       blendMask(e.image, 0, e.image.w, e.x, y - e.y, s.color, x0, x1);
     }
   }
@@ -522,14 +772,21 @@ void IRAM_ATTR FaceDrawer::blendMask(const Mask &m, int from, int width, int lef
 }
 
 void IRAM_ATTR FaceDrawer::blendNumber(const Element &e, const PartState &s, int y, int x0, int x1) {
-  int line = y - e.y;
-  if (line < 0 || line >= e.font.mask.h || s.x0 > x1 || s.x1 < x0) return;
-  int left = s.x0;
-  for (const char *p = s.text; *p; p++) {
-    int g = glyph(e.font, *p);
-    if (g < 0) continue;
-    blendMask(e.font.mask, e.font.x[g], e.font.w[g], left, line, s.color, x0, x1);
-    left += e.font.w[g];
+  // The outlines of all digits first, so none covers the digit beside it.
+  for (int pad : {e.pad, 0}) {
+    if (e.pad && !pad && (y < e.y || y >= e.y + e.font.mask.h)) return;
+    const DigitFont &f = pad ? e.outlineFont : e.font;
+    int line = y - e.y + pad;
+    if (line >= 0 && line < f.mask.h && s.x0 - pad <= x1 && s.x1 + pad >= x0) {
+      int left = s.x0;
+      for (const char *p = s.text; *p; p++) {
+        int g = glyph(f, *p);
+        if (g < 0) continue;
+        blendMask(f.mask, f.x[g], f.w[g], left - pad, line, pad ? e.outlineColor.c[theme] : s.color, x0, x1);
+        left += f.w[g] - 2 * pad;
+      }
+    }
+    if (!e.pad) return;
   }
 }
 
@@ -587,4 +844,159 @@ uint16_t IRAM_ATTR FaceDrawer::zoneColorAt(const Element &e, int x, float dy, fl
     firstShare = share;
   }
   return firstShare > 0 ? blend565(base, first, (int)(firstShare * 32)) : base;
+}
+
+// ---------- backgrounds, sprites, liquid and particles ----------
+
+void IRAM_ATTR FaceDrawer::backgroundRow(int y, int x0, int x1) {
+  int which = scene.backgrounds[y / 16];
+  if (!which) {
+    memcpy(row + x0, face->background[theme] + y * SCREEN + x0, (x1 - x0 + 1) * 2);
+    return;
+  }
+  const ColorPicture &p = face->backgrounds[which - 1].picture;
+  const uint8_t *src = p.data + y * p.rowBytes;
+  const uint16_t *colors = p.colors[theme];
+  for (int x = x0; x <= x1; x++) row[x] = colors[x & 1 ? src[x >> 1] & 15 : src[x >> 1] >> 4];
+}
+
+void IRAM_ATTR FaceDrawer::blendSprite(const Element &e, const PartState &s, int y, int x0, int x1) {
+  const ColorPicture &p = e.sprite;
+  int line = y - s.y;
+  if (line < 0 || line >= p.h << e.shift) return;
+  int frame = s.strips[line / 16];
+  if (frame == HIDDEN) return;
+  int left = s.x, right = left + (p.w << e.shift) - 1;
+  if (x0 < left) x0 = left;
+  if (x1 > right) x1 = right;
+  const uint8_t *src = p.data + (frame * p.h + (line >> e.shift)) * p.rowBytes;
+  const uint16_t *colors = p.colors[theme];
+  uint32_t clear = p.clear;
+  int shift = e.shift;
+  for (int x = x0; x <= x1; x++) {
+    int at = (x - left) >> shift;
+    int c = at & 1 ? src[at >> 1] & 15 : src[at >> 1] >> 4;
+    if (!(clear >> c & 1)) row[x] = colors[c];
+  }
+}
+
+void IRAM_ATTR FaceDrawer::spriteChanges(uint16_t *out, const Element &e, const PartState &was, const PartState &now) {
+  const ColorPicture &p = e.sprite;
+  int width = p.w << e.shift, height = p.h << e.shift, count = (height + 15) / 16;
+  if (was.x != now.x || was.y != now.y) {
+    bool before = was.strips[0] != HIDDEN, after = now.strips[0] != HIDDEN;
+    int x0 = was.x < now.x ? was.x : now.x, x1 = (was.x > now.x ? was.x : now.x) + width - 1;
+    int y0 = was.y < now.y ? was.y : now.y, y1 = (was.y > now.y ? was.y : now.y) + height - 1;
+    if (before && after && x1 - x0 < width * 2 && y1 - y0 < height * 2) {
+      drawBox(out, x0, y0, x1, y1);
+    } else {
+      if (before) drawBox(out, was.x, was.y, was.x + width - 1, was.y + height - 1);
+      if (after) drawBox(out, now.x, now.y, now.x + width - 1, now.y + height - 1);
+    }
+    return;
+  }
+  for (int k = 0; k < count; k++) {
+    int a = was.strips[k], b = now.strips[k];
+    if (a == b) continue;
+    int from = k * 16, to = from + 15 < height ? from + 15 : height - 1;
+    if (a == HIDDEN || b == HIDDEN) {
+      drawBox(out, now.x, now.y + from, now.x + width - 1, now.y + to);
+      continue;
+    }
+    // Only the piece of each row that differs between the two frames.
+    for (int line = from; line <= to; line += 1 << e.shift) {
+      const uint8_t *p0 = p.data + (a * p.h + (line >> e.shift)) * p.rowBytes, *p1 = p0 + (b - a) * p.h * p.rowBytes;
+      int first = 0, last = p.rowBytes - 1;
+      while (first <= last && p0[first] == p1[first]) first++;
+      while (last > first && p0[last] == p1[last]) last--;
+      if (first > last) continue;
+      int x0 = now.x + (first * 2 << e.shift), x1 = now.x + ((last * 2 + 2) << e.shift) - 1;
+      if (x1 > now.x + width - 1) x1 = now.x + width - 1;
+      drawBox(out, x0, now.y + line, x1, now.y + line + (1 << e.shift) - 1);
+    }
+  }
+}
+
+// How much of pixel row y lies under a surface, 0 to 16.
+INLINE int under(int y, int surface) {
+  int d = (y + 1) * 16 - surface;
+  return d < 0 ? 0 : d > 16 ? 16 : d;
+}
+
+void IRAM_ATTR FaceDrawer::blendFill(const FillState &f, int y, int x0, int x1) {
+  if (!f.visible || y < f.high) return;
+  if (y > f.low) {
+    for (int x = x0; x <= x1; x++) row[x] = f.front;
+    return;
+  }
+  for (int x = x0; x <= x1; x++) {
+    int front = under(y, f.surface[x]);
+    if (front == 16) {
+      row[x] = f.front;
+      continue;
+    }
+    int back = under(y, f.rear[x]);
+    if (back) row[x] = back == 16 ? f.back : blend565(row[x], f.back, back * 2);
+    if (front) row[x] = blend565(row[x], f.front, front * 2);
+  }
+}
+
+void IRAM_ATTR FaceDrawer::fillChanges(uint16_t *out, const FillState &was, const FillState &now) {
+  if (!was.visible && !now.visible) return;
+  int y0 = SCREEN, y1 = -1;
+  for (const FillState *f : {&was, &now}) {
+    if (!f->visible) continue;
+    if (f->high < y0) y0 = f->high;
+    if (f->low > y1) y1 = f->low;
+  }
+  if (y0 < 0) y0 = 0;
+  if (was.visible != now.visible || was.front != now.front) {
+    drawBox(out, 0, y0, SCREEN - 1, SCREEN - 1);
+    return;
+  }
+  if (y1 >= SCREEN) y1 = SCREEN - 1;
+  for (int y = y0; y <= y1; y++) {
+    int start = -1, end = -1;
+    for (int x = roundEdge(y), stop = SCREEN - x; x < stop; x++) {
+      if (under(y, was.surface[x]) == under(y, now.surface[x]) &&
+          (under(y, was.rear[x]) == under(y, now.rear[x]) || under(y, now.surface[x]) == 16))
+        continue;
+      if (start >= 0 && x - end > 12) {
+        drawPiece(out, y, start, end);
+        start = -1;
+      }
+      if (start < 0) start = x;
+      end = x;
+    }
+    if (start >= 0) drawPiece(out, y, start, end);
+  }
+}
+
+void IRAM_ATTR FaceDrawer::blendDots(const Dot *dots, int count, uint16_t color, int y, int x0, int x1) {
+  for (int i = 0; i < count; i++) {
+    const Dot &d = dots[i];
+    int dy = y - d.y, r = d.r;
+    if (!d.alpha || dy < -r || dy > r || d.x - r > x1 || d.x + r < x0) continue;
+    int from = d.x - r > x0 ? d.x - r : x0, to = d.x + r < x1 ? d.x + r : x1, rest = r * r + r - dy * dy;
+    for (int x = from; x <= to; x++) {
+      int left = rest - (x - d.x) * (x - d.x);
+      if (left > r) row[x] = blend565(row[x], color, d.alpha);
+      else if (left > 0) row[x] = blend565(row[x], color, d.alpha >> 1);
+    }
+  }
+}
+
+void IRAM_ATTR FaceDrawer::dotChanges(uint16_t *out, const Dot *was, const Dot *now, int count) {
+  for (int i = 0; i < count; i++) {
+    const Dot &a = was[i], &b = now[i];
+    if (a.x == b.x && a.y == b.y && a.r == b.r && a.alpha == b.alpha) continue;
+    int far = abs(a.x - b.x) > abs(a.y - b.y) ? abs(a.x - b.x) : abs(a.y - b.y);
+    if (a.alpha && b.alpha && far < 12) {
+      int r = a.r > b.r ? a.r : b.r;
+      drawBox(out, (a.x < b.x ? a.x : b.x) - r, (a.y < b.y ? a.y : b.y) - r, (a.x > b.x ? a.x : b.x) + r, (a.y > b.y ? a.y : b.y) + r);
+    } else {
+      if (a.alpha) drawBox(out, a.x - a.r, a.y - a.r, a.x + a.r, a.y + a.r);
+      if (b.alpha) drawBox(out, b.x - b.r, b.y - b.r, b.x + b.r, b.y + b.r);
+    }
+  }
 }

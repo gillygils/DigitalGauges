@@ -1,4 +1,5 @@
 // The gauge program's version, and what a gauge is missing.
+import { isCustom, sourceOf, type Shows } from '../gauge/sources.ts'
 
 export interface Release { version: string; date: string; notes: string[] }
 
@@ -29,3 +30,14 @@ export function versionState(version: string | undefined, releases: Release[]): 
 export const readReleases = (raw: unknown): Release[] => (Array.isArray(raw) ? raw : []).filter((r): r is Release =>
   typeof r?.version === 'string' && /^\d+(\.\d+)*$/.test(r.version) && Array.isArray(r.notes) && r.notes.every((n: unknown) => typeof n === 'string'))
   .sort((a, b) => compareVersions(b.version, a.version))
+
+/** What a program that does not list its readings knows. */
+const FIRST_SOURCES = ['speed', 'rpm', 'coolant_temp', 'boost', 'lambda', 'fuel_pressure', 'oil_pressure', 'battery']
+
+/** Why the program on a gauge cannot take a face or setup with these readings, or null. */
+export function tooOldFor(info: { version?: string; sources?: string[]; extras?: string[] }, readings: Shows[]): string | null {
+  const lacks = readings.find((r) => (isCustom(r.source) ? !info.extras?.includes('custom') : !(info.sources ?? FIRST_SOURCES).includes(r.source)))
+  if (!lacks) return null
+  const since = lacks.source === 'fuel_level' ? '1.3.0' : '1.4.0'
+  return `The program on your gauge is too old for "${sourceOf(lacks).name}". It needs version ${since} or newer, and your gauge has ${info.version ?? `one older than ${FIRST_VERSION}`}. Update the gauge program, or use another reading.`
+}

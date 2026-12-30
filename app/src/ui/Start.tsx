@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import type { SourceId } from '../gauge/sources.ts'
+import type { UsualId } from '../gauge/sources.ts'
 import { ArtHello, ArtPair, ArtPower, ArtWire } from './Art.tsx'
 import { ConnectPanel } from './Connect.tsx'
 import { Icon } from './icons.tsx'
@@ -11,13 +11,13 @@ import { Wheel } from './Wheel.tsx'
 export type StartStep = 'welcome' | 'terms' | 'wire' | 'power' | 'pair' | 'connect' | 'name' | 'use' | 'look' | 'edit' | 'sensor' | 'sensors' | 'done'
 const ORDER: StartStep[] = ['welcome', 'terms', 'wire', 'power', 'pair', 'connect', 'name', 'use']
 
-const USES: { value: SourceId; label: string; note: string }[] = [
+const USES: { value: UsualId; label: string; note: string }[] = [
   { value: 'boost', label: 'Boost', note: 'sensor' }, { value: 'lambda', label: 'Air/fuel ratio', note: 'sensor' }, { value: 'oil_pressure', label: 'Oil pressure', note: 'sensor' },
   { value: 'coolant_temp', label: 'Coolant temp', note: 'OBD2' }, { value: 'rpm', label: 'Engine RPM', note: 'OBD2' }, { value: 'speed', label: 'Speed', note: 'OBD2' },
   { value: 'fuel_level', label: 'Fuel level', note: 'OBD2' }, { value: 'fuel_pressure', label: 'Fuel pressure', note: 'sensor' }, { value: 'battery', label: 'Battery voltage', note: 'sensor or OBD2' },
 ]
 
-const fromCar = (s: SourceId) => USES.find((u) => u.value === s)?.note === 'OBD2'
+const fromCar = (s: UsualId) => USES.find((u) => u.value === s)?.note === 'OBD2'
 
 interface Props {
   step: StartStep
@@ -26,13 +26,13 @@ interface Props {
   /** For someone who knows the app, or started this again to look. */
   onLeave: () => void
   again: boolean
-  onUse: (source: SourceId) => void
+  onUse: (source: UsualId) => void
   /** The last screen. */
-  done: { source: SourceId; sent: boolean; sensors: boolean; onSensors: () => void }
+  done: { source: UsualId; sent: boolean; sensors: boolean; onSensors: () => void }
 }
 
 export function Start({ step, go, gauge, onLeave, again, onUse, done }: Props) {
-  const [use, setUse] = useState<SourceId>('boost')
+  const [use, setUse] = useState<UsualId>('boost')
   const [skipping, setSkipping] = useState(false)
   const { info, here } = gauge
   const i = ORDER.indexOf(step)

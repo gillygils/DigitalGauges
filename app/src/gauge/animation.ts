@@ -5,7 +5,7 @@
 // "Animated faces".
 import type { FontId } from './fonts.ts'
 import type { Palette, Reading, Theme } from './scene.ts'
-import type { SourceId } from './sources.ts'
+import type { UsualId } from './sources.ts'
 
 /** A color for day and one for night. */
 export type Pair = readonly [day: string, night: string]
@@ -63,7 +63,7 @@ export interface Animation {
   id: string
   name: string
   about: string
-  source: SourceId
+  source: UsualId
   font: FontId
   colors: Record<Theme, Palette>
   /** Lowest and highest reading, in the base unit. A liquid is empty and full there. */

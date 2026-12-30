@@ -6,14 +6,14 @@ import { C } from './layout.ts'
 import { PRESETS, animatedScene, defaultReading, defaultScene, type BarStyle, type Reading, type Scene, type Style } from './scene.ts'
 import type { FontId } from './fonts.ts'
 import { MORE } from './gallery-more.ts'
-import type { SourceId } from './sources.ts'
+import { sourceOf, type Shows, type UsualId } from './sources.ts'
 
 export interface GalleryFace {
   id: string
   name: string
   /** The color set it is shown in. */
   colors: string
-  build: (source: SourceId) => Scene
+  build: (source: UsualId) => Scene
 }
 
 export interface Collection {
@@ -28,7 +28,7 @@ export interface Collection {
 export const colorSet = (id: string) => structuredClone(PRESETS.find((p) => p.id === id)!.colors)
 /** A part without what the list fills in. */
 type Part = Item extends infer T ? (T extends Item ? Omit<T, 'id' | 'own'> : never) : never
-const reading = (source: SourceId, look: Partial<Reading> = {}): Reading => ({ ...defaultReading(source), ...look })
+const reading = (source: UsualId, look: Partial<Reading> = {}): Reading => ({ ...defaultReading(source), ...look })
 
 const single = (id: string, name: string, style: Style, colors: string, font: FontId = 'Barlow Condensed', bar: BarStyle = 'solid'): GalleryFace => ({
   id, name, colors, build: (source) => ({ ...defaultScene(), style, colors: colorSet(colors), single: reading(source, { font, bar }) }),
@@ -72,7 +72,7 @@ const tachDial = (id: string, name: string, colors: string, font: FontId): Galle
 })
 
 /** Two readings, one above the other, each with its own half of the rim. */
-const pair = (id: string, name: string, colors: string, a: SourceId, b: SourceId, font: FontId, look: 'solid' | 'segments' | 'fine', size: number) =>
+const pair = (id: string, name: string, colors: string, a: UsualId, b: UsualId, font: FontId, look: 'solid' | 'segments' | 'fine', size: number) =>
   placed(id, name, colors, () => [reading(a, { font }), reading(b, { font })], () => [
     { type: 'line', reading: 0, x: C, y: C, length: 360, angle: 0, width: 2 },
     ...[0, 1].flatMap((i) => {
@@ -116,5 +116,5 @@ export const GALLERY: Collection[] = [
 ]
 
 /** What a picked face is called once it is yours. */
-export const galleryName = (c: Collection, f: GalleryFace, source: SourceId): string =>
-  c.id === 'pair' || c.id === 'animated' || MORE.includes(c) && !c.anyReading ? f.name : c.anyReading ? `${defaultReading(source).label.replace(/^\w+/, (w) => (w === 'RPM' || w === 'AFR' ? w : w[0] + w.slice(1).toLowerCase()))} ${f.name}` : `${c.name} ${f.name}`
+export const galleryName = (c: Collection, f: GalleryFace, r: Shows): string =>
+  c.id === 'pair' || c.id === 'animated' || MORE.includes(c) && !c.anyReading ? f.name : c.anyReading ? `${r.custom?.name ?? sourceOf(r).label.replace(/\w+/g, (w, at) => (w === 'RPM' || w === 'AFR' ? w : at ? w.toLowerCase() : w[0] + w.slice(1).toLowerCase()))} ${f.name}` : `${c.name} ${f.name}`

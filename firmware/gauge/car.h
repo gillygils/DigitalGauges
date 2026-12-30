@@ -46,7 +46,7 @@ class Car {
     memcpy(signals, s.signals, sizeof signals);
     for (Stamped &v : obd) v = {NAN, 0, 0};
     for (Stamped &v : own) v = {NAN, 0, 0};
-    for (int i = 0; i < SOURCE_COUNT; i++) hasSignal[i] = false;
+    for (bool &h : hasSignal) h = false;
     for (int i = 0; i < signalCount; i++) hasSignal[signals[i].source] = true;
     clearSeen();
     if (mode == CAN_OFF) state = CAR_OFF;
@@ -124,11 +124,12 @@ class Car {
 
   static float decode(int pid, const uint8_t *d, int n) {
     float two = n >= 2 ? d[0] * 256.0f + d[1] : NAN;
-    if (pid == 0x05) return d[0] - 40.0f;                                             // coolant, C
+    if (pid == 0x05 || pid == 0x0F || pid == 0x5C) return d[0] - 40.0f;                // coolant, intake air, oil, C
     if (pid == 0x0A) return d[0] * 3.0f;                                              // fuel pressure, kPa
     if (pid == 0x0B || pid == 0x0D || pid == 0x33) return d[0];                       // manifold kPa, km/h, outside air kPa
     if (pid == 0x0C) return two / 4;                                                  // rpm
     if ((pid >= 0x24 && pid <= 0x2B) || (pid >= 0x34 && pid <= 0x3B)) return two / 32768;  // measured lambda
+    if (pid == 0x2F) return d[0] * 100.0f / 255;                                      // fuel level, percent
     if (pid == 0x42) return two / 1000;                                               // volts
     return NAN;
   }
@@ -150,8 +151,8 @@ class Car {
 
   CanSignal signals[MAX_SIGNALS];
   int signalCount = 0;
-  bool hasSignal[SOURCE_COUNT] = {};
-  Stamped obd[SOURCE_COUNT], own[SOURCE_COUNT];
+  bool hasSignal[SLOT_COUNT] = {};
+  Stamped obd[SLOT_COUNT], own[SLOT_COUNT];  // nothing in OBD2 gives an owner's own reading
 
   bool extendedIds = false, ecuKnown = false;
   uint8_t ecu = 0;
@@ -320,7 +321,7 @@ class Car {
 
   // Which standard reading gives a source, or -1. Same order as SOURCE_NAMES.
   int pidFor(int source) const {
-    static const int PIDS[SOURCE_COUNT] = {0x0D, 0x0C, 0x05, 0x0B, 0, 0x0A, -1, 0x42};
+    static const int PIDS[SOURCE_COUNT] = {0x0D, 0x0C, 0x05, 0x0B, 0, 0x0A, -1, 0x42, 0x2F, 0x5C, 0x0F};
     int pid = PIDS[source];
     if (pid == 0) {  // lambda, from the sensor before the catalyst
       if (supports(0x24)) return 0x24;
@@ -329,7 +330,7 @@ class Car {
     return supports(pid) ? pid : -1;
   }
 
-  static bool slow(int pid) { return pid == 0x05 || pid == 0x42 || pid == 0x33; }
+  static bool slow(int pid) { return pid == 0x05 || pid == 0x42 || pid == 0x33 || pid == 0x2F || pid == 0x5C || pid == 0x0F; }
 
   void talk(uint32_t now) {
     if (asking >= 0) {

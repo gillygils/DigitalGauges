@@ -32,10 +32,14 @@ Two tabs, laid out like the Apple Watch app:
   it, night colors, demo readings, its sensors, and its program's version and what is new
 
 Each gauge has its own sensors: what is wired to it and what each voltage means, with ready-made sensors, your own
-points or formula, a simulated voltage, and which readings come from OBD2.
+points or formula, a simulated voltage, values from the car's own messages, and which readings come from OBD2.
 
 Connect by Bluetooth, with the code on the gauge's screen, or by USB. The app says when a gauge does not have
 its newest sensor setup, and when it is showing made-up readings.
+
+**Your own readings:** give one a name, unit, range, decimals and warnings, then say where each gauge gets it: a 0-5 V sensor
+with its voltage points, or bytes in the car's own messages. Up to 8 a gauge. They need gauge program 1.4.0, and the app says so
+if a gauge has an older one. Two-wire temperature sensors do not work yet, because their matching resistor is still open.
 
 In the editor:
 

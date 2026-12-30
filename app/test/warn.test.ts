@@ -31,7 +31,6 @@ test('an older gauge is noticed only when it matters', () => {
   const many = { ...afr(), bands: addRange(afr(), afr().bands!) }
   assert.match(tooNew(digital(many), v11)!, /more color ranges/)
   assert.equal(tooNew(digital(many), v12), null)
-  assert.match(tooNew(digital(defaultReading('fuel_level')), v12)!, /does not know fuel level/)
 })
 
 test('color ranges save, convert, and reach past the ends of the scale', () => {

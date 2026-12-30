@@ -4,7 +4,7 @@ import { contrast, hexToRgb, luminance } from './color.ts'
 import { placementProblems } from './edit.ts'
 import { SIZE, buildLayout, polar, type Layout, type Point, type StaticPart } from './layout.ts'
 import { digitHeight, drawFace, newCanvas } from './render.ts'
-import { getSource, nameInText } from './sources.ts'
+import { sourceOf, nameInText } from './sources.ts'
 import { activeReadings, type Scene, type Theme } from './scene.ts'
 
 /** Starting values. Correct them once a face has been seen on the real screen. */
@@ -30,7 +30,7 @@ export function checkScene(scene: Scene, image: CanvasImageSource | null): strin
   const readings = activeReadings(scene)
   const quad = scene.kind === 'quad'
   const custom = scene.kind === 'custom' ? scene.custom : null
-  const nameOf = (i: number) => nameInText(getSource(readings[i].source))
+  const nameOf = (i: number) => nameInText(sourceOf(readings[i]))
 
   for (const p of layout.live) {
     if (p.type === 'number' && digitHeight(ctx, p.font, p.size) < MIN_DIGIT_PX)

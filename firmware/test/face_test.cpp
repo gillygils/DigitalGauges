@@ -27,8 +27,8 @@ static void check(bool ok, const char *what, const std::string &id) {
   }
 }
 
-// speed, rpm, coolant_temp, boost, lambda, fuel_pressure, oil_pressure, battery
-static const float LOW[] = {0, 600, 40, -80, 0.7f, 100, 40, 10.5f}, HIGH[] = {250, 7800, 130, 200, 1.3f, 600, 650, 15.8f};
+// speed, rpm, coolant_temp, boost, lambda, fuel_pressure, oil_pressure, battery, fuel_level, oil_temp, intake_temp
+static const float LOW[] = {0, 600, 40, -80, 0.7f, 100, 40, 10.5f, 0, 20, -20}, HIGH[] = {250, 7800, 130, 200, 1.3f, 600, 650, 15.8f, 100, 150, 80};
 
 static void savePpm(const std::string &path, const uint16_t *p) {
   FILE *f = fopen(path.c_str(), "wb");
@@ -42,10 +42,10 @@ static void savePpm(const std::string &path, const uint16_t *p) {
 }
 
 static void againstPreview(const std::string &id, const Face &face, const std::string &dir) {
-  struct { const char *name; bool night; float v[8]; } cases[] = {
-      {"middle", false, {105, 4200, 90, 60, 0.95f, 300, 310, 13.8f}},
-      {"warning", true, {240, 7000, 120, 180, 1.2f, 100, 60, 11.2f}},
-      {"lost", false, {NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN}}};
+  struct { const char *name; bool night; float v[SOURCE_COUNT]; } cases[] = {
+      {"middle", false, {105, 4200, 90, 60, 0.95f, 300, 310, 13.8f, 60}},
+      {"warning", true, {240, 7000, 120, 180, 1.2f, 100, 60, 11.2f, 5}},
+      {"lost", false, {NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN}}};
   for (auto &c : cases) {
     std::vector<uint8_t> want = load(dir + "/" + id + "." + c.name + ".rgba");
     if (want.empty()) continue;
@@ -62,7 +62,8 @@ static void againstPreview(const std::string &id, const Face &face, const std::s
         for (int k = 0; k < 3; k++) worst = std::max(worst, abs(got[k] - (want[(i + side) * 4 + k] & 0xF8)));
         best = std::min(best, worst);
       }
-      if (best > 128) far++;
+      float cx = i % SCREEN - 239.5f, cy = i / SCREEN - 239.5f;
+      if (best > 128 && cx * cx + cy * cy < 239 * 239) far++;  // the corners are never seen
     }
     printf("  %-6s %-8s clearly different pixels: %d\n", id.c_str(), c.name, far);
     check(far < 20, "does not match the app preview", id);
@@ -73,7 +74,7 @@ static void againstPreview(const std::string &id, const Face &face, const std::s
 static void partialEqualsFull(const std::string &id, const Face &face) {
   static FaceDrawer d;
   d.setFace(&face);
-  float v[8];
+  float v[SOURCE_COUNT];
   memcpy(v, LOW, sizeof v);
   bool night = false;
   d.update(v, 16, night);
@@ -83,7 +84,7 @@ static void partialEqualsFull(const std::string &id, const Face &face) {
   uint32_t most = 0;
   int bad = 0;
   for (int f = 0; f < 1500; f++) {
-    for (int i = 0; i < 8; i++) {
+    for (int i = 0; i < SOURCE_COUNT; i++) {
       v[i] = LOW[i] + (HIGH[i] - LOW[i]) * (0.5f - 0.5f * cosf(f / (60.0f + 9 * i) + i));
       if (f % 400 > 370) v[i] = NAN;
     }
@@ -186,7 +187,7 @@ static void warnStyles(const std::string &dir, const char *saveTo) {
     if (error) continue;
     partialEqualsFull("4 " + style, face);
     // speed, rpm, coolant, boost, lambda, fuel, oil, battery. RPM and boost past their limits, oil below its own.
-    float ok[] = {100, 6000, 90, 100, 1, 300, 300, 14}, high[] = {100, 7600, 90, 190, 1, 300, 60, 14};
+    float ok[] = {100, 6000, 90, 100, 1, 300, 300, 14, 50}, high[] = {100, 7600, 90, 190, 1, 300, 60, 14, 50};
     const Element *rpm = nullptr;
     for (int i = 0; i < face.elementCount; i++)
       if (face.elements[i].type == ARC && face.channels[face.elements[i].channel].source == 1) rpm = &face.elements[i];
@@ -236,7 +237,7 @@ static void colorBands(const std::string &dir, const char *saveTo) {
     const Element *bar = nullptr;
     for (int i = 0; i < face.elementCount; i++)
       if (face.elements[i].type == ARC) bar = &face.elements[i];
-    float v[] = {233, 0, 0, 0, 1, 0, 0, 14};  // about 145 mph
+    float v[] = {233, 0, 0, 0, 1, 0, 0, 14, 50};  // about 145 mph
     d.setFace(&face);
     d.update(v, 1000, false);
     d.drawAll(full, 0);
@@ -251,8 +252,93 @@ static void colorBands(const std::string &dir, const char *saveTo) {
   }
 }
 
+// The animated test faces at the readings where something should change.
+static void animated(const std::string &dir, const char *saveTo) {
+  static Face face;
+  static FaceDrawer d;
+  struct { const char *id; int source; float from, to; } runs[] = {{"test_coolant", 2, 4, 132}, {"test_fuel", 8, 100, 0}};
+  for (auto &r : runs) {
+    std::vector<uint8_t> f = load(dir + "/" + r.id + ".dgf");
+    const char *error = FaceReader().read(f.data(), f.size(), face);
+    if (error) printf("%s\n", error);
+    check(!error, "refused an animated face", r.id);
+    if (error) continue;
+    float v[SOURCE_COUNT] = {};
+    v[r.source] = r.from;
+    d.setFace(&face);
+    d.update(v, 1000, false);
+    memset(buffers, 0, sizeof buffers);
+    memset(full, 0, sizeof full);
+    d.drawAll(buffers[0], 0);
+    d.drawAll(buffers[1], 1);
+    int bad = 0, shots = 0;
+    uint32_t most = 0;
+    uint64_t total = 0;
+    const int FRAMES = 2400;
+    for (int i = 0; i < FRAMES; i++) {
+      v[r.source] = r.from + (r.to - r.from) * i / FRAMES;
+      if (i > FRAMES - 100) v[r.source] = NAN;
+      d.update(v, 17, false);
+      d.pixels = 0;
+      d.drawChanges(buffers[i & 1], i & 1);
+      total += d.pixels;
+      most = std::max(most, d.pixels);
+      if (i % 5 == 0) {
+        FaceDrawer copy = d;
+        copy.drawAll(full, 0);
+        if (memcmp(full, buffers[i & 1], sizeof full)) bad++;
+      }
+      if (saveTo && i % 300 == 150) savePpm(std::string(saveTo) + "/" + r.id + "." + std::to_string(shots++) + ".ppm", buffers[i & 1]);
+      if (saveTo && i == FRAMES - 1) savePpm(std::string(saveTo) + "/" + r.id + ".lost.ppm", buffers[i & 1]);
+    }
+    printf("  %-12s animated: %u pixels a frame on average, %u at most\n", r.id, (unsigned)(total / FRAMES), most);
+    check(bad == 0, "animated redraw differs from a full one", r.id);
+  }
+}
+
+// A face can show a reading the owner made up. Its value is the channel's own, not a usual source's.
+static void customSource(const std::string &dir) {
+  std::vector<uint8_t> f = load(dir + "/boost.dgf");
+  std::string all(f.begin(), f.end());
+  const std::string was = "\"source\":\"boost\"";
+  size_t at = all.find(was);
+  check(at != std::string::npos, "has no boost channel", "boost");
+  auto readAs = [&](const char *id, Face &face) {  // the id must be as long as "boost"
+    std::vector<uint8_t> g = f;
+    memcpy(&g[at + was.size() - 6], id, 5);
+    uint32_t crc = crc32Of(&g[FACE_HEADER], g.size() - FACE_HEADER);
+    for (int i = 0; i < 4; i++) g[12 + i] = crc >> (8 * i);
+    std::string error;
+    FaceReader reader;  // the message is kept in it
+    if (const char *e = reader.read(g.data(), g.size(), face)) error = e;
+    f.swap(g);  // the face points into it
+    return error;
+  };
+  static Face face;
+  check(readAs("x_abc", face).empty(), "refused a custom reading", "x_abc");
+  check(!strcmp(face.channels[0].custom, "x_abc") && face.channels[0].source == FACE_SLOT, "lost the custom reading", "x_abc");
+  static FaceDrawer d;
+  static uint16_t other[SCREEN * SCREEN];
+  float v[READING_COUNT];
+  for (float &x : v) x = NAN;
+  v[3] = 100;  // real boost must not show
+  d.setFace(&face);
+  d.update(v, 1000, false);
+  d.drawAll(full, 0);
+  v[3] = NAN;
+  d.setFace(&face);
+  d.update(v, 1000, false);
+  d.drawAll(other, 0);
+  check(!memcmp(full, other, sizeof full), "shows another reading", "x_abc");
+  v[FACE_SLOT] = 100;
+  d.update(v, 1000, false);
+  d.drawAll(other, 0);
+  check(memcmp(full, other, sizeof full), "does not show the custom reading", "x_abc");
+  check(readAs("X_abc", face).find("unknown source") == 0, "accepted a wrong id", "X_abc");
+}
+
 int main(int argc, char **argv) {
-  for (std::string id : {"boost", "tach", "speed", "four", "mixed"}) {
+  for (std::string id : {"boost", "tach", "speed", "four", "mixed", "test_coolant", "test_fuel"}) {
     std::vector<uint8_t> file = load(std::string(argv[1]) + "/" + id + ".dgf");
     static Face face;
     const char *error = FaceReader().read(file.data(), file.size(), face);
@@ -264,7 +350,9 @@ int main(int argc, char **argv) {
     partialEqualsFull(id, face);
     survivesDamage(id, file);
   }
+  customSource(argv[1]);
   warnStyles(argv[1], argc > 2 ? argv[2] : nullptr);
+  animated(argv[1], argc > 2 ? argv[2] : nullptr);
   colorBands(argv[1], argc > 2 ? argv[2] : nullptr);
   printf(failures ? "%d FAILED\n" : "all passed\n", failures);
   return failures != 0;

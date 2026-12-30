@@ -4,7 +4,8 @@ import {
   BARS, PRESETS, WARN_STYLES, activeReadings, defaultReading, editReading, limitError, rangeError, withUnit,
   type Palette, type Reading, type Scene, type SceneKind, type Style, type Theme, type WarnStyle,
 } from '../gauge/scene.ts'
-import { SOURCES, getSource, getUnit, nameInText, roundTo, type SourceId } from '../gauge/sources.ts'
+import type { CustomReading } from '../gauge/custom.ts'
+import { SOURCES, isCustom, sourceOf, getUnit, nameInText, roundTo, type SourceId } from '../gauge/sources.ts'
 import type { Item } from '../gauge/items.ts'
 import { MAX_READINGS } from '../gauge/items.ts'
 import { addReading, emptyFace, removeReading, unlock } from '../gauge/edit.ts'
@@ -35,10 +36,14 @@ interface Props {
   part: Item | null
   onPart: PickPart
   warnings: string[]
+  /** The readings the user made up. */
+  customs: CustomReading[]
+  /** Makes a reading, or changes the given one. */
+  onCustom: (c?: CustomReading) => void
   children?: ReactNode
 }
 
-export const Settings = memo(function Settings({ scene, image, theme, edit, selected, onSelect, part, onPart, warnings, children }: Props) {
+export const Settings = memo(function Settings({ scene, image, theme, edit, selected, onSelect, part, onPart, warnings, customs, onCustom, children }: Props) {
   const [imageError, setImageError] = useState<string | null>(null)
   const [allFour, setAllFour] = useState(true)
   const quad = scene.kind === 'quad'
@@ -66,8 +71,10 @@ export const Settings = memo(function Settings({ scene, image, theme, edit, sele
   const mine = buildLayout(scene).live.filter((p) => p.reading === selected)
   const shows = { bar: mine.some((p) => p.type === 'arc'), needle: mine.some((p) => p.type === 'needle'), number: mine.some((p) => p.type === 'number') }
   const rangesOnBar = !!reading.bands?.list.length && reading.bands.bar !== 'off'
-  const source = getSource(reading.source)
+  const source = sourceOf(reading)
   const unit = getUnit(source, reading.unit)
+  // An undone change can bring back one that is no longer in the list.
+  const choices = reading.custom && !customs.some((c) => c.id === reading.source) ? [...customs, reading.custom] : customs
   const set = (patch: Partial<Scene>, tag?: string) => edit((s) => ({ ...s, ...patch }), tag)
   const change = (make: (r: Reading) => Reading, tag?: string) => edit((s) => editReading(s, selected, make), tag)
   const setReading = (patch: Partial<Reading>, tag?: string) => change((r) => ({ ...r, ...patch }), tag)
@@ -175,7 +182,7 @@ export const Settings = memo(function Settings({ scene, image, theme, edit, sele
         {custom && <>
           <div className="buttons" role="group" aria-label="Reading to edit">
             {custom.readings.map((r, i) => (
-              <button key={i} className="btn" aria-pressed={i === selected} onClick={() => onSelect(i)}>{getSource(r.source).name}</button>
+              <button key={i} className="btn" aria-pressed={i === selected} onClick={() => onSelect(i)}>{sourceOf(r).name}</button>
             ))}
             {custom.readings.length < MAX_READINGS && <button className="btn" onClick={() => {
               onSelect(custom.readings.length)
@@ -185,11 +192,15 @@ export const Settings = memo(function Settings({ scene, image, theme, edit, sele
           <p className="hint">The range and warnings below belong to the chosen reading. Up to {MAX_READINGS} fit on one face.</p>
         </>}
         <div>
-          <SelectField label="Show" value={reading.source} options={SOURCES.map((s) => ({ value: s.id, label: s.name }))}
-            onChange={(v) => change((r) => ({ ...defaultReading(v as SourceId), font: r.font, bar: r.bar, warnBar: r.warnBar, fixedNumber: r.fixedNumber }))} />
-          <SelectField label="Unit" value={unit.id}
+          <SelectField label="Show" value={reading.source} options={[...SOURCES, ...choices.map((c) => sourceOf({ source: c.id, custom: c }))].map((s) => ({ value: s.id, label: s.name }))}
+            onChange={(v) => change((r) => ({ ...defaultReading(v as SourceId, choices.find((c) => c.id === v)), font: r.font, bar: r.bar, warnBar: r.warnBar, fixedNumber: r.fixedNumber }))} />
+          {!isCustom(reading.source) && <SelectField label="Unit" value={unit.id}
             options={source.units.map((u) => ({ value: u.id, label: u.divideLabels ? 'rpm' : u.id === 'afr' ? 'AFR (gasoline)' : u.id === 'lambda' ? 'Lambda' : u.label }))}
-            onChange={(v) => change((r) => withUnit(r, v))} />
+            onChange={(v) => change((r) => withUnit(r, v))} />}
+        </div>
+        <div className="buttons">
+          {reading.custom && <button className="btn" onClick={() => onCustom(customs.find((c) => c.id === reading.source) ?? reading.custom)}>Change this reading</button>}
+          <button className="btn" onClick={() => onCustom()}>Make your own reading</button>
         </div>
         <div className="field">
           <label htmlFor="name">Name on the gauge</label>

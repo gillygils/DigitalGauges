@@ -3,7 +3,7 @@ import { SIZE, formatValue, nextAlerts, quarterAt } from '../gauge/layout.ts'
 import { rangeAt } from '../gauge/bands.ts'
 import { GaugePainter, type Frame, type Mood } from '../gauge/render.ts'
 import { activeReadings, type Reading, type Scene, type Theme } from '../gauge/scene.ts'
-import { getSource, getUnit } from '../gauge/sources.ts'
+import { sourceOf, getUnit } from '../gauge/sources.ts'
 import type { Item } from '../gauge/items.ts'
 import { Range } from './fields.tsx'
 import { PartEditor, type PickPart } from './PartEditor.tsx'
@@ -127,11 +127,11 @@ export function Stage({ scene, image, theme, onTheme, selected, onSelect, part, 
   const { value, lost } = sims[selected] ?? fresh[0]
   const { min, max } = reading
   const showing = (r: Reading, s: Sim) => {
-    const u = getUnit(getSource(r.source), r.unit)
+    const u = getUnit(sourceOf(r), r.unit)
     return s.lost ? 'No data' : formatValue(s.value, r.decimals) + (u.divideLabels ? '' : ` ${u.label}`)
   }
-  const name = getSource(reading.source).name
-  const summary = readings.map((r, i) => `${getSource(r.source).name} ${showing(r, sims[i] ?? fresh[i])}`).join(', ')
+  const name = sourceOf(reading).name
+  const summary = readings.map((r, i) => `${sourceOf(r).name} ${showing(r, sims[i] ?? fresh[i])}`).join(', ')
   const over = (max - min) * 0.05
 
   return (
@@ -174,7 +174,7 @@ export function Stage({ scene, image, theme, onTheme, selected, onSelect, part, 
         {readings.length > 1 && (
           <div className="segmented" role="group" aria-label="Reading to edit and simulate">
             {readings.map((r, i) => (
-              <button key={i} aria-pressed={i === selected} onClick={() => onSelect(i)}>{r.label || getSource(r.source).label}</button>
+              <button key={i} aria-pressed={i === selected} onClick={() => onSelect(i)}>{r.label || sourceOf(r).label}</button>
             ))}
           </div>
         )}

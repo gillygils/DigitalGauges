@@ -1,13 +1,21 @@
 // A pretend gauge that answers the app's messages like the real program does
 // (firmware/README.md, "Messages"), so the app can be tried without one.
 import { crc32 } from '../gauge/crc.ts'
-import { SOURCES } from '../gauge/sources.ts'
 import type { Pipe } from '../link/link.ts'
-import { unpackSetup } from '../sensors/setup.ts'
+import { SOURCES, isCustom } from '../gauge/sources.ts'
+import { customOn, unpackSetup } from '../sensors/setup.ts'
+import { MAX_CUSTOM } from '../gauge/custom.ts'
 
 const BLOCK = 4096
 const SLOTS = 8
 const EMPTY_SETUP = '{"version":1,"demo":true,"inputs":[],"can":{"mode":"off","signals":[]}}'
+
+/** What a gauge program says it can do. */
+export interface Program { version: string; parts?: string[]; sources?: string[]; extras?: string[] }
+const NEWEST: Program = { version: '1.4.0', parts: ['needle', 'arc', 'number', 'alert', 'nodata', 'sprite', 'fill', 'particles'], sources: SOURCES.map((s) => s.id), extras: ['i4', 'show', 'backgrounds', 'flash', 'outline', 'custom'] }
+/** From before gauges could show anything but the first eight readings. */
+export const OLD_PROGRAM: Program = { version: '1.2.0' }
+const FIRST_SOURCES = ['speed', 'rpm', 'coolant_temp', 'boost', 'lambda', 'fuel_pressure', 'oil_pressure', 'battery']
 
 export interface PretendFace { slot: number; name: string }
 interface Incoming { bytes: number; crc: number; packed: boolean; setup: boolean; raw: number; got: Uint8Array[]; pending: number[] }
@@ -21,6 +29,7 @@ export class PretendGauge {
   night = false
   demoOn = false
   setup = EMPTY_SETUP
+  program = NEWEST
   /** Shown on its screen while a new connection waits for it. */
   code: string | null = null
   saving = false
@@ -123,9 +132,8 @@ export class PretendGauge {
       const [word, a, b, c] = line.split(' ')
       const slot = Number(a)
       if (word === '@HELLO') {
-        say('@GAUGE ' + JSON.stringify({ id: this.id, name: this.name, version: '1.3.0', link: 6, format: 1, screen: [480, 480], maxBytes: 0x140000, slots: SLOTS, current: this.current,
-          night: this.night, demo: this.madeUp, deflate: true, warnStyles: ['whole', 'past', 'fade', 'bands'],
-          parts: ['needle', 'arc', 'number', 'alert', 'nodata', 'sprite', 'fill', 'particles'], sources: SOURCES.map((s) => s.id), extras: ['i4', 'show', 'backgrounds', 'flash', 'outline'], faces: this.faces }))
+        say('@GAUGE ' + JSON.stringify({ id: this.id, name: this.name, ...this.program, link: 6, format: 1, screen: [480, 480], maxBytes: 0x140000, slots: SLOTS, current: this.current,
+          night: this.night, demo: this.madeUp, deflate: true, warnStyles: ['whole', 'past', 'fade', 'bands'], faces: this.faces }))
       } else if (word === '@SEND' || word === '@SENDZ' || word === '@SETUP') {
         if (word !== '@SETUP' && this.faces.length >= SLOTS) say('@ERROR the gauge is full. Delete a face first')
         else {
@@ -163,14 +171,17 @@ export class PretendGauge {
       try {
         if (f.setup) {
           const text = new TextDecoder().decode(all)
-          unpackSetup(text)
+          const next = unpackSetup(text)
+          for (const s of [...next.sensors, ...next.messages, ...next.signals]) this.check(String(s.source))
+          if (customOn(next).length > MAX_CUSTOM) throw new Error('too many readings of your own')
           this.setup = text
           say('@SAVED 0')
         } else {
           const file = f.packed ? new Uint8Array(await new Response(new Blob([all]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer()) : all
           if (new TextDecoder().decode(file.slice(0, 4)) !== 'DGF1' || (f.packed && file.length !== f.raw)) throw new Error('this is not a face file')
           const head = new DataView(file.buffer)
-          const { name } = JSON.parse(new TextDecoder().decode(file.slice(head.getUint32(16, true), head.getUint32(16, true) + head.getUint32(20, true)))) as { name: string }
+          const { name, channels } = JSON.parse(new TextDecoder().decode(file.slice(head.getUint32(16, true), head.getUint32(16, true) + head.getUint32(20, true)))) as { name: string; channels?: Record<string, { source: string }> }
+          for (const c of Object.values(channels ?? {})) this.check(c.source)
           const old = this.faces.find((x) => x.name === name)
           const slot = [...Array(SLOTS).keys()].find((i) => !this.faces.some((x) => x.slot === i))!
           this.faces = [...this.faces.filter((x) => x !== old), { slot, name }]
@@ -187,6 +198,11 @@ export class PretendGauge {
     this.pipe = pipe
     this.onChange()
     return pipe
+  }
+
+  /** Refuses a reading its program does not know, like the real one. */
+  private check(source: string) {
+    if (isCustom(source) ? !this.program.extras?.includes('custom') : !(this.program.sources ?? FIRST_SOURCES).includes(source)) throw new Error(`unknown source: ${source}`)
   }
 
   /** The name it left the factory with. */

@@ -201,6 +201,14 @@ progress::-moz-progress-bar { background: #fff; }
 .on-gauge { list-style: none; }
 .on-gauge li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 10px 0; border-top: 1px solid var(--line); }
 .on-gauge li:first-child { border-top: 0; }
+.on-gauge small { display: block; color: var(--muted); font-size: 0.9rem; font-weight: 400; }
+.custom-look { justify-self: center; width: min(200px, 50vw); }
+.custom-look canvas { display: block; width: 100%; border-radius: 50%; }
+/* One of the car's messages, with the bytes in use lit. */
+.bytes { display: grid; grid-template-columns: repeat(8, 1fr); gap: 5px; }
+.bytes button { display: grid; justify-items: center; gap: 2px; padding: 8px 0; border-radius: 10px; background: var(--track); color: var(--muted); font-variant-numeric: tabular-nums; }
+.bytes .in { background: #fff; color: #000; }
+.bytes small { font-size: 0.8rem; }
 .on-gauge li > span { overflow-wrap: anywhere; font-weight: 600; }
 
 /* Faces */

@@ -55,7 +55,6 @@ test('damaged animated faces are refused, and older gauges are noticed', () => {
   const known = { warnStyles: ['bands'], parts: ['number', 'alert', 'nodata', 'sprite', 'fill', 'particles'], sources: ['coolant_temp', 'fuel_level'], extras: ['i4', 'show', 'backgrounds', 'flash', 'outline'] }
   assert.equal(tooNew(s, known), null)
   assert.equal(tooNew(animatedScene('tank'), known), null)
-  assert.match(tooNew(animatedScene('tank'), { ...known, sources: ['coolant_temp'] })!, /fuel level/)
 })
 
 test('particles are the same every time, and stay in range', () => {

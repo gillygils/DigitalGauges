@@ -3,6 +3,7 @@ import test from 'node:test'
 import { placementProblems, unlock } from '../src/gauge/edit.ts'
 import { faceProblem } from '../src/gauge/face.ts'
 import { GALLERY, galleryName } from '../src/gauge/gallery.ts'
+import { IDEAS } from '../src/gauge/custom.ts'
 import { buildLayout } from '../src/gauge/layout.ts'
 import { onGauge, sentMark } from '../src/gauge/match.ts'
 import { defaultScene, parseScene } from '../src/gauge/scene.ts'
@@ -23,12 +24,14 @@ test('every gallery face opens, fits and can be sent, for every reading', () => 
 
 test('gallery names are clear', () => {
   const by = (id: string) => GALLERY.find((c) => c.id === id)!
-  assert.equal(galleryName(by('classic'), by('classic').faces[0], 'boost'), 'Boost Black')
-  assert.equal(galleryName(by('digital'), by('digital').faces[0], 'lambda'), 'AFR Solid')
-  assert.equal(galleryName(by('tach'), by('tach').faces[0], 'boost'), 'Tach and Speed Arc')
-  assert.equal(galleryName(by('pair'), by('pair').faces[0], 'boost'), 'Boost and AFR')
-  assert.equal(galleryName(by('character'), by('character').faces[0], 'oil_pressure'), 'Oil Meter')
-  assert.equal(galleryName(by('engine'), by('engine').faces[0], 'boost'), 'Twin Needle')
+  assert.equal(galleryName(by('classic'), by('classic').faces[0], { source: 'boost' }), 'Boost Black')
+  assert.equal(galleryName(by('digital'), by('digital').faces[0], { source: 'lambda' }), 'AFR Solid')
+  assert.equal(galleryName(by('tach'), by('tach').faces[0], { source: 'boost' }), 'Tach and Speed Arc')
+  assert.equal(galleryName(by('pair'), by('pair').faces[0], { source: 'boost' }), 'Boost and AFR')
+  assert.equal(galleryName(by('character'), by('character').faces[0], { source: 'oil_pressure' }), 'Oil Meter')
+  assert.equal(galleryName(by('engine'), by('engine').faces[0], { source: 'boost' }), 'Twin Needle')
+  assert.equal(galleryName(by('classic'), by('classic').faces[0], { source: 'oil_temp' }), 'Oil temp Black')
+  assert.equal(galleryName(by('classic'), by('classic').faces[0], { source: 'x_a', custom: { ...IDEAS[0], id: 'x_a' } }), 'Transmission temp Black')
   for (const c of GALLERY) assert.equal(new Set(c.faces.map((f) => f.id)).size, c.faces.length)
 })
 

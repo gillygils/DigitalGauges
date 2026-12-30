@@ -117,7 +117,24 @@ await status('Saved to the gauge')
 assert.equal(await page.inputValue('#can-mode'), 'obd')
 assert.equal(await page.getByLabel('Message ID').inputValue(), '1F0')
 await page.waitForTimeout(600)
+
+// A reading made up in the app keeps its name and its place, and shows its value
+await page.evaluate(() => {
+  const custom = { id: 'x_trans1', name: 'Trans temp', unit: '°F', min: 100, max: 300, decimals: 0 }
+  setup.inputs.push({ chip: 2, pin: 0, source: 'x_trans1', divider: 1.666667, points: [[0.5, 100], [4.5, 300]], minVolts: 0.2, maxVolts: 4.8, app: { custom } })
+})
+await page.locator('#car-panel .save').first().click()
+await status('Saved to the gauge')
+await page.locator('#values tr', { hasText: 'Trans temp' }).locator('td', { hasText: '187 °F' }).waitFor()
+assert.equal(await page.evaluate(() => setup.inputs.at(-1).app.custom.name), 'Trans temp')
 if (process.argv[3]) await page.screenshot({ path: process.argv[3].replace('.png', '-car.png'), fullPage: true })
+
+// A name
+await page.click('#tab-faces')
+await page.fill('#name', 'Left pod')
+await page.click('#rename')
+await status('Renamed')
+assert.equal(await page.inputValue('#name'), 'Left pod')
 
 // Screen tuning
 await page.click('#tab-screen')
@@ -173,13 +190,14 @@ airGauge.kill()
 
 // Bluetooth: locked until the code is sent, and faces arrive packed in small pieces
 const ble = spawn(process.argv[2], ['locked'])
-let heard = ''
+let heard = '', lastLine = ''
 ble.stdout.on('data', (d) => { heard += d })
 const hear = async (text) => {
   for (let i = 0; !heard.includes(text); i++) {
     assert.ok(i < 500, `expected ${text}, got ${heard.slice(-200)}`)
     await new Promise((done) => setTimeout(done, 10))
   }
+  lastLine = heard.slice(0, heard.indexOf(text))
   heard = heard.slice(heard.indexOf(text) + text.length)
 }
 const write = (b) => ble.stdin.write(b)
@@ -189,13 +207,27 @@ write('@CODE 12345\n')
 await hear('@ERROR that is not the code')  // it was not shown yet
 write('@HELLO\n')
 await hear('@LOCKED')
-write('@SEND 5000 0\n@DELETE 0\n@CODE 999999\n')
+write('@SEND 5000 0\n@DELETE 0\n@NAME Mine\n@CODE 999999\n')
 await hear('@ERROR that is not the code')
 assert.ok(!heard.includes('@READY') && !heard.includes('@DONE'))
 write('@CODE 012345\n')
 await hear('@UNLOCKED')
 write('@HELLO\n')
 await hear('"deflate":true')
+for (const good of ['Boost', '  Left pod ', 'Say "hi" \\', 'Öldruck ⛽', 'x'.repeat(24)]) {
+  write(`@NAME ${good}\n@HELLO\n`)
+  await hear('@DONE')
+  await hear('@GAUGE ')
+  await hear('\n')
+  const line = lastLine
+  assert.equal(JSON.parse(line).name, good.trim())
+  assert.equal(JSON.parse(line).id, 'A1B2C3D4E5F6')
+}
+for (const bad of ['', '   ', 'x'.repeat(25), 'é'.repeat(13), 'tab\there', Buffer.from([0xff, 0x41]), Buffer.from([0xc0, 0x80]),
+  Buffer.from([0xe2, 0x9b]), Buffer.from([0xc2, 0x85]), Buffer.from([0xed, 0xa0, 0x80])]) {
+  write(Buffer.concat([Buffer.from('@NAME '), Buffer.from(bad), Buffer.from('\n')]))
+  await hear('@ERROR a name needs')
+}
 
 async function sendPacked(packed, unpackedSize) {
   write(`@SENDZ ${packed.length} ${crc32(packed).toString(16)} ${unpackedSize}\n`)

@@ -9,7 +9,7 @@ import { charWidth, fontSpec, type FontId } from './fonts.ts'
 import { SIZE, buildLayout } from './layout.ts'
 import { digitHeight, drawFace, drawStatics, newCanvas } from './render.ts'
 import { activeReadings, type Palette, type Scene, type Theme } from './scene.ts'
-import { getSource, getUnit, nameInText } from './sources.ts'
+import { sourceOf, getUnit, nameInText } from './sources.ts'
 
 /** Limits the gauge's own reader checks (firmware/gauge/face.h). */
 const MAX_BYTES = 0x140000
@@ -68,14 +68,14 @@ export function faceName(name: string): string {
 export function faceProblem(scene: Scene): string | null {
   const { live } = buildLayout(scene)
   const readings = activeReadings(scene)
-  const nameOf = (i: number) => getSource(readings[i].source).name
+  const nameOf = (i: number) => sourceOf(readings[i]).name
   if (!live.length) return 'This design shows no readings yet. Add a number, dial or bar.'
   const most = scene.kind === 'animated' ? MAX_ANIMATED_PARTS : MAX_PARTS
   if (live.length > most) return `This design has ${live.length} moving parts, and the gauge can draw ${most}. A warning word counts once for HIGH, once for LOW and once for NO DATA.`
   for (const p of live) {
     // A failed sensor must never pass for a real zero.
     if (!live.some((q) => q.reading === p.reading && (q.type === 'number' || q.type === 'nodata')))
-      return `If the ${nameInText(getSource(readings[p.reading].source))} sensor fails, this design would not say so. Add a number, or a warning word that shows NO DATA.`
+      return `If the ${nameInText(sourceOf(readings[p.reading]))} sensor fails, this design would not say so. Add a number, or a warning word that shows NO DATA.`
     if (p.type === 'number' && [...CHARS].reduce((w, ch) => w + charWidth(ch, p.size, p.font), 0) > MAX_PICTURE_WIDTH)
       return `The ${nameOf(p.reading)} number is too large for the gauge. Make it smaller.`
   }
@@ -83,12 +83,8 @@ export function faceProblem(scene: Scene): string | null {
 }
 
 /** What the gauge says it knows. Older programs leave these out. */
-export interface Known { warnStyles?: string[]; parts?: string[]; sources?: string[]; extras?: string[] }
-const OLD_SOURCES = ['speed', 'rpm', 'coolant_temp', 'boost', 'lambda', 'fuel_pressure', 'oil_pressure', 'battery']
+export interface Known { warnStyles?: string[]; parts?: string[]; extras?: string[] }
 const ANIMATED_EXTRAS = ['i4', 'show', 'backgrounds', 'flash', 'outline']
-
-/** Whether a gauge can read this. Fuel level came with firmware 1.3.0. */
-export const knowsSource = (known: Known, source: string): boolean => (known.sources ?? OLD_SOURCES).includes(source)
 
 /** Why a gauge with an older program cannot take this face at all, or null. */
 export function tooNew(scene: Scene, known: Known): string | null {
@@ -97,8 +93,6 @@ export function tooNew(scene: Scene, known: Known): string | null {
   const readings = activeReadings(scene)
   if (scene.kind === 'animated' && !(live.every((p) => (known.parts ?? []).includes(p.type === 'label' ? 'alert' : p.type)) && ANIMATED_EXTRAS.every((x) => known.extras?.includes(x))))
     return `The program on your gauge cannot show animated faces yet. ${update}`
-  const strange = readings.find((q) => !knowsSource(known, q.source))
-  if (strange) return `The program on your gauge does not know ${nameInText(getSource(strange.source))} yet. ${update}`
   // Programs that know "bands" also take 8 zones a part, and older ones 4.
   const zones = (p: (typeof live)[number]) => p.type === 'number' && p.fixed ? 0 : (p.ranges?.length ?? 0) + (readings[p.reading].warnHigh !== null ? 1 : 0) + (readings[p.reading].warnLow !== null ? 1 : 0)
   if (!known.warnStyles?.includes('bands') && live.some((p) => zones(p) > 4)) return `This face has more color ranges than the program on your gauge can take. ${update} Or use fewer ranges.`
@@ -259,8 +253,10 @@ export function exportFace(name: string, scene: Scene, image: CanvasImageSource 
     background: { day: 'bgDay', ...(oneFace ? {} : { night: 'bgNight' }) },
     ...(backgrounds?.length ? { backgrounds } : {}),
     channels: Object.fromEntries(readings.map((r, i) => {
-      const unit = getUnit(getSource(r.source), r.unit)
-      return [channel(i), { source: r.source, scale: unit.scale, offset: unit.offset }]
+      const unit = getUnit(sourceOf(r), r.unit)
+      return [channel(i), { source: r.source, scale: unit.scale, offset: unit.offset,
+        // The gauge cannot know a range for made-up readings of this one.
+        ...(r.custom ? { demo: [r.min, r.max] } : {}) }]
     })),
     elements,
     assets,

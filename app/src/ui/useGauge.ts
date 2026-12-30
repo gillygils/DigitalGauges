@@ -2,12 +2,14 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { openBluetooth } from '../link/bluetooth.ts'
 import { GaugeLink, LockedError, gaugeName, type GaugeInfo } from '../link/link.ts'
 import { openUsb } from '../link/usb.ts'
-import { exportFace, faceName, faceProblem, knowsSource, plainBars, tooNew } from '../gauge/face.ts'
+import { exportFace, faceName, faceProblem, plainBars, tooNew } from '../gauge/face.ts'
 import { onGauge, sentMark } from '../gauge/match.ts'
-import { getSource, nameInText } from '../gauge/sources.ts'
 import { decodeImage } from './decode.ts'
 import { firstSetup, meet, readOwned, writeOwned, type Owned } from '../link/owned.ts'
-import { emptySetup, packSetup, unpackSetup, type CarSetup } from '../sensors/setup.ts'
+import { emptySetup, packSetup, setupReadings, unpackSetup, whereFrom, type CarSetup } from '../sensors/setup.ts'
+import { activeReadings } from '../gauge/scene.ts'
+import { sourceOf } from '../gauge/sources.ts'
+import { tooOldFor } from '../link/version.ts'
 import { demo } from '../demo/demo.ts'
 import type { Stored } from './store.ts'
 
@@ -182,8 +184,8 @@ export function useGauge() {
       }
       const problem = faceProblem(d.scene)
       if (problem) throw new Error(problem)
-      const refused = tooNew(d.scene, i)
-      if (refused) throw new Error(refused)
+      const old = tooNew(d.scene, i) ?? tooOldFor(i, activeReadings(d.scene))
+      if (old) throw new Error(old)
       // The gauge needs an empty place even to replace a face.
       if (i.faces.length >= i.slots) throw new Error('The gauge is full. Remove a face from it on the Gauge tab first.')
       setNote({ text: `Sending "${d.name}". Keep this page open.`, bad: false })
@@ -197,7 +199,8 @@ export function useGauge() {
       })
       demo?.keep(faceName(d.name), { scene: d.scene, image })
       change(hereId, (g) => ({ face: d.id, sent: { ...g.sent, [faceName(d.name)]: sentMark(d) } }))
-      return `"${d.name}" is on the gauge.${plainBars(d.scene, i) ? ' Its program is older, so bars change color all at once. Update the gauge program to see them as in the app.' : ''}`
+      const unset = activeReadings(d.scene).find((r) => r.custom && whereFrom(here?.setup ?? emptySetup(), r.source) === 'Nothing yet')
+      return `"${d.name}" is on the gauge.${unset ? ` It cannot read "${sourceOf(unset).name}" yet. Say where it comes from in this gauge's sensors.` : ''}${plainBars(d.scene, i) ? ' Its program is older, so bars change color all at once. Update the gauge program to see them as in the app.' : ''}`
     })
     setMoving(null)
   }
@@ -217,19 +220,22 @@ export function useGauge() {
       return null
     })
   }
+  /** Changes every gauge's sensors, here in the app. */
+  const setAllSetups = (make: (s: CarSetup) => CarSetup) => setOwned((all) => all.map((g) => (g.setup ? { ...g, setup: make(g.setup) } : g)))
   const forget = (id: string) => setOwned((all) => all.filter((g) => g.id !== id))
 
   const setSetup = (id: string, make: (s: CarSetup) => CarSetup) => change(id, (g) => ({ setup: make(g.setup ?? emptySetup()) }))
   /** Puts the connected gauge's own setup on it. */
   const sendSetup = () => act('Saving the sensors. The gauge goes dark for a moment.', async (l, i, progress) => {
-    const strange = here?.setup?.sensors.find((x) => !knowsSource(i, x.source))
-    if (strange) throw new Error(`The program on your gauge does not know ${nameInText(getSource(strange.source))} yet. Update the gauge program first, or remove that sensor.`)
-    const text = packSetup(here?.setup ?? emptySetup())
+    const setup = here?.setup ?? emptySetup()
+    const old = tooOldFor(i, setupReadings(setup))
+    if (old) throw new Error(old)
+    const text = packSetup(setup)
     await l.sendSetup(text, progress)
     setSetupText(text)
     return `Saved the sensors on "${here?.name}".`
   })
 
-  return { listSaved, setSetup, met, greeted: () => setMet(false), owned, here, sent: here?.sent ?? {}, rename, forget, moving, setupText, showFace, sendSetup, info, locked, unlock, busy, progress, note, setNote, connect, disconnect, act }
+  return { listSaved, setSetup, setAllSetups, met, greeted: () => setMet(false), owned, here, sent: here?.sent ?? {}, rename, forget, moving, setupText, showFace, sendSetup, info, locked, unlock, busy, progress, note, setNote, connect, disconnect, act }
 }
 export type Gauge = ReturnType<typeof useGauge>

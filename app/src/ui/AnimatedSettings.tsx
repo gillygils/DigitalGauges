@@ -3,7 +3,7 @@ import { startsError } from '../gauge/animation.ts'
 import { FONTS } from '../gauge/fonts.ts'
 import { getAnimation } from '../gauge/gallery-animated.ts'
 import { animatedUnit, limitError, stageGap, type Palette, type Reading, type Scene, type Theme } from '../gauge/scene.ts'
-import { getSource, getUnit, roundTo } from '../gauge/sources.ts'
+import { sourceOf, getUnit, roundTo } from '../gauge/sources.ts'
 import { Choice, ColorField, NumberField, Section, Switch } from './fields.tsx'
 import type { Edit } from './useScene.ts'
 
@@ -12,7 +12,7 @@ export function AnimatedSettings({ scene, theme, edit, warnings, children }: { s
   const a = scene.animated!
   const made = getAnimation(a.id)!
   const r = a.reading
-  const source = getSource(r.source)
+  const source = sourceOf(r)
   const unit = getUnit(source, r.unit)
   const gap = stageGap(a)
   const setReading = (patch: Partial<Reading>) => edit((s) => ({ ...s, animated: { ...s.animated!, reading: { ...s.animated!.reading, ...patch } } }))

@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { uniqueName, type Design } from '../gauge/design.ts'
+import type { Scene } from '../gauge/scene.ts'
 import { newId, readDesigns, removeDesign, writeDesign, type Stored } from './store.ts'
 
 /** Faces the user has. The open one may be newer than its saved copy. */
@@ -60,6 +61,15 @@ export function useFaces(current: Stored, saved: boolean, load: (d: Stored) => v
     if (id !== current.id) removeDesign(localStorage, id)
     refresh()
   }
-  return { discard, drop, list, open, add, remove, refresh, keptInFile: () => { inFile.current = current.scene } }
+  /** Changes every face that `make` gives something else for. */
+  const update = (make: (s: Scene) => Scene) => {
+    const changed = list.flatMap((d) => { const scene = make(d.scene); return scene === d.scene ? [] : [{ ...d, scene }] })
+    if (!changed.every((d) => writeDesign(localStorage, d))) throw new Error('The browser has no room to save this change.')
+    // Undo would bring the old one back, so the open face starts over.
+    const open = changed.find((d) => d.id === current.id)
+    if (open) load(open)
+    if (changed.length) refresh()
+  }
+  return { update, discard, drop, list, open, add, remove, refresh, keptInFile: () => { inFile.current = current.scene } }
 }
 export type Faces = ReturnType<typeof useFaces>
