@@ -25,8 +25,18 @@ I2C -> ESP32 GPIO 39 / 47, light sensor, board temperature sensor
 Car voltage, its heat and all car wiring stay on the add-on board. The main board only sees
 5 V, so it also runs alone from USB-C on a desk.
 
-The link between them needs 8 pins: 5 V, 3.2 V (for the ADCs), GND x2, CAN High, CAN Low,
-I2C SDA and I2C SCL. Keep it short, since I2C is not meant for long cables. **[OPEN]** Connector type.
+**Link (decided):** the boards clip together with mezzanine connectors, with no cable. It carries
+eight signals: 5 V, 3.2 V (for the ADCs), GND x2, CAN High, CAN Low, I2C SDA and I2C SCL.
+
+- Suggested by the Parts List chat: Amphenol BergStak 0.8 mm, 40 pins, 8 mm between boards. Plug
+  61083-044402LF on the main board, socket 61082-041402LF on the add-on. **[OPEN]** Confirm
+  the part and the height before drawing either board.
+- Share 5 V, 3.2 V and ground across several pins, with ground pins between CAN and I2C.
+- Hold the boards with spacers and screws. The connector must not carry vibration.
+- **Heat:** stacking puts the 5 V buck close to the ESP32 module and its 65 C limit. Place them at
+  opposite edges and leave air gaps. **[OPEN]** Measure the temperature on the first boards.
+- **Room on the back of the main board:** the link, ESP32, USB-C and perhaps the screen socket all
+  share it. The ribbon, USB cable and antenna plug must fit within the board gap or at the edge.
 
 **Source select:** USB-C and the add-on both supply 5 V, so the main board needs a power
 switch chip or diodes to stop one feeding the other. **[OPEN]** Part not chosen.
