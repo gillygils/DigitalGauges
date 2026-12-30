@@ -35,6 +35,11 @@ export interface GaugeInfo {
   demo?: boolean
   /** Ways a bar can show a warning. Older firmware only knows "whole". */
   warnStyles?: string[]
+  /** Kinds of parts and readings it knows. Programs before 1.3.0 leave these three out. */
+  parts?: string[]
+  sources?: string[]
+  /** `custom` means it takes readings the user made up. */
+  extras?: string[]
 }
 
 interface Waiting { words: string[]; done: (line: string) => void; fail: (e: Error) => void; timer: ReturnType<typeof setTimeout> }
@@ -70,6 +75,8 @@ export class GaugeLink {
   private closed = false
   private queue: Promise<unknown> = Promise.resolve()
   onClose = () => {}
+  /** Hears the lines the gauge sends by itself. */
+  onReport: (line: string) => void = () => {}
 
   constructor(pipe: Pipe) {
     this.pipe = pipe
@@ -105,7 +112,8 @@ export class GaugeLink {
     for (const raw of lines) {
       const line = raw.trim()
       // Reports arrive at any time and answer nothing.
-      if (line[0] !== '@' || /^@(FPS|LIVE|MSG|PID) /.test(line)) continue
+      if (line[0] !== '@') continue
+      if (/^@(FPS|LIVE|MSG|PID) /.test(line)) { this.onReport(line); continue }
       this.early.push(line)
       this.match()
     }
@@ -180,6 +188,8 @@ export class GaugeLink {
   rename = (name: string) => this.turn(() => this.ask(`@NAME ${name}`, ['@DONE'], 10000))
   /** Made-up readings, until the gauge restarts. */
   demo = (on: boolean) => this.turn(() => this.ask(`@DEMO ${on ? 1 : 0}`, ['@DONE']))
+  /** Asks for the car's messages and what the gauge makes of them. Has to be repeated within 5 seconds, and nothing answers it. */
+  hear = (messages: boolean, live: boolean) => this.turn(() => this.pipe.write(new TextEncoder().encode(`@WATCH ${messages ? 1 : 0}\n@LIVE ${live ? 1 : 0}\n`)))
   readSetup = () => this.turn(async () => (await this.ask('@GETSETUP', ['@CURRENT'])).slice(9))
 
   /** Sends a face, packed smaller when the gauge can unpack it. */

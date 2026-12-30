@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { getSource } from '../gauge/sources.ts'
+import { sourceOf } from '../gauge/sources.ts'
 import { getPreset, inputName, type CarSetup } from '../sensors/setup.ts'
 import { Section, Switch } from './fields.tsx'
 import { FIRST_VERSION, versionState } from '../link/version.ts'
@@ -73,8 +73,10 @@ function SensorsRow({ setup, onOpen }: { setup: CarSetup | null; onOpen: () => v
   return (
     <Section title="Sensors">
       {list.length || (setup && setup.car !== 'off') ? <dl className="from">
-        {list.map((s) => <div key={s.source}><dt>{getSource(s.source).name}</dt><dd>{getPreset(s.preset)?.name ?? 'My own sensor'}, input {inputName(s.input)}</dd></div>)}
-        {setup && setup.car !== 'off' && <div><dt>Car's OBD2 port</dt><dd>On</dd></div>}
+        {list.map((s) => <div key={s.source}><dt>{sourceOf(s).name}</dt><dd>{getPreset(s.preset)?.name ?? 'My own sensor'}, input {inputName(s.input)}</dd></div>)}
+        {setup?.messages.map((m) => <div key={m.source}><dt>{sourceOf(m).name}</dt><dd>The car's own messages</dd></div>)}
+        {setup?.car === 'obd' && <div><dt>Car's OBD2 port</dt><dd>On</dd></div>}
+        {setup?.car === 'listen' && !setup.messages.length && <div><dt>The car's own messages</dt><dd>On</dd></div>}
       </dl> : <p className="hint">Nothing set up yet, so this gauge has no real readings to show.</p>}
       <div className="buttons"><button className="btn main" onClick={onOpen}>{list.length || (setup && setup.car !== 'off') ? 'Change sensors' : 'Set up sensors'}</button></div>
     </Section>

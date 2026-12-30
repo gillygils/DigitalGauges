@@ -1,7 +1,7 @@
 import { useMemo, type ReactNode } from 'react'
 import { packDesigns, unpackDesigns, type Design } from '../gauge/design.ts'
-import { GALLERY, type Collection, type GalleryFace } from '../gauge/gallery.ts'
-import type { SourceId } from '../gauge/sources.ts'
+import { GALLERY, ownShows, type Collection, type GalleryFace } from '../gauge/gallery.ts'
+import type { UsualId } from '../gauge/sources.ts'
 import { onGauge } from '../gauge/match.ts'
 import { FileButton, Section } from './fields.tsx'
 import { readTextFile, saveTextFile } from './files.ts'
@@ -13,8 +13,8 @@ import type { Faces } from './useFaces.ts'
 import type { Gauge } from './useGauge.ts'
 
 // Built once, so the small pictures are not drawn again on every change.
-const shelf = (source: SourceId) => GALLERY.map((c) => ({ c, faces: c.faces.map((f) => ({ f, scene: f.build(source) })) }))
-const SHELF = shelf('boost')
+const shelf = (source?: UsualId) => GALLERY.map((c) => ({ c, faces: c.faces.map((f) => ({ f, scene: f.build(source && f.places.length === 1 ? [{ source }] : ownShows(f)) })) }))
+const SHELF = shelf()
 
 function MyFace({ face, gauge, onOpen, onShow }: { face: Stored; gauge: Gauge; onOpen: () => void; onShow: () => void }) {
   const image = useImage(face.scene.image)
@@ -40,17 +40,19 @@ interface Props {
   onShow: (d: Stored) => void
   onNew: () => void
   onPick: (c: Collection, f: GalleryFace) => void
+  /** Starts a face with the user's own animation. */
+  onOwn: () => void
   /** Runs something that can fail with a message for the user. */
   attempt: (job: () => string | null | Promise<string | null>) => void
   /** The first setup shows only the gallery, with one face to tap. */
   only?: string
   /** What its faces show there. */
-  source?: SourceId
+  source?: UsualId
   children?: ReactNode
 }
 
 /** The user's own faces first, then the gallery to add more from. */
-export function FacesPage({ faces, gauge, onOpen, onShow, onNew, onPick, attempt, only, source, children }: Props) {
+export function FacesPage({ faces, gauge, onOpen, onShow, onNew, onPick, onOwn, attempt, only, source, children }: Props) {
   const shown = useMemo(() => (only && source ? shelf(source) : SHELF), [only, source])
   const openFile = (file: File) => attempt(async () => {
     const { designs, skipped } = unpackDesigns(await readTextFile(file))
@@ -76,6 +78,7 @@ export function FacesPage({ faces, gauge, onOpen, onShow, onNew, onPick, attempt
       </Section>}
 
       <h2 className="shelf">Face Gallery</h2>
+      {!only && <p className="hint">Tap a face to choose what it shows.</p>}
       {shown.map(({ c, faces: row }) => (
         <section className="group" key={c.id} aria-label={c.name}>
           <h3>{c.name}</h3>
@@ -88,6 +91,7 @@ export function FacesPage({ faces, gauge, onOpen, onShow, onNew, onPick, attempt
                 </button>
               </li>
             ))}
+            {c.id === 'animated' && !only && <li className="face"><button className="face-open" onClick={onOwn}><span className="new-face"><Icon name="plus" /></span><span>Your own</span></button></li>}
           </ul>
         </section>
       ))}

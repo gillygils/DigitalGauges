@@ -3,7 +3,7 @@ import { getFont, textWidth, wordsFont, type FontId } from './fonts.ts'
 import { LIMITS, type Item, type ItemOf, type ItemType } from './items.ts'
 import { C, SIZE, START, SWEEP, barInner, polar, sceneItems, valueToAngle, widest, wordsText, type Layout, type Point } from './layout.ts'
 import { activeReadings, defaultReading, type Custom, type Reading, type Scene } from './scene.ts'
-import { SOURCES, getSource, nameInText } from './sources.ts'
+import { SOURCES, sourceOf, nameInText } from './sources.ts'
 
 export interface Box { x: number; y: number; w: number; h: number }
 
@@ -115,7 +115,7 @@ const NAMES: Record<ItemType, string> = { dial: 'Dial', bar: 'Bar', number: 'Num
 export function itemName(it: Item, { readings, items }: Custom): string {
   if (it.type === 'line') return 'Line'
   if (it.type === 'words') return `Words: ${wordsText(it, readings, items) || 'empty'}`
-  return `${NAMES[it.type]}: ${getSource(readings[it.reading].source).name}`
+  return `${NAMES[it.type]}: ${sourceOf(readings[it.reading]).name}`
 }
 
 /** Names for a list, numbered where two parts would read the same. */
@@ -215,8 +215,8 @@ export function placementProblems(face: Custom, layout: Layout): string[] {
   }
   readings.forEach((r, i) => {
     const mine = items.filter((it) => it.reading === i)
-    const { name } = getSource(r.source)
-    const inText = nameInText(getSource(r.source))
+    const { name } = sourceOf(r)
+    const inText = nameInText(sourceOf(r))
     const alert = mine.some((it) => it.type === 'alert')
     if (!mine.some((it) => it.type === 'number' || it.type === 'bar' || (it.type === 'dial' && it.needle)))
       return out.push(`${name} is not shown yet. Add a number, bar or dial for it, or remove the reading.`)

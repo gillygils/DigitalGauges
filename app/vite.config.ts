@@ -15,6 +15,7 @@ const licenses = (): Plugin => ({
       if (!existsSync(new URL(path, import.meta.url))) this.error(`No license file for ${name}`)
       return `${name}\n\n${read(path).trim()}`
     })
+    texts.push(`opendbc (places of readings in some cars' messages)\n\n${read('licenses/opendbc.txt').trim()}`)
     this.emitFile({ type: 'asset', fileName: 'licenses.txt', source: texts.join(`\n\n${'='.repeat(72)}\n\n`) + '\n' })
   },
 })

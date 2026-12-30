@@ -18,6 +18,7 @@
     "@fontsource/orbitron": "^6.0.0",
     "@fontsource/oxanium": "^6.0.0",
     "@fontsource/racing-sans-one": "^6.0.0",
+    "fflate": "^0.8.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
