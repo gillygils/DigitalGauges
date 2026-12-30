@@ -31,6 +31,19 @@ I2C SDA and I2C SCL. Keep it short, since I2C is not meant for long cables. **[O
 **Source select:** USB-C and the add-on both supply 5 V, so the main board needs a power
 switch chip or diodes to stop one feeding the other. **[OPEN]** Part not chosen.
 
+### USB-C (decided)
+
+The main board's USB-C data lines go straight to the ESP32-S3's own USB, with no USB-to-serial chip.
+
+- D- to GPIO 19, D+ to GPIO 20, with static (ESD) protection.
+- A separate 5.1k resistor from each of CC1 and CC2 to ground, so USB-C chargers supply 5 V.
+- BOOT button (GPIO 0) and RESET button (EN). A crashing program may need BOOT held to upload.
+- Test pads for GPIO 43 (TX), 44 (RX), 0, EN, 3.2 V and GND, so a USB-to-serial adapter with
+  3.3 V signals can rescue the board.
+- Firmware must be built with USB CDC On Boot enabled.
+- **[OPEN]** Prove it before ordering: on the dev board's native USB port, upload several times,
+  send a face, and reconnect after RESET. If it is unreliable, use a USB-to-serial chip instead.
+
 Three things to know first:
 
 1. **Heat may be the hardest limit.** The N16R8 module is rated to only **65 C** ambient,
@@ -204,7 +217,9 @@ Matches [board_pins.h](../firmware/display_test/board_pins.h). **This draft need
 | Backlight PWM | 21 |
 | Spare | 45. Must be low at power-up, so leave unconnected |
 | Do not use | 26-32 flash, 33-37 PSRAM |
-| Leave free | 0 BOOT, 19/20 USB, 43/44 serial |
+| USB-C data | 19 (D-), 20 (D+) |
+| BOOT button | 0 |
+| Serial test pads | 43 (TX), 44 (RX) |
 
 There is effectively **no spare pin**. Buttons or a buzzer would need an I2C expander chip.
 An SD card is not practical, because an expander is too slow for it.
@@ -227,7 +242,8 @@ Prices and stock have not been checked.
 | Backlight | Adafruit 6354 (TPS61169 board), set to 100 mA | TPS61169, 2.0 ohm 1% |
 | CAN | SN65HVD230 board, 120 ohm removed | TCAN3413, plus bus spike clamp **[OPEN]** |
 | ADC | 2x or 3x ADS1115 board | 3x ADS1115 |
-| USB-C and 5 V source select | On the dev board | **[OPEN]** |
+| USB-C | On the dev board | Connector, 2x 5.1k, ESD protection **[OPEN]** |
+| 5 V source select | Not needed | **[OPEN]** |
 | Light and temperature sensors | **[OPEN]** | **[OPEN]** |
 | Sensor 5 V | Fused 5 V, short test runs only | TPS7B4250-Q1 |
 | Dividers | 0.1% 10k, 15k, 47k; 100 nF | Same |
