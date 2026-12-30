@@ -129,6 +129,7 @@ class Car {
     if (pid == 0x0B || pid == 0x0D || pid == 0x33) return d[0];                       // manifold kPa, km/h, outside air kPa
     if (pid == 0x0C) return two / 4;                                                  // rpm
     if ((pid >= 0x24 && pid <= 0x2B) || (pid >= 0x34 && pid <= 0x3B)) return two / 32768;  // measured lambda
+    if (pid == 0x2F) return d[0] * 100.0f / 255;                                      // fuel level, percent
     if (pid == 0x42) return two / 1000;                                               // volts
     return NAN;
   }
@@ -320,7 +321,7 @@ class Car {
 
   // Which standard reading gives a source, or -1. Same order as SOURCE_NAMES.
   int pidFor(int source) const {
-    static const int PIDS[SOURCE_COUNT] = {0x0D, 0x0C, 0x05, 0x0B, 0, 0x0A, -1, 0x42};
+    static const int PIDS[SOURCE_COUNT] = {0x0D, 0x0C, 0x05, 0x0B, 0, 0x0A, -1, 0x42, 0x2F};
     int pid = PIDS[source];
     if (pid == 0) {  // lambda, from the sensor before the catalyst
       if (supports(0x24)) return 0x24;
@@ -329,7 +330,7 @@ class Car {
     return supports(pid) ? pid : -1;
   }
 
-  static bool slow(int pid) { return pid == 0x05 || pid == 0x42 || pid == 0x33; }
+  static bool slow(int pid) { return pid == 0x05 || pid == 0x42 || pid == 0x33 || pid == 0x2F; }
 
   void talk(uint32_t now) {
     if (asking >= 0) {

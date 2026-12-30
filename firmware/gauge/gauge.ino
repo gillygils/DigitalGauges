@@ -57,16 +57,30 @@ static float readings[SOURCE_COUNT];
 static Origin origins[SOURCE_COUNT];
 
 static void demoReadings() {
-  static const float LOW_END[] = {0, 800, 60, -70, 0.78f, 220, 70, 11.4f};
-  static const float HIGH_END[] = {230, 7400, 118, 175, 1.2f, 480, 560, 15.4f};
+  static const float LOW_END[] = {0, 800, 5, -70, 0.78f, 220, 70, 11.4f, 0};
+  static const float HIGH_END[] = {230, 7400, 130, 175, 1.2f, 480, 560, 15.4f, 100};
   float t = millis() / 1000.0f;
   for (int i = 0; i < SOURCE_COUNT; i++) {
-    readings[i] = LOW_END[i] + (HIGH_END[i] - LOW_END[i]) * (0.5f - 0.5f * cosf(t * (0.6f + 0.07f * i) + i));
+    // Temperature and fuel take 40 seconds, so there is time to see each scene.
+    float rate = i == 2 || i == 8 ? 0.157f : 0.6f + 0.07f * i;
+    readings[i] = LOW_END[i] + (HIGH_END[i] - LOW_END[i]) * (0.5f - 0.5f * cosf(t * rate + i));
     origins[i] = FROM_DEMO;
   }
 }
 
 static bool madeUp() { return setup_.demo || demoOn; }
+
+// Fuel moves about in the tank, so the level follows slowly.
+static void steadyFuel(float &level) {
+  static float steady = NAN;
+  static uint32_t last = 0;
+  uint32_t now = millis();
+  float ms = now - last;
+  last = now;
+  if (isnan(level) || isnan(steady)) steady = level;
+  else steady += (level - steady) * (1 - expf(-ms / 10000));
+  level = steady;
+}
 
 // Fills `readings`. A sensor wins over CAN. NAN means no data. Real and made-up
 // readings are never mixed.
@@ -89,6 +103,7 @@ static void readSources() {
     sensorValues(setup_, volts, readings, hasSensor);
     for (int i = 0; i < SOURCE_COUNT; i++)
       if (hasSensor[i]) origins[i] = FROM_SENSOR;
+    steadyFuel(readings[8]);
   }
   if (lostSensors)
     for (float &v : readings) v = NAN;
@@ -157,7 +172,7 @@ static void redrawAll() {
 // Takes over `data`. Returns null, or what is wrong. The old face stays if it fails.
 static const char *useFace(uint8_t *data, uint32_t size) {
   static FaceReader reader;
-  static Face next;
+  static Face &next = *new Face;  // this large, it goes in PSRAM and leaves internal memory for Bluetooth
   const char *error = reader.read(data, size, next);
   if (error) {
     free(data);
@@ -218,11 +233,23 @@ struct Host : LinkHost {
 
   void send(const char *text) override { out->printf("%s\n", text); }
 
+  void printList(const char *key, const char *const *names, int count) {
+    out->printf("\"%s\":[", key);
+    for (int i = 0; i < count; i++) out->printf("%s\"%s\"", i ? "," : "", names[i]);
+    out->print("],");
+  }
+
   void describe() override {
     out->printf("@GAUGE {\"id\":\"%s\",\"name\":\"", wireless.id);
     printEscaped(*out, shownName());
-    out->printf("\",\"version\":\"%s\",\"link\":%d,\"format\":%d,\"screen\":[%d,%d],\"maxBytes\":%u,\"slots\":%d,\"current\":%d,\"night\":%s,\"demo\":%s,\"deflate\":true,\"warnStyles\":[\"whole\",\"past\",\"fade\",\"bands\"],\"faces\":[",
+    out->printf("\",\"version\":\"%s\",\"link\":%d,\"format\":%d,\"screen\":[%d,%d],\"maxBytes\":%u,\"slots\":%d,\"current\":%d,\"night\":%s,\"demo\":%s,\"deflate\":true,\"warnStyles\":[\"whole\",\"past\",\"fade\",\"bands\"],",
                   FIRMWARE_VERSION, LINK_VERSION, FACE_FORMAT, W, H, (unsigned)MAX_FACE_BYTES, SLOTS, currentSlot, nightMode ? "true" : "false", madeUp() ? "true" : "false");
+    // So the app never sends a face this program would refuse.
+    printList("parts", PART_NAMES, PART_COUNT);
+    printList("sources", SOURCE_NAMES, SOURCE_COUNT);
+    static const char *const EXTRAS[] = {"i4", "show", "backgrounds", "flash", "outline"};
+    printList("extras", EXTRAS, 5);
+    out->print("\"faces\":[");
     bool first = true;
     for (int i = 0; i < SLOTS; i++) {
       if (!store.used(i)) continue;
@@ -246,7 +273,7 @@ struct Host : LinkHost {
 
   void faceArrived(uint8_t *data, uint32_t size) override {
     // The new face is checked before anything is changed.
-    static Face checked;
+    static Face &checked = *new Face;  // in PSRAM
     static FaceReader reader;
     const char *error = reader.read(data, size, checked);
     if (error) {

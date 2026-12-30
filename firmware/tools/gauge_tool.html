@@ -302,6 +302,7 @@ const SOURCES = [
   { id: 'fuel_pressure', name: 'Fuel pressure', unit: 'psi', scale: 0.145038, offset: 0, digits: 1 },
   { id: 'oil_pressure', name: 'Oil pressure', unit: 'psi', scale: 0.145038, offset: 0, digits: 1 },
   { id: 'battery', name: 'Battery', unit: 'V', scale: 1, offset: 0, digits: 1 },
+  { id: 'fuel_level', name: 'Fuel level', unit: '%', scale: 1, offset: 0, digits: 0 },
 ]
 const SUPPLY = { id: 'supply', name: 'Sensor 5 V supply (for correction)', unit: 'V', scale: 1, offset: 0, digits: 2 }
 const sourceOf = (id) => [...SOURCES, SUPPLY].find((s) => s.id === id)
@@ -493,7 +494,7 @@ function signalCard(s) {
     box.onchange = () => { s[key] = box.checked }
     return make('label', { className: 'check' }, box, text)
   }
-  const base = { speed: 'km/h', coolant_temp: '°C', lambda: 'lambda', rpm: 'rpm', battery: 'V' }[s.source] ?? 'kPa'
+  const base = { speed: 'km/h', coolant_temp: '°C', lambda: 'lambda', rpm: 'rpm', battery: 'V', fuel_level: '%' }[s.source] ?? 'kPa'
   return make('div', { className: 'card' },
     make('div', { className: 'row' }, labeled('Reading', picker(SOURCES.map((x) => [x.id, x.name]), src.id, (v) => { s.source = v })),
       labeled('Message ID', id), labeled('First byte (0-7)', numberBox(s.byte, (v) => { s.byte = v }, { min: 0, max: 7 })),
@@ -524,7 +525,7 @@ function drawTables() {
   $('can-state').textContent = (CAN_STATES[state] ?? state) + (frames ? ` ${kbps} kbit/s, ${frames} messages so far.` : '')
   const rows = (id, list) => $(id).replaceChildren(...list.map((cells) => make('tr', {}, ...cells.map((c, i) =>
     make('td', { textContent: c, className: id !== 'values' && i !== 1 || id === 'messages' ? 'code' : '' })))))
-  rows('values', SOURCES.map((s, i) => [s.name, live.values[i] === null ? 'No data' : show(s.id, live.values[i]), FROM[live.from[i]] ?? '']))
+  rows('values', SOURCES.map((s, i) => [s.name, live.values[i] == null ? 'No data' : show(s.id, live.values[i]), FROM[live.from[i]] ?? '']))
   rows('pids', pids.length ? pids.map((p) => {
     const d = pidData.get(p), known = PIDS[p]
     const bytes = d?.map((b) => b.toString(16).padStart(2, '0').toUpperCase()).join(' ')
