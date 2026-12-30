@@ -3,7 +3,7 @@ import { FONTS, type FontId } from '../gauge/fonts.ts'
 import { LIMITS, MAX_ITEMS, MAX_SWEEP, MIN_SWEEP, type Item, type ItemType, type Words } from '../gauge/items.ts'
 import { C } from '../gauge/layout.ts'
 import { BARS, WARN_STYLES, editReading, type Custom, type Palette, type Scene, type Theme, type WarnStyle } from '../gauge/scene.ts'
-import { NEEDLES } from '../gauge/needles.ts'
+import { NEEDLES, SHAPED } from '../gauge/needles.ts'
 import { sourceOf, nameInText } from '../gauge/sources.ts'
 import { ColorField, LimitedField, Section, SelectField, Switch } from './fields.tsx'
 import { NumberColor } from './NumberColor.tsx'
@@ -75,6 +75,12 @@ export function PartPanel({ face, part, onPart, edit, selected, theme, scene }: 
   )
 }
 
+/** Shapes start out shorter than the plain needle, and it gets its length back. */
+const lengthFor = (it: { needle: number; shape?: string }, to: string): number => {
+  const plain = (s?: string) => !s || s === 'plain'
+  return plain(it.shape) === plain(to) ? it.needle : Math.min(LIMITS.needle[1], Math.max(10, Math.round(plain(to) ? it.needle / SHAPED : it.needle * SHAPED)))
+}
+
 /** Angles on screen count clockwise from the top, like a clock. */
 const fromTop = (deg: number) => (((deg + 90) % 360) + 360) % 360
 const fromRight = (deg: number) => (deg + 270) % 360
@@ -126,9 +132,9 @@ function PartFields({ it, face, edit, onPart, theme, scene }: { it: Item; face: 
       {it.type === 'dial' && <>
         <Switch label="Needle" checked={it.needle > 0} onChange={(on) => set({ needle: plus(on, Math.round(it.r * 0.83)) })} />
         {it.needle > 0 && <LimitedField label="Needle length" value={it.needle} step={2} limits={[10, LIMITS.needle[1]]} onChange={(needle) => set({ needle })} />}
-        {it.needle > 0 && <SelectField label="Needle shape" value={it.shape ?? 'plain'} options={[...NEEDLES.map((n) => ({ value: n.id as string, label: n.name })), ...(scene.needlePicture ? [{ value: 'own', label: 'My picture' }] : [])]} onChange={(shape) => set({ shape })} />}
+        {it.needle > 0 && <SelectField label="Needle shape" value={it.shape ?? 'plain'} options={[...NEEDLES.map((n) => ({ value: n.id as string, label: n.name })), ...(scene.needlePicture ? [{ value: 'own', label: 'My picture' }] : [])]} onChange={(shape) => set({ shape, needle: lengthFor(it, shape) })} />}
         {it.needle > 0 && <OwnNeedle scene={scene} theme={theme} edit={edit} active={it.shape === 'own'}
-          use={(s) => (s.custom ? { ...s, custom: { ...s.custom, items: s.custom.items.map((i) => (i.id === it.id && i.type === 'dial' ? { ...i, shape: 'own' } : i)) } } : s)} />}
+          use={(s) => (s.custom ? { ...s, custom: { ...s.custom, items: s.custom.items.map((i) => (i.id === it.id && i.type === 'dial' ? { ...i, shape: 'own', needle: lengthFor(i, 'own') } : i)) } } : s)} />}
         <Switch label="Scale marks" checked={it.marks} onChange={(marks) => set({ marks })} />
         {it.marks && <LimitedField label="Steps between long marks" value={it.minor} limits={LIMITS.minor} onChange={(v) => set({ minor: Math.round(v) })} />}
         <Switch label="Warning band" checked={it.zones} onChange={(zones) => set({ zones })} />

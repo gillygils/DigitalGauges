@@ -6,7 +6,7 @@ import { shadeOf } from './color.ts'
 
 type Ctx = CanvasRenderingContext2D
 /** `own` is the picture in the scene's `needlePicture`. */
-export type NeedleId = 'plain' | 'umbrella' | 'bottle' | 'wrench' | 'bolt' | 'own'
+export type NeedleId = 'plain' | 'umbrella' | 'bottle' | 'wrench' | 'bolt' | 'sword' | 'pencil' | 'rocket' | 'own'
 interface NeedleShape {
   id: NeedleId
   name: string
@@ -48,8 +48,7 @@ export const SHAPES: NeedleShape[] = [
     x.moveTo(-9, -164); x.lineTo(9, -164); x.lineTo(10, -122); x.bezierCurveTo(12, -96, 25, -90, 25, -66); x.lineTo(25, 28); x.quadraticCurveTo(25, 38, 14, 38)
     x.lineTo(-14, 38); x.quadraticCurveTo(-25, 38, -25, 28); x.lineTo(-25, -66); x.bezierCurveTo(-25, -90, -12, -96, -10, -122); x.closePath()
     path(x, '#2F9E62', '#D8FFE8', 7)
-    x.fillStyle = '#F2E6C8'; x.fillRect(-25, -54, 50, 46)
-    x.fillStyle = '#2F9E62'; x.fillRect(-25, -36, 50, 10)
+    x.fillStyle = '#F2E6C8'; x.beginPath(); x.moveTo(0, -58); x.lineTo(17, -30); x.lineTo(0, -2); x.lineTo(-17, -30); x.closePath(); x.fill()
     x.fillStyle = '#FFC81E'; x.fillRect(-12, -175, 24, 13)
   } },
   { id: 'wrench', name: 'Wrench', box: [32, 174, 68], colors: [['#C8D0D8'], [INK]], draw: (x) => {
@@ -64,9 +63,33 @@ export const SHAPES: NeedleShape[] = [
     x.moveTo(6, -170); x.lineTo(-24, -60); x.lineTo(-2, -64); x.lineTo(-14, 44); x.lineTo(26, -90); x.lineTo(4, -86); x.closePath()
     path(x, '#FFD21E', INK, 7)
   } },
+  { id: 'sword', name: 'Sword', box: [34, 178, 64], colors: [['#D4DCE4'], [INK], ['#C89A30'], ['#6A3A20']], draw: (x) => {
+    x.beginPath(); x.moveTo(-6, 10); x.lineTo(6, 10); x.lineTo(6, 44); x.lineTo(-6, 44); x.closePath(); path(x, '#6A3A20', INK, 6)
+    x.beginPath(); x.arc(0, 50, 9, 0, 7); path(x, '#C89A30', INK, 6)
+    x.beginPath(); x.moveTo(0, -170); x.lineTo(10, -144); x.lineTo(10, 4); x.lineTo(-10, 4); x.lineTo(-10, -144); x.closePath(); path(x, '#D4DCE4', INK, 6)
+    x.beginPath(); x.moveTo(-28, 0); x.lineTo(28, 0); x.lineTo(28, 11); x.lineTo(-28, 11); x.closePath(); path(x, '#C89A30', INK, 6)
+    x.fillStyle = INK; x.fillRect(-1.5, -130, 3, 112)
+  } },
+  { id: 'pencil', name: 'Pencil', box: [18, 178, 62], colors: [['#FFB81E'], [INK], ['#F2D6A8'], ['#F08A9C'], ['#C8D0D8'], ['#7A8490']], draw: (x) => {
+    x.beginPath(); x.moveTo(-13, 34); x.lineTo(13, 34); x.lineTo(13, 48); x.quadraticCurveTo(13, 56, 5, 56); x.lineTo(-5, 56); x.quadraticCurveTo(-13, 56, -13, 48); x.closePath(); path(x, '#F08A9C', INK, 6)
+    x.beginPath(); x.moveTo(0, -170); x.lineTo(13, -122); x.lineTo(-13, -122); x.closePath(); path(x, '#F2D6A8', INK, 6)
+    x.beginPath(); x.moveTo(0, -172); x.lineTo(6, -148); x.lineTo(-6, -148); x.closePath(); x.fillStyle = '#7A8490'; x.fill()
+    x.beginPath(); x.moveTo(-13, -122); x.lineTo(13, -122); x.lineTo(13, 24); x.lineTo(-13, 24); x.closePath(); path(x, '#FFB81E', INK, 6)
+    x.fillStyle = INK; for (const at of [-5, 4]) x.fillRect(at - 1, -119, 2, 140)
+    x.beginPath(); x.moveTo(-13, 24); x.lineTo(13, 24); x.lineTo(13, 35); x.lineTo(-13, 35); x.closePath(); path(x, '#C8D0D8', INK, 6)
+  } },
+  { id: 'rocket', name: 'Rocket', box: [38, 178, 70], colors: [['#E8ECF0'], [INK], ['#E23A2C'], ['#38A8E8'], ['#FFB81E']], draw: (x) => {
+    x.beginPath(); x.moveTo(-11, 14); x.quadraticCurveTo(-16, 38, 0, 64); x.quadraticCurveTo(16, 38, 11, 14); x.closePath(); path(x, '#FFB81E', INK, 6)
+    for (const d of [-1, 1]) { x.beginPath(); x.moveTo(d * 16, -44); x.quadraticCurveTo(d * 34, -20, d * 32, 22); x.lineTo(d * 12, 8); x.closePath(); path(x, '#E23A2C', INK, 6) }
+    x.beginPath(); x.moveTo(0, -170); x.bezierCurveTo(26, -128, 24, -40, 14, 14); x.lineTo(-14, 14); x.bezierCurveTo(-24, -40, -26, -128, 0, -170); x.closePath(); path(x, '#E8ECF0', INK, 6)
+    x.beginPath(); x.arc(0, -84, 10, 0, 7); path(x, '#38A8E8', INK, 6)
+  } },
 ]
 export const NEEDLES: { id: NeedleId; name: string }[] = [{ id: 'plain', name: 'Plain' }, ...SHAPES]
 export const isNeedle = (v: unknown): boolean => v === undefined || v === 'own' || NEEDLES.some((n) => n.id === v)
+
+/** How long a shape is next to a plain needle. Shapes are wide, so they stop before the numbers. */
+export const SHAPED = 0.7
 
 const drawn = new Map<string, { art: Art; pivot: { x: number; y: number } }>()
 

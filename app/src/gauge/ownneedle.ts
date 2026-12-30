@@ -12,13 +12,13 @@ export interface NeedlePicture {
   /** The point it turns around, from 0 to 1 across and down. */
   x: number
   y: number
-  /** In hundredths of the length of a plain needle. */
+  /** In hundredths of the usual length of a shape. */
   size: number
 }
 export const MAX_SIDE = 260
 export const PIVOT_X = [0, 1] as const
 export const PIVOT_Y = [0.3, 1] as const
-export const SIZE_RANGE = [40, 120] as const
+export const SIZE_RANGE = [40, 150] as const
 const COLORS = 15
 /** Turning a larger picture would be slow on the gauge. */
 const MOST_PIXELS = 50000

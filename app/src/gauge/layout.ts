@@ -4,7 +4,7 @@
 import { getFont, textWidth, wordsFont, type FontId } from './fonts.ts'
 import { stageShow, type AnimatedPart, type Art, type Look, type Motion, type NumberShade, type Shade, type Show } from './animation.ts'
 import { getAnimation } from './gallery-animated.ts'
-import { needleArt, paintNeedle } from './needles.ts'
+import { SHAPED, needleArt, paintNeedle } from './needles.ts'
 import { ownNeedle } from './ownneedle.ts'
 import { resolve, tintArt, tintOf, wear } from './tints.ts'
 import { reach, type Range } from './bands.ts'
@@ -137,6 +137,9 @@ function needleShape(length: number) {
 
 /** The gauge can swap the colors of a picture for three ranges of its reading. */
 export const NEEDLE_LOOKS = 3
+
+/** The needle of a ready-made dial. */
+const needleOf = (s: Reading, length: number) => (!s.needle || s.needle === 'plain' ? { needle: length } : { needle: Math.round(length * SHAPED), shape: s.needle })
 
 /** What a needle needs from the whole face. */
 type NeedleLook = Pick<Scene, 'colors' | 'needlePicture'>
@@ -366,7 +369,7 @@ function smallDial(s: Reading, reading: number, style: Style): Item[] {
   const words = (show: Text, dy: number, size: number): Item => ({ ...part, type: 'words', show, text: '', y: y + dy, size })
   // Only every second or third step is labeled, so the labels can stay large.
   const every = Math.ceil((ticks(s.min, s.max, s.step).length - 1) / 4)
-  const dial: Item = { ...part, type: 'dial', r: 94, start: START, sweep: SWEEP, needle: 78, ...(s.needle ? { shape: s.needle } : {}), marks: true, zones: true, minor: 2,
+  const dial: Item = { ...part, type: 'dial', r: 94, start: START, sweep: SWEEP, ...needleOf(s, 78), marks: true, zones: true, minor: 2,
     labelEvery: style === 'combo' ? 0 : Math.max(1, every), labelSize: Math.min(24, Math.round(13.6 / digit)) }
   if (style === 'combo') {
     const name = [s.label.trim(), unit.divideLabels ? '' : unit.label].filter(Boolean).join(' ')
@@ -438,7 +441,7 @@ function singleItems({ single: s, style }: Scene): Item[] {
   const majors = ticks(s.min, s.max, s.step)
   const longest = Math.max(...majors.map((v) => String(Number((v / (unit.divideLabels ?? 1)).toFixed(3))).length))
   const labelSize = Math.max(20, Math.min(42, Math.round(720 / (majors.length * longest * digit * 1.08 + 6))))
-  const dial: ItemOf<'dial'> = { ...part, type: 'dial', r: 235, start: START, sweep: SWEEP, needle: style === 'combo' ? 188 : 200, ...(s.needle ? { shape: s.needle } : {}), marks: true, zones: true,
+  const dial: ItemOf<'dial'> = { ...part, type: 'dial', r: 235, start: START, sweep: SWEEP, ...needleOf(s, style === 'combo' ? 188 : 200), marks: true, zones: true,
     minor: s.minor, labelEvery: 1, labelSize }
   if (style === 'analog')
     return [dial, words('name', C, 334, nameSize(42, 138)), words('unit', C, 378, 30), alert(428, 44, 31.7, 'NO DATA')]

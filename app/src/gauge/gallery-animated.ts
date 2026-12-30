@@ -2,20 +2,14 @@
 //
 // Pictures have hard edges, so colors halfway between two others are listed to
 // soften them, and moving shapes repeat exactly after their last frame.
-import type { AnimatedPart, Animation, Art, Shade } from './animation.ts'
-import type { Palette } from './scene.ts'
+import type { Animation, Art, Shade } from './animation.ts'
+import { UMBRELLAS, palette, sign } from './gallery-umbrella.ts'
 
 type Ctx = CanvasRenderingContext2D
-const palette = (face: string, number: string, warn: string): Palette => ({ face, marks: '#FFFFFF', live: '#FF7A00', number, warn })
 /** Steady made-up numbers from 0 to 1. */
 const R = (i: number, k: number) => { const v = Math.sin(i * 127.1 + k * 311.7) * 43758.5; return v - Math.floor(v) }
 
 const TURN = Math.PI * 2
-/** A sign right behind the number, at one place for each count of digits. The places change one gap below the value
-    where the number gets another digit, so a sign can be a little far from the number but never on it. */
-const sign = (gap: number, text: string, y: number, size: number, outline: number, places: [x: number, from: number | undefined, to: number | undefined][]): AnimatedPart[] =>
-  places.map(([x, from, to]) => ({ type: 'label', text, x, y, size, color: 'number', outline,
-    show: { ...(from === undefined ? {} : { from }), ...(to === undefined ? {} : { to }), gap } }))
 
 // ---- Coolant temperature ----
 
@@ -253,5 +247,5 @@ const tank: Animation = {
   ],
 }
 
-export const ANIMATIONS: Animation[] = [thaw, tank]
+export const ANIMATIONS: Animation[] = [thaw, tank, ...UMBRELLAS]
 export const getAnimation = (id: string): Animation | undefined => ANIMATIONS.find((a) => a.id === id)
