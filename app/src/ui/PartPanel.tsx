@@ -3,6 +3,7 @@ import { FONTS, type FontId } from '../gauge/fonts.ts'
 import { LIMITS, MAX_ITEMS, MAX_SWEEP, MIN_SWEEP, type Item, type ItemType, type Words } from '../gauge/items.ts'
 import { C } from '../gauge/layout.ts'
 import { BARS, WARN_STYLES, editReading, type Custom, type Palette, type Theme, type WarnStyle } from '../gauge/scene.ts'
+import { NEEDLES } from '../gauge/needles.ts'
 import { sourceOf, nameInText } from '../gauge/sources.ts'
 import { ColorField, LimitedField, Section, SelectField, Switch } from './fields.tsx'
 import { NumberColor } from './NumberColor.tsx'
@@ -123,6 +124,7 @@ function PartFields({ it, face, edit, onPart, theme, colors }: { it: Item; face:
       {it.type === 'dial' && <>
         <Switch label="Needle" checked={it.needle > 0} onChange={(on) => set({ needle: plus(on, Math.round(it.r * 0.83)) })} />
         {it.needle > 0 && <LimitedField label="Needle length" value={it.needle} step={2} limits={[10, LIMITS.needle[1]]} onChange={(needle) => set({ needle })} />}
+        {it.needle > 0 && <SelectField label="Needle shape" value={it.shape ?? 'plain'} options={NEEDLES.map((n) => ({ value: n.id, label: n.name }))} onChange={(shape) => set({ shape })} />}
         <Switch label="Scale marks" checked={it.marks} onChange={(marks) => set({ marks })} />
         {it.marks && <LimitedField label="Steps between long marks" value={it.minor} limits={LIMITS.minor} onChange={(v) => set({ minor: Math.round(v) })} />}
         <Switch label="Warning band" checked={it.zones} onChange={(zones) => set({ zones })} />

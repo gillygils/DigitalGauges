@@ -2,12 +2,13 @@
 // `statics` get baked into the background picture. `live` parts are what the
 // gauge draws itself, using the same fields as the draft face file.
 import { getFont, textWidth, wordsFont, type FontId } from './fonts.ts'
-import { stageShow, type AnimatedPart, type Art, type NumberShade, type Shade, type Show } from './animation.ts'
+import { stageShow, type AnimatedPart, type Art, type Look, type Motion, type NumberShade, type Shade, type Show } from './animation.ts'
 import { getAnimation } from './gallery-animated.ts'
-import { resolve, tintArt, tintOf } from './tints.ts'
+import { needleArt, paintNeedle } from './needles.ts'
+import { resolve, tintArt, tintOf, wear } from './tints.ts'
 import { reach, type Range } from './bands.ts'
 import type { Item, ItemOf, OwnColor } from './items.ts'
-import { activeReadings, stageGap, type BarStyle, type Outline, type Palette, type Reading, type Scene, type Style, type Theme, type WarnStyle } from './scene.ts'
+import { PRESETS, activeReadings, stageGap, type BarStyle, type Outline, type Palette, type Reading, type Scene, type Style, type Theme, type WarnStyle } from './scene.ts'
 import { sourceOf, getUnit } from './sources.ts'
 
 export const SIZE = 480
@@ -32,6 +33,9 @@ export interface Zone { from: number; to: number }
 
 /** `reading` is the place of the part's reading in the scene. */
 /** `ranges` are the colors this part takes from the reading's color ranges. */
+/** The same picture in other colors, while the reading is in a range. */
+export interface Worn { show: Show; art: Art }
+export interface Picture { art: Art; looks: Worn[] }
 export type LivePart = { reading: number; own?: OwnColor; ranges?: Range[]
   /** Only in animated faces: when it is there, how it blinks, and how it blinks. */
   show?: Show; flash?: number
@@ -47,16 +51,21 @@ export type LivePart = { reading: number; own?: OwnColor; ranges?: Range[]
   | { type: 'nodata'; x: number; y: number; size: number; text: string; font: FontId }
   /** Words without a limit, for animated faces. */
   | { type: 'label'; x: number; y: number; size: number; text: string; font: FontId }
-  | { type: 'sprite'; art: Art; x: number; y: number; fps?: number; through?: { from: number; to: number }; travel?: { x: number; y: number; seconds: number } }
+  | { type: 'pointer'; art: Art; looks: Worn[]; center: Point; pivot: { x: number; y: number }; min: number; max: number; start: number; sweep: number
+      reveal?: Picture & { x: number; y: number }
+      /** Set for the needle of a dial. */ length?: number }
+  | { type: 'sprite'; art: Art; looks: Worn[]; x: number; y: number; fps?: number; through?: { from: number; to: number }; travel?: { x: number; y: number; seconds: number } }
   | { type: 'fill'; min: number; max: number; top: number; bottom: number; wave: number; bubbles: number; warnColor: OwnColor }
-  | { type: 'particles'; motion: 'fall' | 'burst'; count: number; x: number; y: number }
+  | { type: 'particles'; motion: Motion; count: number; x: number; y: number; reach?: number }
 )
 
 export interface Layout {
   statics: StaticPart[]
   live: LivePart[]
   /** Pictures that take the place of the face, in animated faces. */
-  backdrops?: { art: Art; show: Show }[]
+  backdrops?: (Picture & { show: Show })[]
+  /** The picture behind everything, in animated faces. */
+  base?: Picture
 }
 
 export const valueToAngle = (v: number, min: number, max: number, start = START, sweep = SWEEP): number =>
@@ -125,7 +134,26 @@ function needleShape(length: number) {
   return { length, tail, baseWidth, tipWidth, capR: Math.max(4, capR) }
 }
 
-function dialParts(it: ItemOf<'dial'>, s: Reading): Parts {
+/** The gauge can swap the colors of a picture for three ranges of its reading. */
+export const NEEDLE_LOOKS = 3
+
+function shapedNeedle(it: ItemOf<'dial'>, s: Reading, { day, night }: Record<Theme, Palette>): LivePart {
+  const id = it.shape!
+  const { art, pivot } = needleArt(id, it.needle)
+  const paint = (c: Record<Theme, string>) => paintNeedle(id, art, [c.day, c.night])
+  const warn = { day: day.warn, night: night.warn }
+  // Every number up to the next one the gauge can tell apart still counts as the limit itself.
+  const past = (v: number) => v + Math.max(1, Math.abs(v)) * 1e-6
+  const looks = [
+    ...(rangesFor(s, 'needle') ?? []).map((x) => ({ show: reach(x, s), color: x.color })),
+    ...(s.warnHigh !== null ? [{ show: { from: s.warnHigh }, color: warn }] : []),
+    ...(s.warnLow !== null ? [{ show: { to: past(s.warnLow) }, color: warn }] : []),
+  ].slice(0, NEEDLE_LOOKS).map(({ show, color }): Worn => ({ show: { ...show, gap: 0 }, art: paint(color) }))
+  return { type: 'pointer', reading: it.reading, own: it.own, art: paint(it.own ?? { day: day.live, night: night.live }), looks, pivot,
+    center: [it.x, it.y], min: s.min, max: s.max, start: it.start, sweep: it.sweep, length: it.needle }
+}
+
+function dialParts(it: ItemOf<'dial'>, s: Reading, palette: Record<Theme, Palette>): Parts {
   const statics: StaticPart[] = []
   const { r, start, sweep } = it
   const center: Point = [it.x, it.y]
@@ -156,6 +184,7 @@ function dialParts(it: ItemOf<'dial'>, s: Reading): Parts {
       statics.push({ type: 'text', id: `label ${t}`, text: t, x, y, size, color: color(v), font })
     })
   }
+  if (it.needle && it.shape && it.shape !== 'plain') return { statics, live: [shapedNeedle(it, s, palette)] }
   return { statics, live: it.needle
     ? [{ type: 'needle', reading: it.reading, own: it.own, ranges: rangesFor(s, 'needle'), center, min: s.min, max: s.max, start, sweep, ...needleShape(it.needle) }] : [] }
 }
@@ -203,10 +232,10 @@ export function wordsText(it: ItemOf<'words'>, readings: Reading[], items: Item[
   return unit.divideLabels && !labeled ? 'RPM' : unit.label
 }
 
-function itemParts(it: Item, readings: Reading[], items: Item[]): Parts {
+function itemParts(it: Item, readings: Reading[], items: Item[], palette: Record<Theme, Palette>): Parts {
   const { reading, x, y, own } = it
   const s = readings[reading]
-  if (it.type === 'dial') return dialParts(it, s)
+  if (it.type === 'dial') return dialParts(it, s, palette)
   if (it.type === 'bar') return barParts(it, s)
   if (it.type === 'line') {
     const [[x0, y0], [x1, y1]] = [180, 0].map((turn) => polar(it.angle + turn, it.length / 2, [x, y]))
@@ -229,6 +258,8 @@ function itemParts(it: Item, readings: Reading[], items: Item[]): Parts {
   return { statics: [], live }
 }
 
+/** One color all over. */
+const FLAT: Art = { w: SIZE, h: SIZE, frames: 1, scale: 1, solid: true, colors: [['#000000', '#000000']], draw: () => {} }
 const pictures = new Map<string, Art>()
 /** An animated face, from the parts its animation describes. */
 function animatedLayout({ animated, colors }: Scene): Layout {
@@ -255,14 +286,17 @@ function animatedLayout({ animated, colors }: Scene): Layout {
   // The same picture in two places must stay one picture in the file.
   const tinted = new Map<Art, Art>()
   const artOf = (art: Art) => tinted.get(art) ?? tinted.set(art, tintArt(made, animated.tints, art)).get(art)!
+  const looksOf = (p: { art: Art; looks?: Look[] }): Picture => ({ art: artOf(p.art), looks: wear(made, animated.tints, p.art, p.looks) })
   const live = parts.flatMap((p): LivePart[] => {
     const base = { reading: 0, show: p.show, flash: p.flash, ...('outline' in p ? { outline: p.outline, edge: { day, night } } : {}) }
     switch (p.type) {
-      case 'backdrop': return []
-      case 'sprite': return [{ ...base, type: 'sprite', art: artOf(p.art), x: p.x, y: p.y, fps: p.fps, through: p.through, travel: p.travel }]
+      case 'backdrop': case 'base': return []
+      case 'pointer': return [{ ...base, type: 'pointer', ...looksOf(p), center: [p.x, p.y], pivot: p.pivot, min: p.min, max: p.max, start: p.start, sweep: p.sweep,
+        ...(p.reveal ? { reveal: { ...looksOf(p.reveal), x: p.reveal.x, y: p.reveal.y } } : {}) }]
+      case 'sprite': return [{ ...base, type: 'sprite', ...looksOf(p), x: p.x, y: p.y, fps: p.fps, through: p.through, travel: p.travel }]
       case 'fill': return [{ ...base, type: 'fill', min: s.min, max: s.max, top: p.top, bottom: p.bottom, wave: p.wave, bubbles: p.bubbles, own: pair(p.color), warnColor: pair(p.warn) }]
-      case 'particles': return [{ ...base, type: 'particles', motion: p.motion, count: p.count, x: p.x ?? C, y: p.y ?? C, own: pair(p.color) }]
-      case 'number': return [{ ...base, type: 'number', fixed: true, min: s.min, max: s.max, x: p.x, y: p.y, size: p.size, decimals: s.decimals, maxChars: widest(s).length, font }]
+      case 'particles': return [{ ...base, type: 'particles', motion: p.motion, count: p.count, x: p.x ?? C, y: p.y ?? C, reach: p.reach, own: pair(p.color) }]
+      case 'number': return [{ ...base, type: 'number', fixed: !p.warns, min: s.min, max: s.max, x: p.x, y: p.y, size: p.size, decimals: s.decimals, maxChars: widest(s).length, font }]
       case 'warning': {
         const limit = p.at === 'high' ? s.warnHigh : s.warnLow
         return limit === null ? [] : [{ ...base, type: 'alert', x: p.x, y: p.y, size: p.size, text: p.text, font: wordsFont(font), own: pair(p.color), ...(p.at === 'high' ? { above: limit } : { below: limit }) }]
@@ -270,7 +304,9 @@ function animatedLayout({ animated, colors }: Scene): Layout {
       case 'label': case 'nodata': return [{ ...base, type: p.type, x: p.x, y: p.y, size: p.size, text: p.text, font: wordsFont(font), own: colorOf(p.color) }]
     }
   })
-  return { statics: [], live, backdrops: parts.flatMap((p) => (p.type === 'backdrop' ? [{ art: artOf(p.art), show: p.show }] : [])) }
+  const behind = parts.find((p) => p.type === 'base')
+  return { statics: [], live, backdrops: parts.flatMap((p) => (p.type === 'backdrop' ? [{ ...looksOf(p), show: p.show }] : [])),
+    base: behind ? looksOf(behind) : { art: { ...FLAT, colors: [[colors.day.face, colors.night.face]], base: FLAT }, looks: [] } }
 }
 
 /** Small text gets a thinner edge, or it would fill up. The drawing leaves the last pixel free. */
@@ -289,7 +325,7 @@ export function buildLayout(scene: Scene): Layout {
   if (scene.kind === 'animated') return animatedLayout(scene)
   const readings = activeReadings(scene)
   const items = sceneItems(scene)
-  const parts = items.map((it) => itemParts(it, readings, items))
+  const parts = items.map((it) => itemParts(it, readings, items, scene.colors))
   const layout: Layout = { statics: parts.flatMap((p) => p.statics), live: parts.flatMap((p) => p.live) }
   return scene.outline ? outlined(layout, scene.outline) : layout
 }
@@ -321,7 +357,7 @@ function smallDial(s: Reading, reading: number, style: Style): Item[] {
   const words = (show: Text, dy: number, size: number): Item => ({ ...part, type: 'words', show, text: '', y: y + dy, size })
   // Only every second or third step is labeled, so the labels can stay large.
   const every = Math.ceil((ticks(s.min, s.max, s.step).length - 1) / 4)
-  const dial: Item = { ...part, type: 'dial', r: 94, start: START, sweep: SWEEP, needle: 78, marks: true, zones: true, minor: 2,
+  const dial: Item = { ...part, type: 'dial', r: 94, start: START, sweep: SWEEP, needle: 78, ...(s.needle ? { shape: s.needle } : {}), marks: true, zones: true, minor: 2,
     labelEvery: style === 'combo' ? 0 : Math.max(1, every), labelSize: Math.min(24, Math.round(13.6 / digit)) }
   if (style === 'combo') {
     const name = [s.label.trim(), unit.divideLabels ? '' : unit.label].filter(Boolean).join(' ')
@@ -331,7 +367,7 @@ function smallDial(s: Reading, reading: number, style: Style): Item[] {
   }
   // HIGH fits between the dial labels beside it.
   const word = Math.min(24, Math.round(12.5 / capital))
-  const room = Math.min(...dialParts(dial as ItemOf<'dial'>, s).statics.map((p) => p.type === 'text' && Math.abs(p.y - (y - 20)) < (word + p.size) * 0.4
+  const room = Math.min(...dialParts(dial as ItemOf<'dial'>, s, PRESETS[0].colors).statics.map((p) => p.type === 'text' && Math.abs(p.y - (y - 20)) < (word + p.size) * 0.4
     ? Math.abs(p.x - x) - textWidth(p.text, p.size, font) / 2 : 100))
   return [dial, words('name', 78, fitText(s.label.trim(), font, 24, 84)), words('unit', 56, fitText(unit.label, font, 18, 46)),
     { ...part, type: 'alert', y: y - 20, size: Math.max(12, Math.min(word, Math.floor((room * 2) / (4 * getFont(font).digit)))), lost: '--', lostSize: Math.min(32, Math.round(15 / minus)) }]
@@ -393,14 +429,14 @@ function singleItems({ single: s, style }: Scene): Item[] {
   const majors = ticks(s.min, s.max, s.step)
   const longest = Math.max(...majors.map((v) => String(Number((v / (unit.divideLabels ?? 1)).toFixed(3))).length))
   const labelSize = Math.max(20, Math.min(42, Math.round(720 / (majors.length * longest * digit * 1.08 + 6))))
-  const dial: ItemOf<'dial'> = { ...part, type: 'dial', r: 235, start: START, sweep: SWEEP, needle: style === 'combo' ? 188 : 200, marks: true, zones: true,
+  const dial: ItemOf<'dial'> = { ...part, type: 'dial', r: 235, start: START, sweep: SWEEP, needle: style === 'combo' ? 188 : 200, ...(s.needle ? { shape: s.needle } : {}), marks: true, zones: true,
     minor: s.minor, labelEvery: 1, labelSize }
   if (style === 'analog')
     return [dial, words('name', C, 334, nameSize(42, 138)), words('unit', C, 378, 30), alert(428, 44, 31.7, 'NO DATA')]
 
   // The number uses the gap between the dial labels beside it.
   const y = 334
-  const gap = Math.min(...dialParts(dial, s).statics.map((p) => p.type === 'text' && Math.abs(p.y - y) < 42 + p.size / 2
+  const gap = Math.min(...dialParts(dial, s, PRESETS[0].colors).statics.map((p) => p.type === 'text' && Math.abs(p.y - y) < 42 + p.size / 2
     ? Math.abs(p.x - C) - textWidth(p.text, p.size, font) / 2 : 100))
   return [dial, words('name', C, 152, nameSize(34, 130)), { ...part, type: 'number', y, size: fitNumber(s, 2 * (gap - 7), 92) },
     unit.divideLabels ? words('unit', C, 184, 24) : words('unit', C, 392, 28), alert(434, 38, 27.4)]

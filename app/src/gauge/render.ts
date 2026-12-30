@@ -1,12 +1,13 @@
 // Draws a scene the way the gauge will: a fixed picture, then the live parts.
-import { dotsAt, flashOn, frameAt, hold, isThere, surfacesAt, type Dot } from './animation.ts'
+import { dotsAt, flashOn, frameAt, hold, isThere, surfacesAt, type Dot, type Motion } from './animation.ts'
 import { artFrame } from './art.ts'
+import type { Art } from './animation.ts'
 import { rangeAt, reach } from './bands.ts'
 import { hexToRgb, toScreenColors } from './color.ts'
 import { charWidth, fontSpec, textWidth, type FontId } from './fonts.ts'
 import {
   C, SIZE, buildLayout, formatValue, polar, valueToAngle,
-  type AlertState, type BarLook, type Layout, type Point,
+  type AlertState, type BarLook, type Layout, type LivePart, type Worn, type Point,
 } from './layout.ts'
 import type { Palette, Scene, Theme } from './scene.ts'
 
@@ -137,11 +138,48 @@ function edge(ctx: Ctx, pad: number, color = '#000000', draw: () => void) {
   ctx.lineJoin = 'round'
   draw()
 }
-function drawDots(ctx: Ctx, dots: Dot[], color: string) {
-  ctx.fillStyle = color
+/** What a picture looks like at a reading. */
+const worn = ({ art, looks }: { art: Art; looks: Worn[] }, held: number | null): Art => looks.find((l) => isThere(l.show, held))?.art ?? art
+
+let paper: CanvasRenderingContext2D | undefined
+/** A turning picture. What it reveals stays still. */
+function drawPointer(ctx: Ctx, part: Extract<LivePart, { type: 'pointer' }>, value: number, held: number | null, theme: Theme) {
+  paper ??= newCanvas()[1]
+  const p = paper, size = part.art.scale
+  // The gauge turns it in quarter degrees.
+  const turn = Math.round((valueToAngle(value, part.min, part.max, part.start, part.sweep) + 90) * 4) / 4
+  p.setTransform(1, 0, 0, 1, 0, 0)
+  p.globalCompositeOperation = 'source-over'
+  p.clearRect(0, 0, SIZE, SIZE)
+  p.imageSmoothingEnabled = true
+  p.translate(part.center[0] + 0.5, part.center[1] + 0.5)
+  p.rotate(rad(turn))
+  p.drawImage(artFrame(worn(part, held), 0, theme), -part.pivot.x * size, -part.pivot.y * size, part.art.w * size, part.art.h * size)
+  if (part.reveal) {
+    p.setTransform(1, 0, 0, 1, 0, 0)
+    p.globalCompositeOperation = 'source-atop'
+    p.drawImage(artFrame(worn(part.reveal, held), 0, theme), part.reveal.x, part.reveal.y)
+  }
+  ctx.drawImage(p.canvas, 0, 0)
+}
+function drawDots(ctx: Ctx, dots: Dot[], color: string, motion?: Motion) {
+  ctx.fillStyle = ctx.strokeStyle = color
   for (const d of dots) {
     if (!d.alpha) continue
     ctx.globalAlpha = d.alpha
+    if (motion === 'rain') {
+      // It leans one pixel in twelve.
+      for (let y = 0; y <= d.r; y += 12) ctx.fillRect(d.x - y / 12, d.y + y, 2, Math.min(12, d.r + 1 - y))
+      continue
+    }
+    if (motion === 'ripple') {
+      const out = Math.sqrt(d.r * d.r + d.r), hole = Math.sqrt(Math.max(0, d.r * d.r - 5 * d.r))
+      ctx.lineWidth = out - hole
+      ctx.beginPath()
+      ctx.arc(d.x + 0.5, d.y + 0.5, (out + hole) / 2, 0, Math.PI * 2)
+      ctx.stroke()
+      continue
+    }
     ctx.beginPath()
     ctx.arc(d.x + 0.5, d.y + 0.5, d.r + 0.5, 0, Math.PI * 2)
     ctx.fill()
@@ -166,8 +204,9 @@ export function drawLive(ctx: Ctx, layout: Layout, p: Palette, theme: Theme, fra
   const time = moving?.time ?? 0
   for (const part of layout.live) {
     const f = frames[part.reading]
+    const held = moving ? moving.held[part.reading] : f.value
     if (part.show || part.flash) {
-      const there = isThere(part.show, moving ? moving.held[part.reading] : f.value)
+      const there = isThere(part.show, held)
       if (!there || !flashOn(part.flash, time)) continue
     }
     const warn = f.alerts.high || f.alerts.low
@@ -252,20 +291,22 @@ export function drawLive(ctx: Ctx, layout: Layout, p: Palette, theme: Theme, fra
     } else if (part.type === 'label') {
       words(ctx, part, part.own?.[theme] ?? p.marks, theme)
     } else if (part.type === 'sprite') {
-      const { art, travel } = part
+      const { travel } = part, art = worn(part, held)
       // A moving picture goes on only with its frames.
       const at = part.fps ? Math.floor(time * part.fps) / part.fps : time
       const way = travel ? (at % travel.seconds) / travel.seconds : 0
       ctx.imageSmoothingEnabled = false
       ctx.drawImage(artFrame(art, frameAt(part, f.value, time), theme), Math.round(part.x + ((travel?.x ?? part.x) - part.x) * way),
         Math.round(part.y + ((travel?.y ?? part.y) - part.y) * way), art.w * art.scale, art.h * art.scale)
+    } else if (part.type === 'pointer') {
+      drawPointer(ctx, part, f.shown, held, theme)
     } else if (part.type === 'fill') {
       const level = part.bottom - Math.min(1, Math.max(0, (f.shown - part.min) / (part.max - part.min))) * (part.bottom - part.top)
       const color = (warn ? part.warnColor : part.own)![theme]
       drawLiquid(ctx, level, part.wave, time, color)
-      drawDots(ctx, dotsAt('rise', part.bubbles, time, 0, 0, level, part.wave), mix(color, '#FFFFFF', 11 / 32))
+      drawDots(ctx, dotsAt('rise', part.bubbles, time, 0, 0, { surface: level, wave: part.wave }), mix(color, '#FFFFFF', 11 / 32))
     } else if (part.type === 'particles') {
-      drawDots(ctx, dotsAt(part.motion, part.count, time, part.x, part.y), part.own![theme])
+      drawDots(ctx, dotsAt(part.motion, part.count, time, part.x, part.y, { reach: part.reach }), part.own![theme], part.motion)
     }
   }
 }
@@ -286,7 +327,9 @@ export class GaugePainter {
     this.layout = buildLayout(scene)
     this.palette = scene.colors[theme]
     this.theme = theme
-    this.gap = Math.max(0, ...[...this.layout.live, ...(this.layout.backdrops ?? [])].map((p) => p.show?.gap ?? 0))
+    const { live, backdrops = [], base } = this.layout
+    const looks = [...live.flatMap((p) => 'looks' in p ? [...p.looks, ...('reveal' in p && p.reveal ? p.reveal.looks : [])] : []), ...backdrops.flatMap((b) => b.looks), ...(base?.looks ?? [])]
+    this.gap = Math.max(0, ...[...live, ...backdrops, ...looks].map((p) => p.show?.gap ?? 0))
     drawFace(ctx, scene, theme, image)
     drawStatics(ctx, this.layout, this.palette, theme)
   }
@@ -298,7 +341,8 @@ export class GaugePainter {
     ctx.drawImage(this.fixed, 0, 0)
     m.held = frames.map((f, i) => hold(m.held[i] ?? null, f.value, this.gap))
     const backdrop = this.layout.backdrops?.find((b) => isThere(b.show, m.held[0]))
-    if (backdrop) ctx.drawImage(artFrame(backdrop.art, 0, this.theme), 0, 0)
+    const behind = backdrop ?? this.layout.base
+    if (behind) ctx.drawImage(artFrame(worn(behind, m.held[0]), 0, this.theme), 0, 0)
     drawLive(ctx, this.layout, this.palette, this.theme, frames, m)
     const px = ctx.getImageData(0, 0, SIZE, SIZE)
     toScreenColors(px.data)

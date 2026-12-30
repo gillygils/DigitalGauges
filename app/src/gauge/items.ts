@@ -2,6 +2,7 @@
 // made of the same parts, so unlocking one never changes how it looks.
 import type { FontId } from './fonts.ts'
 import { FONTS } from './fonts.ts'
+import { isNeedle, type NeedleId } from './needles.ts'
 import type { BarStyle, Theme } from './scene.ts'
 
 /** What words show. All but `own` follow the reading. */
@@ -22,6 +23,8 @@ interface Base {
 export type Item = Base & (
   /** Angles are clockwise from the right. `needle` is its length, and 0 leaves it out. */
   | { type: 'dial'; r: number; start: number; sweep: number; needle: number; marks: boolean; zones: boolean
+      /** Without one, the needle is plain. */
+      shape?: NeedleId
       minor: number; labelEvery: number; labelSize: number; font: FontId }
   /** `r` is the outer edge. A negative sweep fills counterclockwise. */
   | { type: 'bar'; r: number; thick: number; start: number; sweep: number; look: Exclude<BarStyle, 'none'>; marks: boolean }
@@ -68,7 +71,7 @@ export function itemOk(item: Item, readings: number): boolean {
     (own === null || (hex(own?.day) && hex(own?.night))) &&
     (type === 'line' || type === 'bar' || FONTS.some((f) => f.id === it.font)) &&
     ((type !== 'dial' && type !== 'bar') || (typeof it.sweep === 'number' && Math.abs(it.sweep) >= MIN_SWEEP && Math.abs(it.sweep) <= MAX_SWEEP)) &&
-    (type !== 'dial' || (flag('marks', 'zones') && Number.isInteger(it.minor) && Number.isInteger(it.labelEvery))) &&
+    (type !== 'dial' || (isNeedle(it.shape) && flag('marks', 'zones') && Number.isInteger(it.minor) && Number.isInteger(it.labelEvery))) &&
     (type !== 'bar' || (flag('marks') && ['solid', 'segments', 'fine', 'thin', 'marker'].includes(it.look as string))) &&
     (type !== 'words' || (words('text') && ['own', 'name', 'unit', 'both', 'min', 'max'].includes(it.show as string))) &&
     (type !== 'alert' || words('lost'))

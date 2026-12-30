@@ -24,11 +24,14 @@ export interface Art {
   /** Size of one frame. Each of its pixels covers `scale` pixels of the 480x480 screen, with hard edges. */
   w: number
   h: number
-  /** 1 to 64. */
+  /** 1 to 63. */
   frames: number
   scale: 1 | 2 | 4
   /** 1 to 15 colors, or 16 when `solid`. Draw with the day colors; night swaps them. Every pixel takes the nearest one. */
   colors: Shade[]
+  /** Stand-in colors to draw with, one for each of `colors`, for when two of those are the same.
+   * Each pixel then takes the one that covers most of it, so use only these exact colors. */
+  keys?: string[]
   /** Set by tints.ts on a copy in other colors: the picture it was drawn from. */
   base?: Art
   /** No see-through pixels. Needed for a backdrop, which is 480x480 at scale 1. */
@@ -40,19 +43,31 @@ export interface Art {
 /** When a part is there: from `from`, up to but not including `to`. See `hold` for `gap`, which is the same all over a face. */
 export interface Show { from?: number; to?: number; gap: number }
 
+/** Other colors for a picture while the reading is in a range, in the order of its own. At most 3 a picture. The first that fits is used. */
+export interface Look { show: Show; colors: Shade[] }
+interface Looks { looks?: Look[] }
+
 interface Common { show?: Show; /** Times a second, at most 2. */ flash?: number }
 interface Outline { outline?: number }
+export type Motion = 'fall' | 'burst' | 'rain' | 'ripple'
 export type AnimatedPart = Common & (
   /** Takes the place of the plain face color. The first that is there wins. At most 4. */
-  | { type: 'backdrop'; art: Art; show: Show }
+  | ({ type: 'backdrop'; art: Art; show: Show } & Looks)
+  /** The picture behind everything, also without data. A solid 480x480. Without one, the background is the color `face`. */
+  | ({ type: 'base'; art: Art } & Looks)
   /** `x` and `y` are the top left. `through` picks the frame by the reading instead of the time. */
-  | { type: 'sprite'; art: Art; x: number; y: number; fps?: number; through?: { from: number; to: number }; travel?: { x: number; y: number; seconds: number } }
+  | ({ type: 'sprite'; art: Art; x: number; y: number; fps?: number; through?: { from: number; to: number }; travel?: { x: number; y: number; seconds: number } } & Looks)
+  /** A picture that turns with the reading. It is drawn pointing up, at scale 1 or 2. `pivot` is the point in it that stays at `x`, `y`.
+   * `start` and `sweep` are degrees clockwise from the right. `reveal` stays still, and shows only where the turning picture is. */
+  | ({ type: 'pointer'; art: Art; x: number; y: number; pivot: { x: number; y: number }; min: number; max: number; start: number; sweep: number
+      reveal?: { art: Art; x: number; y: number } & Looks } & Looks)
   /** A liquid, full at `top` and empty at `bottom`. One a face. `warn` is its color past a warning limit. */
   | { type: 'fill'; top: number; bottom: number; wave: number; bubbles: number; color: Shade; warn: Shade }
-  /** Snow, or sparks from a point. At most 24 each, and 3 groups a face with the bubbles. */
-  | { type: 'particles'; motion: 'fall' | 'burst'; count: number; color: Shade; x?: number; y?: number }
-  /** The reading. `x` and `y` are the center, as for the words. */
-  | ({ type: 'number'; x: number; y: number; size: number } & Outline)
+  /** Snow, sparks from a point, rain, or rings on water. At most 48 each, but only about 10 rings, and 3 groups a face with the
+   * bubbles. Sparks go as far as `reach`. */
+  | { type: 'particles'; motion: Motion; count: number; color: Shade; x?: number; y?: number; reach?: number }
+  /** The reading. `x` and `y` are the center, as for the words. With `warns` it takes the color `warn` past a limit. */
+  | ({ type: 'number'; x: number; y: number; size: number; warns?: boolean } & Outline)
   /** Words that are there whenever `show` says so. */
   | ({ type: 'label'; text: string; x: number; y: number; size: number; color: NumberShade } & Outline)
   /** Words for a warning limit the user can change. */
@@ -82,7 +97,7 @@ export interface Animation {
   about: string
   source: UsualId
   font: FontId
-  /** `face` is behind everything, the same by day and night, and `number` is the big number. The user can change both. */
+  /** `face` is behind everything, and `number` is the big number. The user can change both. */
   colors: Record<Theme, Palette>
   /** The other colors the user can change, in the order they are listed. `outline` is the edge around numbers and words. */
   tints: Record<string, { name: string; day: string; night: string }>
@@ -139,16 +154,26 @@ export function scatter(i: number, k: number): number {
 const turn = (t: number) => t - Math.floor(t)
 const round = Math.trunc
 
+/** For rain, `r` is the length of the streak. */
 export interface Dot { x: number; y: number; r: number; alpha: number }
 
-export function dotsAt(motion: 'fall' | 'burst' | 'rise', count: number, time: number, cx: number, cy: number, surface = 0, wave = 0): Dot[] {
+export function dotsAt(motion: Motion | 'rise', count: number, time: number, cx: number, cy: number, { surface = 0, wave = 0, reach = 300 } = {}): Dot[] {
   return Array.from({ length: count }, (_, i) => {
     const [a, b, c, size] = [1, 2, 3, 4].map((k) => scatter(i, k))
     const sway = Math.sin(turn(time * (motion === 'rise' ? 0.32 : 0.16) + b) * Math.PI * 2)
     if (motion === 'fall') return { x: round(c * 480 + sway * 10), y: round(turn(a + (time * (18 + b * 26)) / 520) * 520 - 20), r: round(2 + size * 3), alpha: 18 / 32 }
     if (motion === 'burst') {
       const p = turn(time * (0.5 + a * 0.7) + b), angle = c * Math.PI * 2
-      return { x: round(cx + Math.cos(angle) * p * 300), y: round(cy + Math.sin(angle) * p * 300), r: round(3 + size * 5), alpha: round((1 - p) * 32) / 32 }
+      return { x: round(cx + Math.cos(angle) * p * reach), y: round(cy + Math.sin(angle) * p * reach), r: round(3 + size * 5), alpha: round((1 - p) * 32) / 32 }
+    }
+    if (motion === 'rain') {
+      const p = turn(a + time * (1.5 + size * 0.5))
+      return { x: round(c * 540 - 10 - p * 45), y: round(p * 540 - 40), r: round(18 + size * 14), alpha: round(13 + size * 14) / 32 }
+    }
+    if (motion === 'ripple') {
+      const turns = time * 1.2 + a, k = i + 50 * (Math.floor(turns) & 1023), p = turn(turns)
+      const angle = scatter(k, 5) * Math.PI * 2, far = Math.sqrt(scatter(k, 6)) * 225
+      return { x: round(cx + Math.cos(angle) * far), y: round(cy + Math.sin(angle) * far), r: round(3 + p * 19), alpha: round((1 - p) * 30) / 32 }
     }
     const p = turn(time * (0.08 + a * 0.12) + b), y = 480 - p * (480 - surface - 16)
     return { x: round(60 + c * 360 + sway * 6), y: round(y), r: round(3 + size * 5), alpha: y > surface + 18 + wave ? 22 / 32 : 0 }

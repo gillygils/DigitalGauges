@@ -2,6 +2,7 @@
 import { FONTS, type FontId } from './fonts.ts'
 import { startsError, type AnimatedFace } from './animation.ts'
 import { getAnimation } from './gallery-animated.ts'
+import { isNeedle, type NeedleId } from './needles.ts'
 import { bandsOk, type Bands } from './bands.ts'
 import { MAX_ITEMS, MAX_READINGS, itemOk, type Item } from './items.ts'
 import { readCustom, type CustomReading } from './custom.ts'
@@ -40,6 +41,8 @@ export interface Reading {
   font: FontId
   /** Used when this gauge is digital. */
   bar: BarStyle
+  /** Shape of the needle when it has one. Plain if missing. */
+  needle?: NeedleId
   warnBar: WarnStyle
   /** Color ranges, or null for none. */
   bands: Bands | null
@@ -191,7 +194,7 @@ function readingOk(r: Reading): boolean {
   const source = sourceOf(r)
   return !!source && source.units.some((u) => u.id === r.unit) && typeof r.label === 'string' &&
     [0, 1, 2].includes(r.decimals) && Number.isInteger(r.minor) && r.minor >= 1 && r.minor <= 10 &&
-    FONTS.some((f) => f.id === r.font) && BARS.some((b) => b.id === r.bar) && WARN_STYLES.some((w) => w.id === r.warnBar) && bandsOk(r.bands) && typeof r.fixedNumber === 'boolean' &&
+    FONTS.some((f) => f.id === r.font) && BARS.some((b) => b.id === r.bar) && isNeedle(r.needle) && WARN_STYLES.some((w) => w.id === r.warnBar) && bandsOk(r.bands) && typeof r.fixedNumber === 'boolean' &&
     r.warnHigh !== undefined && r.warnLow !== undefined && !rangeError(r) && !limitError(r)
 }
 

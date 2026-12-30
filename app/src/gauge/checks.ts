@@ -2,7 +2,7 @@
 import { charWidth, textWidth } from './fonts.ts'
 import { contrast, hexToRgb, luminance } from './color.ts'
 import { placementProblems } from './edit.ts'
-import { SIZE, buildLayout, polar, type Layout, type Point, type StaticPart } from './layout.ts'
+import { NEEDLE_LOOKS, SIZE, buildLayout, polar, type Layout, type Point, type StaticPart } from './layout.ts'
 import { digitHeight, drawFace, newCanvas } from './render.ts'
 import { sourceOf, nameInText } from './sources.ts'
 import { activeReadings, type Scene, type Theme } from './scene.ts'
@@ -47,6 +47,8 @@ export function checkScene(scene: Scene, image: CanvasImageSource | null): strin
     if (custom ? !p.id.startsWith('label ') : quad && p.id.startsWith('name'))
       out.push(custom ? `The words "${p.text}" are small. Make them larger.` : `The name "${p.text}" is small. Use a shorter name.`)
   }
+  for (const r of readings) if ((r.bands?.needle ? r.bands.list.length : 0) + (r.warnHigh !== null ? 1 : 0) + (r.warnLow !== null ? 1 : 0) > NEEDLE_LOOKS && layout.live.some((p) => p.type === 'pointer'))
+    out.push('A needle that is a picture can change to only three other colors. Use fewer color ranges, or the plain needle.')
   if (labelsOverlap(layout)) out.push('Some dial labels overlap. Use a larger label spacing.')
   if (custom) out.push(...placementProblems(custom, layout))
 
@@ -91,13 +93,13 @@ export function checkScene(scene: Scene, image: CanvasImageSource | null): strin
     const around = (part: { x: number; y: number; size: number; outline?: number; edge?: Record<Theme, string> }, w: number) =>
       // With an outline, that is what surrounds it.
       part.outline && part.edge ? [luminance(hexToRgb(part.edge[theme]))] : box(part.x, part.y, w, part.size * 0.7)
-    const behindOf = (part: (typeof layout.live)[number]) => part.type === 'needle' ? ring(part.length * 0.7, part.start, part.sweep, part.center)
+    const behindOf = (part: (typeof layout.live)[number]) => part.type === 'needle' || (part.type === 'pointer' && part.length) ? ring(part.length! * 0.7, part.start, part.sweep, part.center)
       : part.type === 'arc' ? ring((part.rInner + part.rOuter) / 2, part.start, part.sweep, part.center)
       : part.type === 'number' ? around(part, charWidth('0', part.size, part.font) * part.maxChars) : []
     for (const part of layout.live) if (part.ranges?.some((x) => weak(x.color[theme], behindOf(part)))) bad.add('a color range')
     for (const part of layout.live) {
       const own = part.own?.[theme]
-      if (part.type === 'needle' && weak(own ?? p.live, [0.45, 0.7, 0.93].flatMap((k) => ring(part.length * k, part.start, part.sweep, part.center)))) bad.add('needle')
+      if ((part.type === 'needle' || (part.type === 'pointer' && part.length)) && weak(own ?? p.live, [0.45, 0.7, 0.93].flatMap((k) => ring(part.length! * k, part.start, part.sweep, part.center)))) bad.add('needle')
       if (part.type === 'arc') {
         const behind = ring((part.rInner + part.rOuter) / 2, part.start, part.sweep, part.center)
         if (weak(own ?? p.live, behind)) bad.add('bar')

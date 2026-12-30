@@ -1,7 +1,8 @@
 // The colors of an animated face that the user can change. Each has a name and
 // two defaults. The pictures and parts say which one they follow, and shades
 // that belong together are worked out from it, so the user picks one color.
-import type { AnimatedFace, Animation, Art, Pair, Shade } from './animation.ts'
+import type { AnimatedFace, Animation, Art, Look, Pair, Shade } from './animation.ts'
+import type { Worn } from './layout.ts'
 import { between, readable, shadeOf } from './color.ts'
 import type { Theme } from './scene.ts'
 
@@ -40,6 +41,10 @@ export function tintArt(made: Animation, tints: Tints, art: Art): Art {
   const colors = art.colors.map((c) => resolve(made, tints, c))
   return colors.every((c, i) => c[0] === art.colors[i][0] && c[1] === art.colors[i][1]) ? art : { ...art, colors, base: art }
 }
+
+/** The same picture in the colors of each look. */
+export const wear = (made: Animation, tints: Tints, art: Art, looks: Look[] = []): Worn[] =>
+  looks.map(({ show, colors }) => ({ show, art: { ...art, colors: colors.map((c) => resolve(made, tints, c)), base: art.base ?? art } }))
 
 /** Sets a tint, or gives it back its own color. */
 export function setTint(a: AnimatedFace, id: string, theme: Theme, color: string): AnimatedFace {

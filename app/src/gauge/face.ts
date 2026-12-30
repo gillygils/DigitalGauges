@@ -1,13 +1,13 @@
 // Turns a design studio scene into a face file (.dgf) for the gauge.
 // From the firmware's tools/export_face.ts, with freely placed parts added.
 import type { Art } from './animation.ts'
-import { packArt } from './art.ts'
+import { colorsOf, packArt } from './art.ts'
 import { compareVersions } from '../link/version.ts'
 import { reach } from './bands.ts'
 import { crc32 } from './crc.ts'
 import type { OwnColor } from './items.ts'
 import { charWidth, fontSpec, type FontId } from './fonts.ts'
-import { SIZE, buildLayout } from './layout.ts'
+import { SIZE, buildLayout, type Worn } from './layout.ts'
 import { digitHeight, drawFace, drawStatics, newCanvas } from './render.ts'
 import { activeReadings, type Palette, type Scene, type Theme } from './scene.ts'
 import { sourceOf, getUnit, nameInText } from './sources.ts'
@@ -85,16 +85,17 @@ export function faceProblem(scene: Scene): string | null {
 
 /** What the gauge says it knows. Older programs leave these out. */
 export interface Known { version?: string; warnStyles?: string[]; parts?: string[]; extras?: string[] }
-const ANIMATED_EXTRAS = ['i4', 'show', 'backgrounds', 'flash', 'outline']
+const ANIMATED = '1.5.0'
 
 /** Why a gauge with an older program cannot take this face at all, or null. */
 export function tooNew(scene: Scene, known: Known): string | null {
   const update = 'Update the gauge program first.'
   const { live } = buildLayout(scene)
   const readings = activeReadings(scene)
-  // 1.3.0 and 1.4.0 have the parts too, but decide in another way what is there.
-  if (scene.kind === 'animated' && !(compareVersions(known.version ?? '0', '1.4.1') >= 0 && live.every((p) => (known.parts ?? []).includes(p.type === 'label' ? 'alert' : p.type)) && ANIMATED_EXTRAS.every((x) => known.extras?.includes(x))))
-    return `The program on your gauge cannot show animated faces yet. They need version 1.4.1 or newer. ${update}`
+  // Older ones have some of the parts, but decide in another way what is there, or take only large backgrounds.
+  if (scene.kind === 'animated' && !(compareVersions(known.version ?? '0', ANIMATED) >= 0 && live.every((p) => (known.parts ?? []).includes(p.type === 'label' ? 'alert' : p.type))))
+    return `The program on your gauge cannot show animated faces yet. They need version ${ANIMATED} or newer. ${update}`
+  if (live.some((p) => p.type === 'pointer') && !known.parts?.includes('pointer')) return `The program on your gauge only knows the plain needle. Other shapes need version ${ANIMATED} or newer. ${update} Or use the plain needle.`
   // Programs that know "bands" also take 8 zones a part, and older ones 4.
   const zones = (p: (typeof live)[number]) => p.type === 'number' && p.fixed ? 0 : (p.ranges?.length ?? 0) + (readings[p.reading].warnHigh !== null ? 1 : 0) + (readings[p.reading].warnLow !== null ? 1 : 0)
   if (!known.warnStyles?.includes('bands') && live.some((p) => zones(p) > 4)) return `This face has more color ranges than the program on your gauge can take. ${update} Or use fewer ranges.`
@@ -119,7 +120,9 @@ export function exportFace(name: string, scene: Scene, image: CanvasImageSource 
   const [, measure] = newCanvas()
   const pictures: Record<string, { format: string; w: number; h: number; bytes: Uint8Array; glyphs?: Mask['glyphs']; frames?: number; colors?: object }> = {}
 
-  for (const theme of THEMES) {
+  // Animated faces have a small picture behind them, with its own night colors.
+  if (layout.base) pictures.bgDay = packArt(layout.base.art)
+  else for (const theme of THEMES) {
     const [, ctx] = newCanvas()
     drawFace(ctx, scene, theme, image)
     drawStatics(ctx, layout, scene.colors[theme], theme)
@@ -128,12 +131,14 @@ export function exportFace(name: string, scene: Scene, image: CanvasImageSource 
   }
 
   // One picture is enough when night looks the same.
-  const oneFace = pictures.bgDay.bytes.every((b, i) => b === pictures.bgNight.bytes[i])
+  const oneFace = !!layout.base || pictures.bgDay.bytes.every((b, i) => b === pictures.bgNight.bytes[i])
   if (oneFace) delete pictures.bgNight
   const picture = (art: Art): string => {
-    let id = arts.get(art)
+    // Pictures that differ only in their looks are one in the file. Those in other colors of the user are not in the same face.
+    const key = art
+    let id = arts.get(key)
     if (!id) {
-      arts.set(art, id = `art ${arts.size + 1}`)
+      arts.set(key, id = `art ${arts.size + 1}`)
       pictures[id] = packArt(art)
     }
     return id
@@ -205,6 +210,7 @@ export function exportFace(name: string, scene: Scene, image: CanvasImageSource 
     return { id, w: side * 2, h: up + down, up }
   }
 
+  const looksOf = (looks: Worn[]) => looks.length ? { looks: looks.map((l) => ({ ...l.show, colors: colorsOf(l.art) })) } : {}
   const elements = layout.live.map((p) => {
     const r = readings[p.reading]
     const zones = [
@@ -214,10 +220,13 @@ export function exportFace(name: string, scene: Scene, image: CanvasImageSource 
       ...(r.warnLow !== null ? [{ from: -1e9, to: r.warnLow, color: color('warn') }] : []),
     ]
     const base = { type: p.type, channel: channel(p.reading), ...(p.show ? { show: p.show } : {}), ...(p.flash ? { flash: p.flash } : {}) }
-    if (p.type === 'sprite') return { ...base, image: picture(p.art), x: p.x, y: p.y, scale: p.art.scale, fps: p.fps ?? 0, ...(p.through ? { frameBy: p.through } : {}), ...(p.travel ? { travel: p.travel } : {}) }
+    if (p.type === 'sprite') return { ...base, image: picture(p.art), ...looksOf(p.looks), x: p.x, y: p.y, scale: p.art.scale, fps: p.fps ?? 0, ...(p.through ? { frameBy: p.through } : {}), ...(p.travel ? { travel: p.travel } : {}) }
+    if (p.type === 'pointer') return { ...base, image: picture(p.art), ...looksOf(p.looks), cx: p.center[0], cy: p.center[1], pivot: p.pivot, scale: p.art.scale,
+      min: p.min, max: p.max, startDeg: p.start, sweepDeg: p.sweep,
+      ...(p.reveal ? { reveal: { image: picture(p.reveal.art), x: p.reveal.x, y: p.reveal.y, ...looksOf(p.reveal.looks) } } : {}) }
     if (p.type === 'fill') return { ...base, min: p.min, max: p.max, top: p.top, bottom: p.bottom, wave: p.wave, bubbles: p.bubbles, color: ownOr(p.own, 'live'),
       zones: zones.map((z) => ({ ...z, color: ownOr(p.warnColor, 'warn') })) }
-    if (p.type === 'particles') return { ...base, motion: p.motion, count: p.count, cx: p.x, cy: p.y, color: ownOr(p.own, 'live') }
+    if (p.type === 'particles') return { ...base, motion: p.motion, count: p.count, cx: p.x, cy: p.y, ...(p.reach ? { reach: p.reach } : {}), color: ownOr(p.own, 'live') }
     if (p.type === 'needle')
       return { ...base, cx: p.center[0], cy: p.center[1], min: p.min, max: p.max, startDeg: p.start, sweepDeg: p.sweep,
         tail: p.tail, length: p.length, baseWidth: p.baseWidth, tipWidth: p.tipWidth, color: ownOr(p.own, 'live'), zones,
@@ -247,7 +256,7 @@ export function exportFace(name: string, scene: Scene, image: CanvasImageSource 
       ? { above: p.above, clearBelow: p.above - gap } : { below: p.below, clearAbove: p.below! + gap }) }
   })
 
-  const backgrounds = layout.backdrops?.map((b) => ({ channel: channel(0), image: picture(b.art), show: b.show }))
+  const backgrounds = layout.backdrops?.map((b) => ({ channel: channel(0), image: picture(b.art), show: b.show, ...looksOf(b.looks) }))
   let offset = 0
   const assets: Record<string, object> = {}
   for (const [id, { bytes, ...rest }] of Object.entries(pictures)) {
@@ -257,7 +266,7 @@ export function exportFace(name: string, scene: Scene, image: CanvasImageSource 
   const layoutBytes = new TextEncoder().encode(JSON.stringify({
     name: faceName(name),
     screen: { w: SIZE, h: SIZE },
-    background: { day: 'bgDay', ...(oneFace ? {} : { night: 'bgNight' }) },
+    background: { day: 'bgDay', ...(oneFace ? {} : { night: 'bgNight' }), ...(layout.base?.looks.length ? { channel: channel(0), ...looksOf(layout.base.looks) } : {}) },
     ...(backgrounds?.length ? { backgrounds } : {}),
     channels: Object.fromEntries(readings.map((r, i) => {
       const unit = getUnit(sourceOf(r), r.unit)

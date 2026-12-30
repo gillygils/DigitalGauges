@@ -48,15 +48,15 @@ test('every animation is within what the gauge takes', () => {
     assert.ok(live.filter((p) => p.type === 'fill').length <= 1 && backdrops.length <= 4, name)
     assert.ok(live.reduce((n, p) => n + (p.type === 'particles' || (p.type === 'fill' && p.bubbles) ? 1 : 0), 0) <= 3, name)
     for (const art of [...backdrops.map((b) => b.art), ...live.flatMap((p) => (p.type === 'sprite' ? [p.art] : []))]) {
-      assert.ok(art.frames >= 1 && art.frames <= 64 && art.colors.length >= 1 && art.colors.length <= (art.solid ? 16 : 15), name)
+      assert.ok(art.frames >= 1 && art.frames <= 63 && art.colors.length >= 1 && art.colors.length <= (art.solid ? 16 : 15), name)
       assert.ok(art.w * art.scale <= 480 && art.h * art.scale <= 480, name)
       assert.ok(art.colors.every((c) => c.slice(0, 2).every((x) => /^#[0-9A-F]{6}$/i.test(x as string))), name)
     }
     for (const b of backdrops) assert.ok(b.art.solid && b.art.w === 480 && b.art.h === 480 && b.art.scale === 1, name)
     for (const p of live) {
       assert.ok((p.flash ?? 0) <= 2, name)
-      if (p.type === 'particles') assert.ok(p.count <= 24, name)
-      if (p.type === 'fill') assert.ok(p.bubbles <= 24 && p.wave <= 20, name)
+      if (p.type === 'particles') assert.ok(p.count <= 48, name)
+      if (p.type === 'fill') assert.ok(p.bubbles <= 48 && p.wave <= 20, name)
     }
   }
 })
@@ -68,10 +68,10 @@ test('damaged animated faces are refused, and older gauges are noticed', () => {
   for (const p of [{ id: 'x' }, { id: 'constructor' }, { starts: [1] }, { starts: [200, 150, 210, 240] }, { reading: { ...s.animated!.reading, source: 'boost' } }]) assert.equal(bad(p), null, JSON.stringify(p))
   assert.equal(parseScene(JSON.stringify({ ...s, animated: null })), null)
   assert.match(tooNew(s, {})!, /cannot show animated faces/)
-  const known = { version: '1.4.1', warnStyles: ['bands'], parts: ['number', 'alert', 'nodata', 'sprite', 'fill', 'particles'], sources: ['coolant_temp', 'fuel_level'], extras: ['i4', 'show', 'backgrounds', 'flash', 'outline'] }
+  const known = { version: '1.5.0', warnStyles: ['bands'], parts: ['number', 'alert', 'nodata', 'sprite', 'fill', 'particles'], sources: ['coolant_temp', 'fuel_level'], extras: ['i4', 'show', 'backgrounds', 'flash', 'outline'] }
   assert.equal(tooNew(s, known), null)
   assert.equal(tooNew(animatedScene('tank'), known), null)
-  assert.match(tooNew(s, { ...known, version: '1.4.0' })!, /1\.4\.1/)
+  assert.match(tooNew(s, { ...known, version: '1.4.1' })!, /1\.5\.0/)
 })
 
 test('particles are the same every time, and stay in range', () => {
@@ -96,8 +96,4 @@ test('a picture that depends on the unit is made once for each', () => {
     for (const scene of [s, c, s, c]) buildLayout(scene)
     assert.deepEqual(units, ['f', 'c'])
   } finally { thaw.build = build }
-})
-
-test('an animated face has one background for day and night, because two do not fit', () => {
-  for (const a of ANIMATIONS) assert.equal(a.colors.day.face, a.colors.night.face, a.id)
 })

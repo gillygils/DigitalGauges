@@ -12,6 +12,7 @@ import { addReading, emptyFace, removeReading, unlock } from '../gauge/edit.ts'
 import { Choice, ColorField, FileButton, NumberField, Range, Section, SelectField, Switch } from './fields.tsx'
 import type { PickPart } from './PartEditor.tsx'
 import { OutlineSettings } from './OutlineSettings.tsx'
+import { NEEDLES } from '../gauge/needles.ts'
 import { PartPanel } from './PartPanel.tsx'
 import { Thumb } from './Thumb.tsx'
 import { NumberColor } from './NumberColor.tsx'
@@ -68,9 +69,10 @@ export const Settings = memo(function Settings({ scene, image, theme, edit, sele
       : { ...s, single: { ...s.single, ...patch } }
   const has = (test: (r: Reading) => boolean) => (quad && allFour ? scene.quad.every(test) : test(reading))
   const showBars = quad && allFour ? scene.quadStyles.includes('digital') : digital
+  const showNeedles = quad && allFour ? scene.quadStyles.some((s) => s !== 'digital') : !digital
   const reading = activeReadings(scene)[selected] ?? scene.single
   const mine = buildLayout(scene).live.filter((p) => p.reading === selected)
-  const shows = { bar: mine.some((p) => p.type === 'arc'), needle: mine.some((p) => p.type === 'needle'), number: mine.some((p) => p.type === 'number') }
+  const shows = { bar: mine.some((p) => p.type === 'arc'), needle: mine.some((p) => p.type === 'needle' || p.type === 'pointer'), number: mine.some((p) => p.type === 'number') }
   const rangesOnBar = !!reading.bands?.list.length && reading.bands.bar !== 'off'
   const source = sourceOf(reading)
   const unit = getUnit(source, reading.unit)
@@ -153,6 +155,18 @@ export const Settings = memo(function Settings({ scene, image, theme, edit, sele
         </div>
         {quad && scene.quadStyles.some((s) => s !== 'digital') &&
           <p className="hint">Each small dial is only about 21 mm across. Digital gives the largest numbers.</p>}
+        {showNeedles && <div className="block">
+          <h3>Needle</h3>
+          <div className="styles">
+            {NEEDLES.map((o) => (
+              <button data-pick={o.id} key={o.id} aria-pressed={has((r) => (r.needle ?? 'plain') === o.id)} onClick={() => edit((s) => withLook(s, { needle: o.id === 'plain' ? undefined : o.id }))}>
+                <Thumb scene={withLook(scene, { needle: o.id })} theme={theme} image={image} />
+                {o.name}
+              </button>
+            ))}
+          </div>
+          <p className="hint">It takes the needle color below. Shapes need gauge program 1.5.0 or newer.</p>
+        </div>}
         {showBars && <div className="block" data-tour="bar">
           <h3>Bar</h3>
           <div className="styles">
