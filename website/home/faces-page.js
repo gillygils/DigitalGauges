@@ -1053,10 +1053,11 @@ var Gauge = class {
       this.last = "";
     }
     const frames = this.readings.map((r) => {
+      if (values[r.source] === null) return { shown: r.min, value: null, alerts: { high: false, low: false } };
       const v = clamp(values[r.source], r.min, r.max);
       return { shown: v, value: v, alerts: { high: r.warnHigh !== null && v >= r.warnHigh, low: r.warnLow !== null && v <= r.warnLow } };
     });
-    const now = frames.map((f) => f.value.toFixed(3)).join();
+    const now = frames.map((f) => f.value?.toFixed(3)).join();
     if (now === this.last) return;
     this.last = now;
     this.ctx.drawImage(this.back, 0, 0, 480, 480);

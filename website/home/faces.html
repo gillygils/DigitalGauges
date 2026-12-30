@@ -7,7 +7,6 @@
 :root{--stage:#ff6e00;--on:#000;--page:#f4f4f0;--ink:#101010}
 body{background:var(--page);color:var(--ink);transition:background .5s,color .5s}
 nav{background:var(--stage);color:var(--on);transition:background .5s,color .5s}
-nav a[aria-current]{text-decoration:underline;text-underline-offset:6px;text-decoration-thickness:3px}
 .layout{display:grid;grid-template:"stage head" auto "stage list" 1fr/minmax(0,1fr) minmax(0,1.12fr)}
 .stage{grid-area:stage;background:var(--stage);color:var(--on);transition:background .5s,color .5s}
 .hold{position:sticky;top:0;min-height:calc(min(100svh,900px) - 97px);padding:24px var(--g) 36px;display:grid;align-content:center;gap:20px}
@@ -36,7 +35,7 @@ input[type=range]::-webkit-slider-thumb{appearance:none;width:30px;height:30px;m
 .set{scroll-margin-top:50svh}.set ul{grid-template-columns:repeat(3,minmax(0,1fr));gap:20px 14px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style></head><body>
-<nav><a class="brand" href="index.html" aria-label="Gauges by Gils Customs"><b>Gauges</b><span>by Gils Customs</span></a><a href="faces.html" aria-current="page">Faces</a><a href="index.html#make">Make a face</a><a href="index.html#readings">Readings</a><a class="btn" href="https://gillygils.github.io/DigitalGauges/?demo">Try the demo</a></nav>
+<nav><a class="brand" href="index.html" aria-label="Gauges by Gils Customs"><b>Gauges</b><span>by Gils Customs</span></a><a href="faces.html" aria-current="page">Faces</a><a href="how.html">How it works</a><a href="index.html#readings">Readings</a><a class="btn" href="https://gillygils.github.io/DigitalGauges/?demo">Try the demo</a></nav>
 <main class="layout">
 <div class="head"><h1>Pick a face.</h1><p><span id="count"></span> ready-made faces, and every one is yours to change. Tap one, then choose what it shows.</p></div>
 <div class="stage"><div class="hold"><canvas id="big" role="img"></canvas>

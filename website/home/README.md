@@ -11,3 +11,5 @@ the repo. To see the page, run `python3 -m http.server` in this folder.
 `common.css` and the live gauge in `gauge.js`.
 
 `picks.js` puts the visitor's own readings on any face. The app's gallery cannot do that yet. When it can, use its way and delete this file.
+
+`how.html` and `how.js` are the How it works page. `how-shots.mjs` takes its phone pictures from the app's demo.
