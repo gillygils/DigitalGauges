@@ -8,7 +8,7 @@ import { SOURCES, getSource, getUnit } from '../../app/src/gauge/sources.ts'
 /** What each place on the face shows: the person's pick, or else what the face came with. Nothing shows twice. */
 export function fill(came, picked) {
   const out = came.map((_, i) => picked[i] ?? null)
-  const left = [...came, ...SOURCES.map((s) => s.id)]
+  const left = [...came, ...SOURCES.map((s) => s.id).filter((s) => s !== 'fuel_level')]
   return out.map((x, i) => {
     if (x) return x
     const free = [came[i], ...left].find((s) => !out.includes(s))

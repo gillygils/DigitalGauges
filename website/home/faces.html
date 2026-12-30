@@ -14,7 +14,7 @@ nav{background:var(--stage);color:var(--on);transition:background .5s,color .5s}
 .what{display:flex;justify-content:space-between;align-items:end;gap:16px}.what h2{font-size:clamp(2.2rem,4vw,3.8rem);line-height:.92}.what p{font-size:1.25rem;margin-top:6px}
 .round{flex:none;display:flex;gap:8px}.round button{width:52px;height:52px;border-radius:50%;font-size:1.7rem;line-height:1}
 button,select{font:600 1.25rem 'Barlow Condensed',sans-serif;color:inherit;background:none;border:2px solid;border-color:currentColor;cursor:pointer}
-.tools{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px 20px;align-items:center}#picks{grid-column:1/-1;display:grid;gap:10px}#picks.many{grid-template-columns:1fr 1fr}#original{justify-self:end;border:0;padding:0;min-height:46px;text-decoration:underline;text-underline-offset:4px}#original[hidden]{display:none}
+.tools{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px 20px;align-items:center}#picks{grid-column:1/-1;display:grid;gap:10px}#picks.many{grid-template-columns:1fr 1fr}#original{justify-self:end;border:0;padding:0;min-height:46px;text-decoration:underline;text-underline-offset:4px}#original[hidden],#picks[hidden],#made:empty{display:none}#made{grid-column:1/-1}
 .switch{display:flex;border:2px solid;border-radius:4px}.switch button{border:0;min-height:46px;padding:0 18px}.switch button[aria-pressed=true]{background:var(--on);color:var(--stage)}
 select{min-height:50px;padding:0 12px;border-radius:4px;width:100%;color-scheme:light}select option{color:#000;background:#fff}
 .tools label{display:contents}.tools label span{font-weight:600}
@@ -37,10 +37,10 @@ input[type=range]::-webkit-slider-thumb{appearance:none;width:30px;height:30px;m
 </style></head><body>
 <nav><a class="brand" href="index.html" aria-label="Gauges by Gils Customs"><b>Gauges</b><span>by Gils Customs</span></a><a href="faces.html" aria-current="page">Faces</a><a href="how.html">How it works</a><a href="index.html#readings">Readings</a><a class="btn" href="https://gillygils.github.io/DigitalGauges/?demo">Try the demo</a></nav>
 <main class="layout">
-<div class="head"><h1>Pick a face.</h1><p><span id="count"></span> ready-made faces, and every one is yours to change. Tap one, then choose what it shows.</p></div>
+<div class="head"><h1>Pick a face.</h1><p><span id="count"></span> ready-made faces. Tap one, then choose what it shows. Only the animated ones are made for a single reading.</p></div>
 <div class="stage"><div class="hold"><canvas id="big" role="img"></canvas>
 <div class="what"><div aria-live="polite"><h2 id="name"></h2><p id="shows"></p></div><div class="round"><button id="prev" aria-label="Previous face">&#8592;</button><button id="next" aria-label="Next face">&#8594;</button></div></div>
-<div class="tools"><div class="switch" role="group" aria-label="Colors"><button id="day" aria-pressed="true">Day</button><button id="night" aria-pressed="false">Night</button></div><button id="original" hidden>Original readings</button><div id="picks" role="group" aria-label="What the face shows"></div>
+<div class="tools"><div class="switch" role="group" aria-label="Colors"><button id="day" aria-pressed="true">Day</button><button id="night" aria-pressed="false">Night</button></div><button id="original" hidden>Original readings</button><p id="made"></p><div id="picks" role="group" aria-label="What the face shows"></div>
 <label><span>Move it</span><input id="move" type="range" min="0" max="100" value="50"></label></div></div></div>
 <div class="list" id="list"></div>
 </main>

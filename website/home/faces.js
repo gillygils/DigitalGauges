@@ -2,14 +2,19 @@
 import { FONTS, fontSpec } from '../../app/src/gauge/fonts.ts'
 import { GALLERY } from '../../app/src/gauge/gallery.ts'
 import { activeReadings } from '../../app/src/gauge/scene.ts'
-import { SOURCES } from '../../app/src/gauge/sources.ts'
+import { SOURCES, getSource, nameInText } from '../../app/src/gauge/sources.ts'
 import { Gauge, REST, calm, inView } from './gauge.js'
 import { fill, withReadings } from './picks.js'
 
 const $ = (id) => document.getElementById(id)
 await Promise.allSettled(FONTS.map((f) => document.fonts.load(fontSpec(f.id, 40), '0AZ')))
 
-const faces = GALLERY.flatMap((c) => c.faces.map((f) => ({ c, f, id: `${c.id}-${f.id}` })))
+/** Animated faces are made for one reading, so that one stays. */
+const fixed = (x) => x.c.id === 'animated'
+/** The readings on offer. Fuel level is not in the published app yet. */
+const OFFERED = SOURCES.filter((s) => s.id !== 'fuel_level')
+const collections = [...GALLERY].sort((a, b) => (b.id === 'animated') - (a.id === 'animated'))
+const faces = collections.flatMap((c) => c.faces.map((f) => ({ c, f, id: `${c.id}-${f.id}` })))
 $('count').textContent = faces.length
 /** What the person chose for the first, second, third and fourth place. It stays when they look at another face. */
 let picked = [null, null, null, null]
@@ -19,12 +24,13 @@ let theme = 'day', at = 0, move = 50
 const LOOKS = { 'pair-boost-afr': 'Solid', 'pair-oil-water': 'Segments', 'pair-fuel-volts': 'Fine Lines' }
 const nameOf = (x) => (LOOKS[x.id] && picked.some(Boolean) ? LOOKS[x.id] : x.f.name)
 const build = (x) => {
+  if (fixed(x)) return x.f.build('boost')
   const scene = x.f.build('boost'), sources = fill(activeReadings(scene).map((r) => r.source), picked)
   return x.c.anyReading ? x.f.build(sources[0]) : withReadings(scene, sources, x.id)
 }
-for (const c of GALLERY) {
+for (const c of collections) {
   const set = document.createElement('section'); set.className = 'set'; set.style.padding = 0
-  set.innerHTML = `<h2>${c.name}</h2><p>${c.about.replace(' Change any of them after adding.', '')}</p><ul></ul>`
+  set.innerHTML = `<h2>${c.name}</h2><p>${c.about.replace(' Change any of them after adding.', '')}${c.id === 'animated' ? ' Coming to the app soon.' : ''}</p><ul></ul>`
   for (const x of faces.filter((x) => x.c === c)) {
     const li = document.createElement('li'), b = document.createElement('button'), canvas = document.createElement('canvas')
     canvas.dataset.face = x.id; canvas.setAttribute('aria-hidden', true)
@@ -58,7 +64,7 @@ function choices(sources) {
   while (box.children.length > sources.length) box.lastChild.remove()
   while (box.children.length < sources.length) {
     const i = box.children.length, menu = document.createElement('select')
-    for (const s of SOURCES) menu.add(new Option(s.name, s.id))
+    for (const s of OFFERED) menu.add(new Option(s.name, s.id))
     menu.setAttribute('aria-label', `Reading ${i + 1}`)
     menu.onchange = () => {
       // Taking a reading from another place gives that place the old one.
@@ -80,7 +86,11 @@ function show(i, quiet) {
   move = 50; $('move').value = 50
   $('name').textContent = name
   $('shows').textContent = c.name
-  choices(activeReadings(scene).map((r) => r.source))
+  const reads = activeReadings(scene).map((r) => r.source)
+  $('made').textContent = fixed(faces[at]) ? `Made for ${nameInText(getSource(reads[0]))}. Move the slider to see it change.` : ''
+  $('picks').hidden = fixed(faces[at])
+  if (fixed(faces[at])) $('original').hidden = true
+  else choices(reads)
   $('big').setAttribute('aria-label', `${c.name}, ${name}`)
   faces.forEach((x, k) => x.button.setAttribute('aria-pressed', k === at))
   wear(scene)

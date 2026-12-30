@@ -13,3 +13,7 @@ the repo. To see the page, run `python3 -m http.server` in this folder.
 `picks.js` puts the visitor's own readings on any face. The app's gallery cannot do that yet. When it can, use its way and delete this file.
 
 `how.html` and `how.js` are the How it works page. `how-shots.mjs` takes its phone pictures from the app's demo.
+
+**Animated faces:** these are not in `main` yet. Until they are, build with the app from the branch that has them, or the build
+stops on a missing file: `git worktree add ../ready origin/claude/sleepy-hypatia-3dw4c0`, then `APP=<that folder>/app npm run build`.
+When they are in the published app, take "Coming to the app soon" out of `faces.js`.

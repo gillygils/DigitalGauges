@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "esbuild page=main.js faces-page=faces.js how-page=how.js --bundle --format=esm --target=es2022 --outdir=."
+    "build": "node build.mjs"
   },
   "devDependencies": {
     "esbuild": "^0.25.0"
