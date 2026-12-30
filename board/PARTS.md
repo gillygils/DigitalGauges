@@ -160,6 +160,25 @@ Pin 1 can also end up at the opposite end, so check it at the same time.
 
 Newhaven names two versions, 54104-4031 and 54104-4096. The first has gold contacts.
 
+## Idea: a version with a turning ring
+
+Not decided. A ring around the screen would change the face. No bare ring part that fits
+around this screen was found, so the ring itself would be custom or 3D printed.
+
+| Way to sense the ring | Part | Extra GPIO | Stock, price | Notes |
+| --- | --- | --- | --- | --- |
+| **Suggested:** magnets in the ring, one sensor on the main board | TMAG5273A1QDBVR, SOT-23-6 | **0**, uses the I2C pins | 19,327, $3.00 | Nothing touches, so nothing wears out. Clicks need extra magnets or a spring |
+| Ready-made ring encoder behind the screen | Alps EC50A0920404 | 2, or 0 with an I2C expander chip | 119, $4.96 | Has 18 real clicks. Its hole is 37 mm, so the ring must wrap around from behind |
+
+- **Sensor fit:** it runs from 1.7 to 3.6 V and -40 to +125 C, and its address is 0x35, which clashes
+  with nothing here [15]. With magnets alternating north and south, it can tell direction as well as
+  movement. TI covers sensing from beside a magnet. A ring of many magnets still has to be tested.
+- **Ring size:** the screen is 58.2 mm wide, but the corners by its ribbon reach about 35.8 mm from
+  the centre of the picture. A ring turning around the whole screen needs a hole of **at least 73 mm**.
+  A ring sitting in front of the screen can be smaller. Calculated from the drawing [12].
+- **One board for both versions:** put the sensor near the edge of the main board, or add a 4-pin I2C
+  socket, and leave it unfitted when there is no ring.
+
 ## Left out on purpose
 
 These wait for the schematic: the small capacitors beside each chip, I2C pull-up resistors,
@@ -181,6 +200,8 @@ the CAN filter, and any ferrite beads, indicator lights and mounting hardware.
 12. [Newhaven NHD-2.1-480480AF-ASXP](https://newhavendisplay.com/content/specs/NHD-2.1-480480AF-ASXP.pdf), mechanical drawing
 13. [Amphenol 61082 socket drawing](https://www.lcsc.com/product-detail/C464607.html), mated height table (LCSC copy)
 14. [Amphenol BergStak 0.8 mm](https://www.lcsc.com/product-detail/C254694.html) (LCSC copy)
+15. [TI TMAG5273](https://www.ti.com/lit/ds/symlink/tmag5273.pdf)
 
+The Alps encoder's hole size and clicks come from a search summary of Alps' site and shop listings.
 Ratings for the Molex 54104, USB-C socket, coils and antenna come from shop listings.
 Their makers' own drawings were not read, and should be before the board is drawn.
