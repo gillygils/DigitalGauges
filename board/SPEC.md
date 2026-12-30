@@ -44,6 +44,13 @@ The main board's USB-C data lines go straight to the ESP32-S3's own USB, with no
 - **[OPEN]** Prove it before ordering: on the dev board's native USB port, upload several times,
   send a face, and reconnect after RESET. If it is unreliable, use a USB-to-serial chip instead.
 
+### Screen ribbon socket
+
+**[OPEN]** Which side it goes on. From the drawings, the ribbon's contacts are on the picture side
+and the Molex 54104 is a top-contact socket. Once the ribbon folds behind the screen, that puts the
+socket on the **back** of the main board, or needs a bottom-contact socket instead. Pin 1 may also
+swap ends. Check with the real ribbon and a paper cut-out before drawing the board.
+
 Three things to know first:
 
 1. **Heat may be the hardest limit.** The N16R8 module is rated to only **65 C** ambient,
@@ -82,8 +89,10 @@ alternator, may need a cutoff circuit.
 - **5 V buck circuit:** based on the owner's RGB controller board, which uses the fixed 3.3 V
   version, LMR36015FSC3RNXRQ1. The adjustable one has the same pins. Set it to 5.0 V with 100k
   from output to FB and 24.9k from FB to ground. TI lists 2.2 uH, 2x 22 uF out, and 4.7 uF plus
-  2x 220 nF in [6]. **[OPEN]** Coil current and capacitor voltage ratings. It is not known
-  whether the RGB board has been tested.
+  2x 220 nF in [6]. The coil should handle 2.8 A without saturating, and the
+  input capacitors should be 100 V, X7R [6]. It is not known whether the RGB board has been tested.
+- **5 V buck stock:** the version ending in RNXTQ1 is the same chip on a smaller reel. The RNXRQ1
+  one was out of stock at JLCPCB and LCSC on 2026-12-30.
 - **Do not use the fixed 3.3 V version for the screen.** It can reach 3.37 V [6], and the
   screen's limit is 3.3 V.
 - **Reverse protection option:** the RGB board uses an LM74700-Q1, which wastes less power than
@@ -92,6 +101,8 @@ alternator, may need a cutoff circuit.
   screen and 60 mA for CAN [1][9], then margin.
 - **Setting 3.2 V:** the TLV62569 reference is 2% accurate. With 0.1% resistors the rail
   stays at about 3.13 to 3.27 V, which suits the screen, ESP32, CAN chip and ADCs.
+- **Sensor supply reference:** the TPS7B4250 copies whatever voltage is on its ADJ/EN pin [8].
+  Connect that pin to the 5 V buck's output, so the sensors get the same 5 V.
 - **Sensor supply heat:** dropping 14.4 V to 5 V at 50 mA would heat this small part by
   about 80 C, so plan for 30 mA. Its input limit is 45 V, below the clamp's 53 V. Put
   22 ohm and 10 uF ahead of it to soften short spikes. **[OPEN]** Simulate or test this.
@@ -113,9 +124,9 @@ mode is needed.
   a multimeter. **[OPEN]** Depends on the vehicle.
 - **Power disappears without warning** at key-off. Firmware should save settings when they
   change, not at shutdown.
-- **CAN while unpowered:** the gauge stays connected to the car's CAN wires when off, so its
-  transceiver must not load them. **[OPEN]** Confirm in the transceiver datasheet, including
-  for any bench board used in the car.
+- **CAN while unpowered:** the gauge stays connected to the car's CAN wires when off. The
+  TCAN3413 is designed for this and draws at most 5 uA from each wire [9]. Not checked for the
+  SN65HVD230 bench board.
 
 ## 3. Backlight driver
 
@@ -225,7 +236,8 @@ There is effectively **no spare pin**. Buttons or a buzzer would need an I2C exp
 An SD card is not practical, because an expander is too slow for it.
 
 **Wanted extras, all on the existing I2C pins:** a light sensor for automatic dimming, which
-must see cabin light but not the screen's glow, and a board temperature sensor for dimming
+must see cabin light but not the screen's glow (so a hole or light guide in the case, or its own
+small board), and a board temperature sensor for dimming
 when hot. **[OPEN]** Parts not chosen.
 
 ## 7. Parts list
