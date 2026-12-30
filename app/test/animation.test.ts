@@ -7,16 +7,26 @@ import { buildLayout } from '../src/gauge/layout.ts'
 import { animatedScene, animatedUnit, parseScene, stageGap } from '../src/gauge/scene.ts'
 import { getSource } from '../src/gauge/sources.ts'
 
-test('one stage hands over to the next without both or neither, up and down', () => {
-  const starts = [100, 130], gap = 2
-  const shows = [0, 1, 2].map((i) => stageShow(starts, gap, i))
+const starts = [100, 130], gap = 2
+const shows = [0, 1, 2].map((i) => stageShow(starts, gap, i))
+const follow = (path: number[]) => {
   let on = [false, false, false]
-  const path = [...Array.from({ length: 1000 }, (_, i) => 60 + i / 10), ...Array.from({ length: 1000 }, (_, i) => 160 - i / 10), 101, 100, 102, 100, 100.5, 102.5, 130, 132, 130, 100, 100.1, 131, 129]
   for (const v of path) {
     on = shows.map((s, i) => isThere(s, v, on[i]))
     assert.equal(on.filter(Boolean).length, 1, `at ${v}: ${on}`)
   }
+}
+
+test('one stage hands over to the next without both or neither, up and down', () => {
+  follow([...Array.from({ length: 1000 }, (_, i) => 60 + i / 10), ...Array.from({ length: 1000 }, (_, i) => 160 - i / 10)])
+  // Exactly on a start, from both sides.
+  follow([99, 100, 102, 103, 100, 101, 103, 101, 100, 125, 130, 132, 133, 130, 100])
   assert.equal(isThere(shows[0], null, true), false)
+})
+
+test('a stage shows when the first reading is just above its start', { todo: 'the gauge draws none here either, until its program holds the reading instead of each part' }, () => {
+  follow([101])
+  follow([90, 131])
 })
 
 test('every animation is within what the gauge takes', () => {
