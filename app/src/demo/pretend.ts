@@ -1,6 +1,7 @@
 // A pretend gauge that answers the app's messages like the real program does
 // (firmware/README.md, "Messages"), so the app can be tried without one.
 import { crc32 } from '../gauge/crc.ts'
+import { SOURCES } from '../gauge/sources.ts'
 import type { Pipe } from '../link/link.ts'
 import { unpackSetup } from '../sensors/setup.ts'
 
@@ -122,8 +123,9 @@ export class PretendGauge {
       const [word, a, b, c] = line.split(' ')
       const slot = Number(a)
       if (word === '@HELLO') {
-        say('@GAUGE ' + JSON.stringify({ id: this.id, name: this.name, version: '1.2.0', link: 6, format: 1, screen: [480, 480], maxBytes: 0x140000, slots: SLOTS, current: this.current,
-          night: this.night, demo: this.madeUp, deflate: true, warnStyles: ['whole', 'past', 'fade', 'bands'], faces: this.faces }))
+        say('@GAUGE ' + JSON.stringify({ id: this.id, name: this.name, version: '1.3.0', link: 6, format: 1, screen: [480, 480], maxBytes: 0x140000, slots: SLOTS, current: this.current,
+          night: this.night, demo: this.madeUp, deflate: true, warnStyles: ['whole', 'past', 'fade', 'bands'],
+          parts: ['needle', 'arc', 'number', 'alert', 'nodata', 'sprite', 'fill', 'particles'], sources: SOURCES.map((s) => s.id), extras: ['i4', 'show', 'backgrounds', 'flash', 'outline'], faces: this.faces }))
       } else if (word === '@SEND' || word === '@SENDZ' || word === '@SETUP') {
         if (word !== '@SETUP' && this.faces.length >= SLOTS) say('@ERROR the gauge is full. Delete a face first')
         else {

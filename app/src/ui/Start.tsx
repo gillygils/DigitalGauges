@@ -14,7 +14,7 @@ const ORDER: StartStep[] = ['welcome', 'terms', 'wire', 'power', 'pair', 'connec
 const USES: { value: SourceId; label: string; note: string }[] = [
   { value: 'boost', label: 'Boost', note: 'sensor' }, { value: 'lambda', label: 'Air/fuel ratio', note: 'sensor' }, { value: 'oil_pressure', label: 'Oil pressure', note: 'sensor' },
   { value: 'coolant_temp', label: 'Coolant temp', note: 'OBD2' }, { value: 'rpm', label: 'Engine RPM', note: 'OBD2' }, { value: 'speed', label: 'Speed', note: 'OBD2' },
-  { value: 'fuel_pressure', label: 'Fuel pressure', note: 'sensor' }, { value: 'battery', label: 'Battery voltage', note: 'sensor or OBD2' },
+  { value: 'fuel_level', label: 'Fuel level', note: 'OBD2' }, { value: 'fuel_pressure', label: 'Fuel pressure', note: 'sensor' }, { value: 'battery', label: 'Battery voltage', note: 'sensor or OBD2' },
 ]
 
 const fromCar = (s: SourceId) => USES.find((u) => u.value === s)?.note === 'OBD2'

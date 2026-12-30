@@ -51,7 +51,7 @@ const DIVIDER = (input: number) => (input === BATTERY_INPUT ? 5.7 : FULL)
 const USUAL: Partial<Record<SourceId, number>> = { boost: 0, lambda: 1, fuel_pressure: 2, oil_pressure: 3, battery: BATTERY_INPUT }
 
 /** Readings that come from an added sensor. Speed, RPM and coolant come from the car. */
-export const SENSOR_SOURCES: SourceId[] = ['boost', 'lambda', 'oil_pressure', 'fuel_pressure', 'battery']
+export const SENSOR_SOURCES: SourceId[] = ['boost', 'lambda', 'oil_pressure', 'fuel_pressure', 'battery', 'fuel_level']
 const PRESSURE: SourceId[] = ['boost', 'oil_pressure', 'fuel_pressure']
 export const isPressure = (id: SourceId): boolean => PRESSURE.includes(id)
 
@@ -94,7 +94,7 @@ export const PRESETS: Preset[] = [
 
 /** Starting points for an unknown sensor. They only show what to fill in. */
 const example = (source: SourceId): CurvePoint[] =>
-  source === 'lambda' ? [[0, 10 / 14.7], [5, 20 / 14.7]] : source === 'battery' ? [[0, 0], [20, 20]] : [[0.5, 0], [4.5, 100 * PSI]]
+  source === 'lambda' ? [[0, 10 / 14.7], [5, 20 / 14.7]] : source === 'battery' ? [[0, 0], [20, 20]] : source === 'fuel_level' ? [[0.5, 0], [4.5, 100]] : [[0.5, 0], [4.5, 100 * PSI]]
 
 export const presetsFor = (source: SourceId): Preset[] => PRESETS.filter((p) => p.sources.includes(source))
 export const getPreset = (id: string): Preset | undefined => PRESETS.find((p) => p.id === id)
@@ -253,5 +253,5 @@ export function whereFrom(setup: CarSetup, source: SourceId): string {
   if (setup.signals.some((x) => x.source === source) && setup.car !== 'off') return "The car's own messages"
   if (setup.car !== 'obd') return 'Nothing yet'
   if (source === 'oil_pressure') return 'Needs a sensor'
-  return source === 'lambda' || source === 'fuel_pressure' ? 'OBD2, on few cars' : source === 'boost' ? 'OBD2, up to about 22 psi' : 'OBD2, on most cars'
+  return source === 'lambda' || source === 'fuel_pressure' ? 'OBD2, on few cars' : source === 'boost' ? 'OBD2, up to about 22 psi' : source === 'fuel_level' ? 'OBD2, on many cars' : 'OBD2, on most cars'
 }

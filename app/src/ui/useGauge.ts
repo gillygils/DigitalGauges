@@ -2,8 +2,9 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { openBluetooth } from '../link/bluetooth.ts'
 import { GaugeLink, LockedError, gaugeName, type GaugeInfo } from '../link/link.ts'
 import { openUsb } from '../link/usb.ts'
-import { exportFace, faceName, faceProblem, olderGauge } from '../gauge/face.ts'
+import { exportFace, faceName, faceProblem, knowsSource, plainBars, tooNew } from '../gauge/face.ts'
 import { onGauge, sentMark } from '../gauge/match.ts'
+import { getSource, nameInText } from '../gauge/sources.ts'
 import { decodeImage } from './decode.ts'
 import { firstSetup, meet, readOwned, writeOwned, type Owned } from '../link/owned.ts'
 import { emptySetup, packSetup, unpackSetup, type CarSetup } from '../sensors/setup.ts'
@@ -181,8 +182,8 @@ export function useGauge() {
       }
       const problem = faceProblem(d.scene)
       if (problem) throw new Error(problem)
-      const older = olderGauge(d.scene, i.warnStyles)
-      if (older === 'refuses') throw new Error('This face has more color ranges than the program on your gauge can take. Update the gauge program, or use fewer ranges.')
+      const refused = tooNew(d.scene, i)
+      if (refused) throw new Error(refused)
       // The gauge needs an empty place even to replace a face.
       if (i.faces.length >= i.slots) throw new Error('The gauge is full. Remove a face from it on the Gauge tab first.')
       setNote({ text: `Sending "${d.name}". Keep this page open.`, bad: false })
@@ -196,7 +197,7 @@ export function useGauge() {
       })
       demo?.keep(faceName(d.name), { scene: d.scene, image })
       change(hereId, (g) => ({ face: d.id, sent: { ...g.sent, [faceName(d.name)]: sentMark(d) } }))
-      return `"${d.name}" is on the gauge.${older === 'plain' ? ' Its program is older, so bars change color all at once. Update the gauge program to see them as in the app.' : ''}`
+      return `"${d.name}" is on the gauge.${plainBars(d.scene, i) ? ' Its program is older, so bars change color all at once. Update the gauge program to see them as in the app.' : ''}`
     })
     setMoving(null)
   }
@@ -220,7 +221,9 @@ export function useGauge() {
 
   const setSetup = (id: string, make: (s: CarSetup) => CarSetup) => change(id, (g) => ({ setup: make(g.setup ?? emptySetup()) }))
   /** Puts the connected gauge's own setup on it. */
-  const sendSetup = () => act('Saving the sensors. The gauge goes dark for a moment.', async (l, _i, progress) => {
+  const sendSetup = () => act('Saving the sensors. The gauge goes dark for a moment.', async (l, i, progress) => {
+    const strange = here?.setup?.sensors.find((x) => !knowsSource(i, x.source))
+    if (strange) throw new Error(`The program on your gauge does not know ${nameInText(getSource(strange.source))} yet. Update the gauge program first, or remove that sensor.`)
     const text = packSetup(here?.setup ?? emptySetup())
     await l.sendSetup(text, progress)
     setSetupText(text)

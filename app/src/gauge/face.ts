@@ -1,5 +1,7 @@
 // Turns a design studio scene into a face file (.dgf) for the gauge.
 // From the firmware's tools/export_face.ts, with freely placed parts added.
+import type { Art } from './animation.ts'
+import { packArt } from './art.ts'
 import { reach } from './bands.ts'
 import { crc32 } from './crc.ts'
 import type { OwnColor } from './items.ts'
@@ -12,6 +14,8 @@ import { getSource, getUnit, nameInText } from './sources.ts'
 /** Limits the gauge's own reader checks (firmware/gauge/face.h). */
 const MAX_BYTES = 0x140000
 const MAX_PARTS = 20
+/** Programs that know animated faces take more. */
+const MAX_ANIMATED_PARTS = 24
 const MAX_PICTURE_WIDTH = 2048
 const NAME_BYTES = 39
 
@@ -66,7 +70,8 @@ export function faceProblem(scene: Scene): string | null {
   const readings = activeReadings(scene)
   const nameOf = (i: number) => getSource(readings[i].source).name
   if (!live.length) return 'This design shows no readings yet. Add a number, dial or bar.'
-  if (live.length > MAX_PARTS) return `This design has ${live.length} moving parts, and the gauge can draw ${MAX_PARTS}. A warning word counts once for HIGH, once for LOW and once for NO DATA.`
+  const most = scene.kind === 'animated' ? MAX_ANIMATED_PARTS : MAX_PARTS
+  if (live.length > most) return `This design has ${live.length} moving parts, and the gauge can draw ${most}. A warning word counts once for HIGH, once for LOW and once for NO DATA.`
   for (const p of live) {
     // A failed sensor must never pass for a real zero.
     if (!live.some((q) => q.reading === p.reading && (q.type === 'number' || q.type === 'nodata')))
@@ -77,15 +82,32 @@ export function faceProblem(scene: Scene): string | null {
   return null
 }
 
-/** What a gauge with an older program makes of this face's colors. `refuses` means it cannot take the face at all. */
-export function olderGauge(scene: Scene, known: string[] = []): 'fine' | 'plain' | 'refuses' {
+/** What the gauge says it knows. Older programs leave these out. */
+export interface Known { warnStyles?: string[]; parts?: string[]; sources?: string[]; extras?: string[] }
+const OLD_SOURCES = ['speed', 'rpm', 'coolant_temp', 'boost', 'lambda', 'fuel_pressure', 'oil_pressure', 'battery']
+const ANIMATED_EXTRAS = ['i4', 'show', 'backgrounds', 'flash', 'outline']
+
+/** Whether a gauge can read this. Fuel level came with firmware 1.3.0. */
+export const knowsSource = (known: Known, source: string): boolean => (known.sources ?? OLD_SOURCES).includes(source)
+
+/** Why a gauge with an older program cannot take this face at all, or null. */
+export function tooNew(scene: Scene, known: Known): string | null {
+  const update = 'Update the gauge program first.'
   const { live } = buildLayout(scene)
   const readings = activeReadings(scene)
-  const zones = (p: (typeof live)[number]) => p.type === 'number' && p.fixed ? 0 : (p.ranges?.length ?? 0) + (readings[p.reading].warnHigh !== null ? 1 : 0) + (readings[p.reading].warnLow !== null ? 1 : 0)
+  if (scene.kind === 'animated' && !(live.every((p) => (known.parts ?? []).includes(p.type === 'label' ? 'alert' : p.type)) && ANIMATED_EXTRAS.every((x) => known.extras?.includes(x))))
+    return `The program on your gauge cannot show animated faces yet. ${update}`
+  const strange = readings.find((q) => !knowsSource(known, q.source))
+  if (strange) return `The program on your gauge does not know ${nameInText(getSource(strange.source))} yet. ${update}`
   // Programs that know "bands" also take 8 zones a part, and older ones 4.
-  if (!known.includes('bands') && live.some((p) => zones(p) > 4)) return 'refuses'
-  return live.some((p) => p.type === 'arc' && p.warn !== 'whole' && !known.includes(p.warn)) ? 'plain' : 'fine'
+  const zones = (p: (typeof live)[number]) => p.type === 'number' && p.fixed ? 0 : (p.ranges?.length ?? 0) + (readings[p.reading].warnHigh !== null ? 1 : 0) + (readings[p.reading].warnLow !== null ? 1 : 0)
+  if (!known.warnStyles?.includes('bands') && live.some((p) => zones(p) > 4)) return `This face has more color ranges than the program on your gauge can take. ${update} Or use fewer ranges.`
+  return null
 }
+
+/** Whether a gauge with an older program would show this face's bars in one color. */
+export const plainBars = (scene: Scene, known: Known): boolean =>
+  buildLayout(scene).live.some((p) => p.type === 'arc' && p.warn !== 'whole' && !known.warnStyles?.includes(p.warn))
 
 /** Throws a message for the user when the gauge could not show the design. */
 export function exportFace(name: string, scene: Scene, image: CanvasImageSource | null = null): Uint8Array {
@@ -94,7 +116,7 @@ export function exportFace(name: string, scene: Scene, image: CanvasImageSource 
   const layout = buildLayout(scene)
   const readings = activeReadings(scene)
   const [, measure] = newCanvas()
-  const pictures: Record<string, { format: string; w: number; h: number; bytes: Uint8Array; glyphs?: Mask['glyphs'] }> = {}
+  const pictures: Record<string, { format: string; w: number; h: number; bytes: Uint8Array; glyphs?: Mask['glyphs']; frames?: number; colors?: object }> = {}
 
   for (const theme of THEMES) {
     const [, ctx] = newCanvas()
@@ -104,13 +126,35 @@ export function exportFace(name: string, scene: Scene, image: CanvasImageSource 
       { format: 'rgb565', w: SIZE, h: SIZE, bytes: rgb565(ctx.getImageData(0, 0, SIZE, SIZE).data) }
   }
 
+  // One picture is enough when night looks the same.
+  const oneFace = pictures.bgDay.bytes.every((b, i) => b === pictures.bgNight.bytes[i])
+  if (oneFace) delete pictures.bgNight
+  const picture = (art: Art): string => {
+    let id = arts.get(art)
+    if (!id) {
+      arts.set(art, id = `art ${arts.size + 1}`)
+      pictures[id] = packArt(art)
+    }
+    return id
+  }
+  const arts = new Map<Art, string>()
+
   const color = (role: keyof Palette) => ({ day: scene.colors.day[role].toUpperCase(), night: scene.colors.night[role].toUpperCase() })
   const ownOr = (own: OwnColor | undefined, role: keyof Palette) => (own ? { day: own.day.toUpperCase(), night: own.night.toUpperCase() } : color(role))
   const channel = (i: number) => `r${i}`
 
+  /** Gets ready to draw letters `pad` wider on every side, for the black edge behind them. */
+  const thick = (ctx: CanvasRenderingContext2D, pad: number) => {
+    if (!pad) return
+    ctx.strokeStyle = '#fff'
+    ctx.lineWidth = pad * 2 - 2
+    ctx.lineJoin = 'round'
+  }
+  const BLACK = { day: '#000000', night: '#000000' }
+
   /** One picture with all the digits. Each digit is centered in its own cell. */
-  function digits(font: FontId, size: number): { id: string; above: number } {
-    const id = `digits ${font} ${size}`
+  function digits(font: FontId, size: number, pad = 0): { id: string; above: number } {
+    const id = `digits ${font} ${size}${pad ? ` edge ${pad}` : ''}`
     measure.font = fontSpec(font, size)
     measure.textAlign = 'center'
     const boxes = [...CHARS].map((ch) => measure.measureText(ch))
@@ -120,19 +164,21 @@ export function exportFace(name: string, scene: Scene, image: CanvasImageSource 
       const glyphs: Mask['glyphs'] = {}
       let w = 0
       for (const ch of CHARS) {
-        glyphs[ch] = [w, charWidth(ch, size, font)]
+        glyphs[ch] = [w, charWidth(ch, size, font) + 2 * pad]
         w += glyphs[ch][1]
       }
-      pictures[id] = { ...mask(w, up + down, (ctx) => {
+      pictures[id] = { ...mask(w, up + down + 2 * pad, (ctx) => {
         ctx.font = fontSpec(font, size)
         ctx.textAlign = 'center'
+        thick(ctx, pad)
         for (const ch of CHARS) {
           const [x, cell] = glyphs[ch]
           ctx.save()
           ctx.beginPath()
-          ctx.rect(x, 0, cell, up + down)
+          ctx.rect(x, 0, cell, up + down + 2 * pad)
           ctx.clip()
-          ctx.fillText(ch, x + cell / 2, up)
+          if (pad) ctx.strokeText(ch, x + cell / 2, up + pad)
+          ctx.fillText(ch, x + cell / 2, up + pad)
           ctx.restore()
         }
       }), glyphs }
@@ -140,18 +186,20 @@ export function exportFace(name: string, scene: Scene, image: CanvasImageSource 
     return { id, above: up }
   }
 
-  function words(font: FontId, size: number, text: string): { id: string; w: number; h: number; up: number } {
-    const id = `${text} ${font} ${size}`
+  function words(font: FontId, size: number, text: string, pad = 0): { id: string; w: number; h: number; up: number } {
+    const id = `${text} ${font} ${size}${pad ? ` edge ${pad}` : ''}`
     measure.font = fontSpec(font, size)
     measure.textAlign = 'center'
     const b = measure.measureText(text)
     const side = Math.ceil(Math.max(b.actualBoundingBoxLeft, b.actualBoundingBoxRight)) + 1
     const up = Math.ceil(b.actualBoundingBoxAscent) + 1
     const down = Math.ceil(Math.max(0, b.actualBoundingBoxDescent)) + 1
-    pictures[id] ??= mask(side * 2, up + down, (ctx) => {
+    pictures[id] ??= mask(side * 2 + 2 * pad, up + down + 2 * pad, (ctx) => {
       ctx.font = fontSpec(font, size)
       ctx.textAlign = 'center'
-      ctx.fillText(text, side, up)
+      thick(ctx, pad)
+      if (pad) ctx.strokeText(text, side + pad, up + pad)
+      ctx.fillText(text, side + pad, up + pad)
     })
     return { id, w: side * 2, h: up + down, up }
   }
@@ -164,7 +212,11 @@ export function exportFace(name: string, scene: Scene, image: CanvasImageSource 
       ...(r.warnHigh !== null ? [{ from: r.warnHigh, to: 1e9, color: color('warn') }] : []),
       ...(r.warnLow !== null ? [{ from: -1e9, to: r.warnLow, color: color('warn') }] : []),
     ]
-    const base = { type: p.type, channel: channel(p.reading) }
+    const base = { type: p.type, channel: channel(p.reading), ...(p.show ? { show: p.show } : {}), ...(p.flash ? { flash: p.flash } : {}) }
+    if (p.type === 'sprite') return { ...base, image: picture(p.art), x: p.x, y: p.y, scale: p.art.scale, fps: p.fps ?? 0, ...(p.through ? { frameBy: p.through } : {}), ...(p.travel ? { travel: p.travel } : {}) }
+    if (p.type === 'fill') return { ...base, min: p.min, max: p.max, top: p.top, bottom: p.bottom, wave: p.wave, bubbles: p.bubbles, color: ownOr(p.own, 'live'),
+      zones: zones.map((z) => ({ ...z, color: ownOr(p.warnColor, 'warn') })) }
+    if (p.type === 'particles') return { ...base, motion: p.motion, count: p.count, cx: p.x, cy: p.y, color: ownOr(p.own, 'live') }
     if (p.type === 'needle')
       return { ...base, cx: p.center[0], cy: p.center[1], min: p.min, max: p.max, startDeg: p.start, sweepDeg: p.sweep,
         tail: p.tail, length: p.length, baseWidth: p.baseWidth, tipWidth: p.tipWidth, color: ownOr(p.own, 'live'), zones,
@@ -179,17 +231,22 @@ export function exportFace(name: string, scene: Scene, image: CanvasImageSource 
       const f = digits(p.font, p.size)
       const middle = digitHeight(measure, p.font, p.size) / 2
       return { ...base, x: p.x, y: Math.round(p.y + middle - f.above), align: 'center', font: f.id,
-        decimals: p.decimals, maxChars: p.maxChars, color: ownOr(p.own, 'number'), zones: p.fixed ? [] : zones }
+        decimals: p.decimals, maxChars: p.maxChars, color: ownOr(p.own, 'number'), zones: p.fixed ? [] : zones,
+        ...(p.outline ? { outline: { font: digits(p.font, p.size, p.outline).id, pad: p.outline, color: BLACK } } : {}) }
     }
     const t = words(p.font, p.size, p.text)
     const middle = digitHeight(measure, p.font, p.size) / 2
-    const at = { x: Math.round(p.x - t.w / 2), y: Math.round(p.y + middle - t.up), image: t.id, color: color('warn') }
+    const at = { x: Math.round(p.x - t.w / 2), y: Math.round(p.y + middle - t.up), image: t.id, color: ownOr(p.own, 'warn'),
+      ...(p.outline ? { outline: { image: words(p.font, p.size, p.text, p.outline).id, pad: p.outline, color: BLACK } } : {}) }
     if (p.type === 'nodata') return { ...base, ...at }
+    // The gauge has no part for plain words, so they are a warning that is always on.
+    if (p.type === 'label') return { ...base, type: 'alert', ...at, above: -1e9 }
     const gap = (r.max - r.min) * 0.02
     return { ...base, ...at, ...(p.above !== undefined
       ? { above: p.above, clearBelow: p.above - gap } : { below: p.below, clearAbove: p.below! + gap }) }
   })
 
+  const backgrounds = layout.backdrops?.map((b) => ({ channel: channel(0), image: picture(b.art), show: b.show }))
   let offset = 0
   const assets: Record<string, object> = {}
   for (const [id, { bytes, ...rest }] of Object.entries(pictures)) {
@@ -199,7 +256,8 @@ export function exportFace(name: string, scene: Scene, image: CanvasImageSource 
   const layoutBytes = new TextEncoder().encode(JSON.stringify({
     name: faceName(name),
     screen: { w: SIZE, h: SIZE },
-    background: { day: 'bgDay', night: 'bgNight' },
+    background: { day: 'bgDay', ...(oneFace ? {} : { night: 'bgNight' }) },
+    ...(backgrounds?.length ? { backgrounds } : {}),
     channels: Object.fromEntries(readings.map((r, i) => {
       const unit = getUnit(getSource(r.source), r.unit)
       return [channel(i), { source: r.source, scale: unit.scale, offset: unit.offset }]
@@ -209,7 +267,7 @@ export function exportFace(name: string, scene: Scene, image: CanvasImageSource 
   }))
 
   const assetStart = Math.ceil((32 + layoutBytes.length) / 4) * 4
-  if (assetStart + offset > MAX_BYTES) throw new Error('This design is too big for the gauge. Use smaller numbers, or fewer kinds of lettering.')
+  if (assetStart + offset > MAX_BYTES) throw new Error(`This face is ${((assetStart + offset) / 1048576).toFixed(2)} MB, and the gauge can take ${(MAX_BYTES / 1048576).toFixed(2)}. ${scene.kind === 'animated' ? 'Choose the Condensed lettering, which is smaller.' : 'Use smaller numbers, or fewer kinds of lettering.'}`)
   const file = new Uint8Array(assetStart + offset)
   file.set(layoutBytes, 32)
   for (const [id, p] of Object.entries(pictures)) file.set(p.bytes, assetStart + (assets[id] as { offset: number }).offset)

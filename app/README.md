@@ -51,6 +51,13 @@ In the editor:
 
 Faces can be saved to a `.dgproj` file, one or all, and opened on another device.
 
+## Animated faces
+
+Ready-made animations that follow one reading through stages, such as cold, warming up and too hot. `animation.ts` has
+the types and the timing, which match `firmware/gauge/draw.h`. The pictures are drawing code in `gallery-animated.ts`, so
+a saved face holds only the animation's name and settings, and there are no picture files. They need gauge firmware
+1.3.0, and the app says so before sending. The editor changes the unit, where the stages begin, the warnings and the lettering.
+
 ## Demo
 
 <https://gillygils.github.io/DigitalGauges/?demo> is the whole app with two pretend gauges, starting as a new user. Nothing in it

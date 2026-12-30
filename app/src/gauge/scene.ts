@@ -1,10 +1,12 @@
 // The editable settings of a scene: one gauge, four readings at once, or parts placed freely.
 import { FONTS, type FontId } from './fonts.ts'
+import { startsError, type AnimatedFace } from './animation.ts'
+import { getAnimation } from './gallery-animated.ts'
 import { bandsOk, type Bands } from './bands.ts'
 import { MAX_ITEMS, MAX_READINGS, itemOk, type Item } from './items.ts'
-import { convert, getSource, getUnit, type SourceId } from './sources.ts'
+import { convert, roundTo, getSource, getUnit, type SourceId } from './sources.ts'
 
-export type SceneKind = 'single' | 'quad' | 'custom'
+export type SceneKind = 'single' | 'quad' | 'custom' | 'animated'
 export type Style = 'analog' | 'digital' | 'combo'
 export type Theme = 'day' | 'night'
 /** How a digital gauge shows its bar. */
@@ -60,6 +62,8 @@ export interface Scene {
   quadStyles: Style[]
   /** Empty until the user first builds their own. */
   custom: Custom | null
+  /** A ready-made animation and its settings, for that kind of face only. */
+  animated: AnimatedFace | null
   colors: Record<Theme, Palette>
   /** 480x480 picture as a data URL. */
   image: string | null
@@ -68,10 +72,12 @@ export interface Scene {
 
 /** The readings on screen now. The other kinds keep their own for later. */
 export const activeReadings = (s: Scene): Reading[] =>
-  s.kind === 'custom' && s.custom ? s.custom.readings : s.kind === 'quad' ? s.quad : [s.single]
+  s.kind === 'animated' && s.animated ? [s.animated.reading] : s.kind === 'custom' && s.custom ? s.custom.readings : s.kind === 'quad' ? s.quad : [s.single]
 
 export const editReading = (s: Scene, index: number, make: (r: Reading) => Reading): Scene =>
-  s.kind === 'custom' && s.custom
+  s.kind === 'animated' && s.animated
+    ? { ...s, animated: { ...s.animated, reading: make(s.animated.reading) } }
+    : s.kind === 'custom' && s.custom
     ? { ...s, custom: { ...s.custom, readings: s.custom.readings.map((r, i) => (i === index ? make(r) : r)) } }
     : s.kind === 'quad'
     ? { ...s, quad: s.quad.map((r, i) => (i === index ? make(r) : r)) }
@@ -118,7 +124,7 @@ export function defaultScene(): Scene {
   return {
     version: 2, kind: 'single', style: 'combo', single: defaultReading('boost'),
     quad: (['speed', 'rpm', 'boost', 'oil_pressure'] as const).map(defaultReading),
-    quadStyles: ['digital', 'digital', 'digital', 'digital'], custom: null,
+    quadStyles: ['digital', 'digital', 'digital', 'digital'], custom: null, animated: null,
     colors: structuredClone(PRESETS[0].colors), image: null, imageDim: 40,
   }
 }
@@ -167,6 +173,48 @@ function readingOk(r: Reading): boolean {
     r.warnHigh !== undefined && r.warnLow !== undefined && !rangeError(r) && !limitError(r)
 }
 
+/** How far a stage's edge gives way, in the unit on screen. */
+export const stageGap = (a: AnimatedFace): number =>
+  Number((getAnimation(a.id)!.gap * Math.abs(getUnit(getSource(a.reading.source), a.reading.unit).scale)).toFixed(3))
+
+/** The reading an animated face shows in its still picture. */
+export function stillValue(s: Scene): number | null {
+  if (s.kind !== 'animated' || !s.animated) return null
+  const { reading, id } = s.animated
+  const u = getUnit(getSource(reading.source), reading.unit)
+  return getAnimation(id)!.still * u.scale + u.offset
+}
+
+/** The animation's own range, in the reading's unit. */
+function inRange(id: string, r: Reading): Reading {
+  const made = getAnimation(id)!
+  const u = getUnit(getSource(r.source), r.unit)
+  const [min, max] = made.range.map((v) => roundTo(v * u.scale + u.offset, 0))
+  return { ...r, min, max }
+}
+
+/** A new face from an animation, in the reading's first unit. */
+export function animatedScene(id: string): Scene {
+  const made = getAnimation(id)!
+  const reading = inRange(id, { ...defaultReading(made.source), font: made.font })
+  const u = getUnit(getSource(made.source), reading.unit)
+  return { ...defaultScene(), kind: 'animated', colors: structuredClone(made.colors),
+    animated: { id, reading, starts: made.stages.slice(1).map((x) => roundTo(x.from! * u.scale + u.offset, 1)) } }
+}
+
+/** Changes the unit of an animated face, with its stages. */
+export function animatedUnit(a: AnimatedFace, id: string): AnimatedFace {
+  const s = getSource(a.reading.source)
+  const [from, to] = [getUnit(s, a.reading.unit), getUnit(s, id)]
+  return { ...a, reading: inRange(a.id, withUnit(a.reading, id)), starts: a.starts.map((v) => roundTo(((v - from.offset) / from.scale) * to.scale + to.offset, 1)) }
+}
+
+const animatedOk = (a: AnimatedFace): boolean => {
+  const made = getAnimation(a?.id)
+  return !!made && readingOk(a.reading) && a.reading.source === made.source && Array.isArray(a.starts) && a.starts.length === made.stages.length - 1 &&
+    !startsError(a.starts, stageGap(a), a.reading)
+}
+
 const customOk = (c: Custom): boolean =>
   Array.isArray(c?.readings) && c.readings.length >= 1 && c.readings.length <= MAX_READINGS && c.readings.every(readingOk) &&
   Array.isArray(c.items) && c.items.length <= MAX_ITEMS && c.items.every((it) => itemOk(it, c.readings.length)) &&
@@ -193,9 +241,10 @@ export function parseScene(text: string | null): Scene | null {
     const s: Scene = { ...defaultScene(), ...saved }
     s.single = fill(s.single)
     s.quad = s.quad.map(fill)
+    if (s.animated) s.animated = { ...s.animated, reading: fill(s.animated.reading) }
     if (s.custom) s.custom = { ...s.custom, readings: s.custom.readings.map(fill) }
     const ok =
-      ['single', 'quad', 'custom'].includes(s.kind) && (s.custom === null ? s.kind !== 'custom' : customOk(s.custom)) &&
+      ['single', 'quad', 'custom', 'animated'].includes(s.kind) && (s.animated === null ? s.kind !== 'animated' : animatedOk(s.animated)) && (s.custom === null ? s.kind !== 'custom' : customOk(s.custom)) &&
       isStyle(s.style) && Array.isArray(s.quadStyles) && s.quadStyles.length === 4 && s.quadStyles.every(isStyle) &&
       readingOk(s.single) && Array.isArray(s.quad) && s.quad.length === 4 && s.quad.every(readingOk) &&
       (['day', 'night'] as const).every((t) =>

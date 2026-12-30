@@ -1,4 +1,6 @@
 // Draws a scene the way the gauge will: a fixed picture, then the live parts.
+import { dotsAt, flashOn, frameAt, isThere, surfacesAt, type Dot } from './animation.ts'
+import { artFrame } from './art.ts'
 import { rangeAt, reach } from './bands.ts'
 import { hexToRgb, toScreenColors } from './color.ts'
 import { charWidth, fontSpec, textWidth, type FontId } from './fonts.ts'
@@ -75,10 +77,11 @@ export const digitHeight = (ctx: Ctx, font: FontId, size: number): number => {
   return ctx.measureText('0').actualBoundingBoxAscent
 }
 
-function label(ctx: Ctx, font: FontId, text: string, x: number, y: number, size: number) {
+function label(ctx: Ctx, font: FontId, text: string, x: number, y: number, size: number, edged = false) {
   ctx.font = fontSpec(font, size)
   ctx.textAlign = 'center'
-  ctx.fillText(text, x, baseline(ctx, y))
+  if (edged) ctx.strokeText(text, x, baseline(ctx, y))
+  else ctx.fillText(text, x, baseline(ctx, y))
 }
 
 export function drawFace(ctx: Ctx, s: Scene, theme: Theme, image: CanvasImageSource | null) {
@@ -119,10 +122,55 @@ export function drawStatics(ctx: Ctx, layout: Layout, p: Palette, theme: Theme) 
   ctx.globalAlpha = 1
 }
 
-/** `frames` has one entry per reading, in scene order. */
-export function drawLive(ctx: Ctx, layout: Layout, p: Palette, theme: Theme, frames: Frame[]) {
-  for (const part of layout.live) {
+/** What a moving face remembers between two drawings. */
+export interface Moving { time: number; there: boolean[]; backdrops: boolean[] }
+
+const words = (ctx: Ctx, part: { font: FontId; text: string; x: number; y: number; size: number; outline?: number }, color: string) => {
+  if (part.outline) edge(ctx, part.outline, () => label(ctx, part.font, part.text, part.x, part.y, part.size, true))
+  ctx.fillStyle = color
+  label(ctx, part.font, part.text, part.x, part.y, part.size)
+}
+/** The black edge around words and numbers on a picture. */
+function edge(ctx: Ctx, pad: number, draw: () => void) {
+  ctx.strokeStyle = '#000000'
+  ctx.lineWidth = pad * 2 - 2
+  ctx.lineJoin = 'round'
+  draw()
+}
+function drawDots(ctx: Ctx, dots: Dot[], color: string) {
+  ctx.fillStyle = color
+  for (const d of dots) {
+    if (!d.alpha) continue
+    ctx.globalAlpha = d.alpha
+    ctx.beginPath()
+    ctx.arc(d.x + 0.5, d.y + 0.5, d.r + 0.5, 0, Math.PI * 2)
+    ctx.fill()
+  }
+  ctx.globalAlpha = 1
+}
+function drawLiquid(ctx: Ctx, level: number, wave: number, time: number, color: string) {
+  const { front, rear } = surfacesAt(level, wave, time)
+  for (const [line, c] of [[rear, mix('#000000', color, 13 / 32)], [front, color]] as const) {
+    ctx.fillStyle = c
+    ctx.beginPath()
+    ctx.moveTo(0, SIZE)
+    for (let x = 0; x < SIZE; x++) ctx.lineTo(x + 0.5, line[x])
+    ctx.lineTo(SIZE, line[SIZE - 1])
+    ctx.lineTo(SIZE, SIZE)
+    ctx.fill()
+  }
+}
+
+/** `frames` has one entry per reading, in scene order. `moving` is only needed by animated faces. */
+export function drawLive(ctx: Ctx, layout: Layout, p: Palette, theme: Theme, frames: Frame[], moving?: Moving) {
+  const time = moving?.time ?? 0
+  for (const [i, part] of layout.live.entries()) {
     const f = frames[part.reading]
+    if (part.show || part.flash) {
+      const there = isThere(part.show, f.value, moving?.there[i] ?? false)
+      if (moving) moving.there[i] = there
+      if (!there || !flashOn(part.flash, time)) continue
+    }
     const warn = f.alerts.high || f.alerts.low
     /** A color range wins over a warning. The words HIGH and LOW still show. */
     const colorOf = (m: Mood, own: string) => (part.ranges && m.range !== null ? part.ranges[m.range]?.color[theme] ?? own : m.warn ? p.warn : own)
@@ -184,20 +232,41 @@ export function drawLive(ctx: Ctx, layout: Layout, p: Palette, theme: Theme, fra
       ctx.font = fontSpec(part.font, part.size)
       ctx.textAlign = 'center'
       const y = baseline(ctx, part.y)
-      let x = part.x - textWidth(text, part.size, part.font) / 2
       // Every digit gets the same width, so the number does not jitter.
-      for (const ch of text) {
-        const w = charWidth(ch, part.size, part.font)
-        ctx.fillText(ch, x + w / 2, y)
-        x += w
+      const each = (draw: (ch: string, x: number) => void) => {
+        let x = part.x - textWidth(text, part.size, part.font) / 2
+        for (const ch of text) {
+          const w = charWidth(ch, part.size, part.font)
+          draw(ch, x + w / 2)
+          x += w
+        }
       }
+      if (part.outline) edge(ctx, part.outline, () => each((ch, x) => ctx.strokeText(ch, x, y)))
+      each((ch, x) => ctx.fillText(ch, x, y))
     } else if (part.type === 'alert') {
       if (part.above !== undefined ? !f.alerts.high : !f.alerts.low) continue
-      ctx.fillStyle = p.warn
-      label(ctx, part.font, part.text, part.x, part.y, part.size)
+      words(ctx, part, part.own?.[theme] ?? p.warn)
+    } else if (part.type === 'nodata') {
+      if (f.value === null) words(ctx, part, part.own?.[theme] ?? p.warn)
     } else if (f.value === null) {
-      ctx.fillStyle = p.warn
-      label(ctx, part.font, part.text, part.x, part.y, part.size)
+      continue // Pictures wait for a reading.
+    } else if (part.type === 'label') {
+      words(ctx, part, part.own?.[theme] ?? p.marks)
+    } else if (part.type === 'sprite') {
+      const { art, travel } = part
+      // A moving picture goes on only with its frames.
+      const at = part.fps ? Math.floor(time * part.fps) / part.fps : time
+      const way = travel ? (at % travel.seconds) / travel.seconds : 0
+      ctx.imageSmoothingEnabled = false
+      ctx.drawImage(artFrame(art, frameAt(part, f.value, time), theme), Math.round(part.x + ((travel?.x ?? part.x) - part.x) * way),
+        Math.round(part.y + ((travel?.y ?? part.y) - part.y) * way), art.w * art.scale, art.h * art.scale)
+    } else if (part.type === 'fill') {
+      const level = part.bottom - Math.min(1, Math.max(0, (f.shown - part.min) / (part.max - part.min))) * (part.bottom - part.top)
+      const color = (warn ? part.warnColor : part.own)![theme]
+      drawLiquid(ctx, level, part.wave, time, color)
+      drawDots(ctx, dotsAt('rise', part.bubbles, time, 0, 0, level, part.wave), mix(color, '#FFFFFF', 11 / 32))
+    } else if (part.type === 'particles') {
+      drawDots(ctx, dotsAt(part.motion, part.count, time, part.x, part.y), part.own![theme])
     }
   }
 }
@@ -208,6 +277,7 @@ export class GaugePainter {
   private readonly layout: Layout
   private readonly palette: Palette
   private readonly theme: Theme
+  private readonly moving: Moving = { time: 0, there: [], backdrops: [] }
 
   constructor(scene: Scene, theme: Theme, image: CanvasImageSource | null) {
     const [canvas, ctx] = newCanvas()
@@ -219,9 +289,15 @@ export class GaugePainter {
     drawStatics(ctx, this.layout, this.palette, theme)
   }
 
-  paint(ctx: Ctx, frames: Frame[]) {
+  /** `time` is in seconds, for animated faces. */
+  paint(ctx: Ctx, frames: Frame[], time = 0) {
+    const m = this.moving
+    m.time = time
     ctx.drawImage(this.fixed, 0, 0)
-    drawLive(ctx, this.layout, this.palette, this.theme, frames)
+    const there = (this.layout.backdrops ?? []).map((b, i) => (m.backdrops[i] = isThere(b.show, frames[0].value, m.backdrops[i] ?? false)))
+    const at = there.indexOf(true)
+    if (at >= 0) ctx.drawImage(artFrame(this.layout.backdrops![at].art, 0, this.theme), 0, 0)
+    drawLive(ctx, this.layout, this.palette, this.theme, frames, m)
     const px = ctx.getImageData(0, 0, SIZE, SIZE)
     toScreenColors(px.data)
     ctx.putImageData(px, 0, 0)

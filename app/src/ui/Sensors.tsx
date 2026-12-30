@@ -118,7 +118,7 @@ function SensorEditor({ s, setup, change, remove, onTry }: { onTry?: (share: num
         {source.units.length > 1 && <Choice label="Unit" value={s.unit} onChange={(v) => change({ ...s, unit: v })}
           options={source.units.map((u) => ({ value: u.id, label: u.id === 'afr' ? 'AFR' : u.id === 'lambda' ? 'Lambda' : u.label }))} />}
       </div>
-      <p className="hint">{preset ? preset.note : 'Enter the values from its listing or datasheet, or ones you measured with a trusted gauge.'}</p>
+      <p className="hint">{preset ? preset.note : s.source === 'fuel_level' ? 'Needs a sensor that sends 0-5 V. Most cars\' own fuel senders change resistance instead and do not fit this input. Try OBD2 first.' : 'Enter the values from its listing or datasheet, or ones you measured with a trusted gauge.'}</p>
       {problems.length > 0 && <ul className="warnings">{problems.map((p) => <li key={p}>{p}</li>)}</ul>}
     </Section>
 

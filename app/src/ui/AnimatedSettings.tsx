@@ -1,0 +1,80 @@
+import type { ReactNode } from 'react'
+import { startsError } from '../gauge/animation.ts'
+import { FONTS } from '../gauge/fonts.ts'
+import { getAnimation } from '../gauge/gallery-animated.ts'
+import { animatedUnit, limitError, stageGap, type Palette, type Reading, type Scene, type Theme } from '../gauge/scene.ts'
+import { getSource, getUnit, roundTo } from '../gauge/sources.ts'
+import { Choice, ColorField, NumberField, Section, Switch } from './fields.tsx'
+import type { Edit } from './useScene.ts'
+
+/** What can be changed about an animated face. */
+export function AnimatedSettings({ scene, theme, edit, warnings, children }: { scene: Scene; theme: Theme; edit: Edit; warnings: string[]; children?: ReactNode }) {
+  const a = scene.animated!
+  const made = getAnimation(a.id)!
+  const r = a.reading
+  const source = getSource(r.source)
+  const unit = getUnit(source, r.unit)
+  const gap = stageGap(a)
+  const setReading = (patch: Partial<Reading>) => edit((s) => ({ ...s, animated: { ...s.animated!, reading: { ...s.animated!.reading, ...patch } } }))
+  const setStart = (i: number, v: number) => {
+    const starts = a.starts.map((x, j) => (j === i ? v : x))
+    const error = startsError(starts, gap, r)
+    if (!error) edit((s) => ({ ...s, animated: { ...s.animated!, starts } }))
+    return error
+  }
+  const setLimit = (patch: Partial<Reading>) => {
+    const error = limitError({ ...r, ...patch })
+    if (!error) setReading(patch)
+    return error
+  }
+  const setColor = (key: keyof Palette, color: string) =>
+    edit((s) => ({ ...s, colors: { ...s.colors, [theme]: { ...s.colors[theme], [key]: color } } }), `color-${theme}-${key}`)
+
+  return (
+    <div className="settings">
+      <Section title={made.name}>
+        <p className="hint">{made.about}</p>
+        {source.units.length > 1 && <div><Choice label="Unit" value={r.unit} options={source.units.map((u) => ({ value: u.id, label: u.label }))}
+          onChange={(id) => edit((s) => ({ ...s, animated: animatedUnit(s.animated!, id) }))} /></div>}
+      </Section>
+
+      <Section title="Stages">
+        <p className="hint">Where each part of the animation begins. The first, {made.stages[0].name.toLowerCase()}, covers everything below. Slide the simulated reading to see them.</p>
+        <div>
+          {made.stages.slice(1).map((s, i) => <NumberField key={`${s.name}/${r.unit}`} label={`${s.name} from`} value={a.starts[i]} step={1} onCommit={(v) => setStart(i, v)} />)}
+        </div>
+        <div className="buttons"><button className="btn" onClick={() => edit((s) => ({ ...s, animated: { ...s.animated!, starts: made.stages.slice(1).map((x) => roundTo(x.from! * unit.scale + unit.offset, 1)) } }))}>Use the original stages</button></div>
+      </Section>
+
+      <Section title="Warnings">
+        <div>
+          {(['warnLow', 'warnHigh'] as const).map((key) => {
+            const low = key === 'warnLow'
+            const v = r[key]
+            return <div key={key}>
+              <Switch label={`Warn when ${low ? 'low' : 'high'}`} checked={v !== null}
+                onChange={(on) => setLimit({ [key]: on ? roundTo(r.min + (r.max - r.min) * (low ? 0.15 : 0.85), r.decimals) : null })} />
+              {v !== null && <NumberField label={low ? 'At or below' : 'At or above'} value={v} step={1} onCommit={(n) => setLimit({ [key]: n })} />}
+            </div>
+          })}
+        </div>
+        <p className="hint">The starting limits are examples. Set them for your {r.source === 'fuel_level' ? 'car' : 'engine'}.</p>
+      </Section>
+
+      <Section title="Lettering">
+        <div className="fonts">
+          {FONTS.map((o) => (
+            <button key={o.id} aria-pressed={r.font === o.id} onClick={() => setReading({ font: o.id })}>
+              <span style={{ fontFamily: `"${o.id}"`, fontWeight: o.weight, fontSize: Math.round(20 / o.height) }} aria-hidden="true">128</span>
+              {o.name}
+            </button>
+          ))}
+        </div>
+        <div className="colors"><ColorField label={theme === 'day' ? 'Number, day' : 'Number, night'} value={scene.colors[theme].number} onChange={(v) => setColor('number', v)} /></div>
+      </Section>
+
+      {warnings.length > 0 && <Section title="Readability"><ul className="warnings">{warnings.map((w) => <li key={w}>{w}</li>)}</ul></Section>}
+      {children}
+    </div>
+  )
+}

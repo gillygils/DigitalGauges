@@ -2,9 +2,11 @@
 // `statics` get baked into the background picture. `live` parts are what the
 // gauge draws itself, using the same fields as the draft face file.
 import { getFont, textWidth, wordsFont, type FontId } from './fonts.ts'
+import { stageShow, type AnimatedPart, type Art, type Pair, type Show } from './animation.ts'
+import { getAnimation } from './gallery-animated.ts'
 import { reach, type Range } from './bands.ts'
 import type { Item, ItemOf, OwnColor } from './items.ts'
-import { activeReadings, type BarStyle, type Palette, type Reading, type Scene, type Style, type WarnStyle } from './scene.ts'
+import { activeReadings, stageGap, type BarStyle, type Palette, type Reading, type Scene, type Style, type WarnStyle } from './scene.ts'
 import { getSource, getUnit } from './sources.ts'
 
 export const SIZE = 480
@@ -29,7 +31,9 @@ export interface Zone { from: number; to: number }
 
 /** `reading` is the place of the part's reading in the scene. */
 /** `ranges` are the colors this part takes from the reading's color ranges. */
-export type LivePart = { reading: number; own?: OwnColor; ranges?: Range[] } & (
+export type LivePart = { reading: number; own?: OwnColor; ranges?: Range[]
+  /** Only in animated faces: when it is there, how it blinks, and a black edge this many pixels wide. */
+  show?: Show; flash?: number; outline?: number } & (
   | { type: 'needle'; center: Point; min: number; max: number; start: number; sweep: number; tail: number; length: number; baseWidth: number; tipWidth: number; capR: number }
   /** A negative sweep fills counterclockwise. */
   | { type: 'arc'; center: Point; min: number; max: number; start: number; sweep: number; rInner: number; rOuter: number; look?: BarLook; warn: WarnStyle | 'bands'; low: number | null
@@ -38,11 +42,18 @@ export type LivePart = { reading: number; own?: OwnColor; ranges?: Range[] } & (
   | { type: 'number'; fixed: boolean; min: number; max: number; x: number; y: number; size: number; decimals: number; maxChars: number; font: FontId }
   | { type: 'alert'; x: number; y: number; size: number; text: string; above?: number; below?: number; font: FontId }
   | { type: 'nodata'; x: number; y: number; size: number; text: string; font: FontId }
+  /** Words without a limit, for animated faces. */
+  | { type: 'label'; x: number; y: number; size: number; text: string; font: FontId }
+  | { type: 'sprite'; art: Art; x: number; y: number; fps?: number; through?: { from: number; to: number }; travel?: { x: number; y: number; seconds: number } }
+  | { type: 'fill'; min: number; max: number; top: number; bottom: number; wave: number; bubbles: number; warnColor: OwnColor }
+  | { type: 'particles'; motion: 'fall' | 'burst'; count: number; x: number; y: number }
 )
 
 export interface Layout {
   statics: StaticPart[]
   live: LivePart[]
+  /** Pictures that take the place of the face, in animated faces. */
+  backdrops?: { art: Art; show: Show }[]
 }
 
 export const valueToAngle = (v: number, min: number, max: number, start = START, sweep = SWEEP): number =>
@@ -215,7 +226,41 @@ function itemParts(it: Item, readings: Reading[], items: Item[]): Parts {
   return { statics: [], live }
 }
 
+const pair = ([day, night]: Pair): OwnColor => ({ day, night })
+
+/** An animated face, from the parts its animation describes. */
+function animatedLayout({ animated }: Scene): Layout {
+  if (!animated) return { statics: [], live: [] }
+  const made = getAnimation(animated.id)!
+  const s = animated.reading
+  const unit = getUnit(getSource(s.source), s.unit)
+  const gap = stageGap(animated)
+  const parts: AnimatedPart[] = made.build({
+    stage: (first, last) => stageShow(animated.starts, gap, first, last),
+    start: (i) => (i ? animated.starts[i - 1] : s.min),
+    value: (base) => base * unit.scale + unit.offset,
+  })
+  const font = s.font
+  const live = parts.flatMap((p): LivePart[] => {
+    const base = { reading: 0, show: p.show, flash: p.flash, ...('outline' in p ? { outline: p.outline } : {}) }
+    switch (p.type) {
+      case 'backdrop': return []
+      case 'sprite': return [{ ...base, type: 'sprite', art: p.art, x: p.x, y: p.y, fps: p.fps, through: p.through, travel: p.travel }]
+      case 'fill': return [{ ...base, type: 'fill', min: s.min, max: s.max, top: p.top, bottom: p.bottom, wave: p.wave, bubbles: p.bubbles, own: pair(p.color), warnColor: pair(p.warn) }]
+      case 'particles': return [{ ...base, type: 'particles', motion: p.motion, count: p.count, x: p.x ?? C, y: p.y ?? C, own: pair(p.color) }]
+      case 'number': return [{ ...base, type: 'number', fixed: true, min: s.min, max: s.max, x: p.x, y: p.y, size: p.size, decimals: s.decimals, maxChars: widest(s).length, font }]
+      case 'warning': {
+        const limit = p.at === 'high' ? s.warnHigh : s.warnLow
+        return limit === null ? [] : [{ ...base, type: 'alert', x: p.x, y: p.y, size: p.size, text: p.text, font: wordsFont(font), own: pair(p.color), ...(p.at === 'high' ? { above: limit } : { below: limit }) }]
+      }
+      case 'label': case 'nodata': return [{ ...base, type: p.type, x: p.x, y: p.y, size: p.size, text: p.text, font: wordsFont(font), own: pair(p.color) }]
+    }
+  })
+  return { statics: [], live, backdrops: parts.flatMap((p) => (p.type === 'backdrop' ? [{ art: p.art, show: p.show }] : [])) }
+}
+
 export function buildLayout(scene: Scene): Layout {
+  if (scene.kind === 'animated') return animatedLayout(scene)
   const readings = activeReadings(scene)
   const items = sceneItems(scene)
   const parts = items.map((it) => itemParts(it, readings, items))
@@ -225,6 +270,7 @@ export function buildLayout(scene: Scene): Layout {
 /** The parts a scene is made of. */
 export const sceneItems = (scene: Scene): Item[] => {
   if (scene.kind === 'custom') return scene.custom?.items ?? []
+  if (scene.kind === 'animated') return []
   return (scene.kind === 'quad' ? quadItems(scene) : singleItems(scene)).map((it, i) => ({ ...it, id: i + 1 }) as Item)
 }
 

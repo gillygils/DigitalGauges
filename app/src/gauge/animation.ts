@@ -1,0 +1,152 @@
+// Animated faces: a ready-made animation that follows one reading through
+// stages, such as cold, warming up and too hot. This file has the types and
+// the timing. The pictures are code, in gallery-animated.ts, so saved faces and
+// the repo hold no picture files. The gauge's rules are in firmware/README.md,
+// "Animated faces".
+import type { FontId } from './fonts.ts'
+import type { Palette, Reading, Theme } from './scene.ts'
+import type { SourceId } from './sources.ts'
+
+/** A color for day and one for night. */
+export type Pair = readonly [day: string, night: string]
+
+/** A small picture, or the frames of a moving one. */
+export interface Art {
+  /** Size of one frame. Each of its pixels covers `scale` pixels of the 480x480 screen, with hard edges. */
+  w: number
+  h: number
+  /** 1 to 64. */
+  frames: number
+  scale: 1 | 2 | 4
+  /** 1 to 15 colors, or 16 when `solid`. Draw with the day colors; night swaps them. Every pixel takes the nearest one. */
+  colors: Pair[]
+  /** No see-through pixels. Needed for a backdrop, which is 480x480 at scale 1. */
+  solid?: boolean
+  /** Draws a frame in screen pixels: the area is `w * scale` by `h * scale`, from the top left. It must not use random numbers. */
+  draw: (ctx: CanvasRenderingContext2D, frame: number) => void
+}
+
+/** When a part is there: from `from` to `to`, and `gap` further once it is. */
+export interface Show { from?: number; to?: number; gap: number }
+
+interface Common { show?: Show; /** Times a second, at most 2. */ flash?: number }
+interface Outline { outline?: number }
+export type AnimatedPart = Common & (
+  /** Takes the place of the plain face color. The first that is there wins. At most 4. */
+  | { type: 'backdrop'; art: Art; show: Show }
+  /** `x` and `y` are the top left. `through` picks the frame by the reading instead of the time. */
+  | { type: 'sprite'; art: Art; x: number; y: number; fps?: number; through?: { from: number; to: number }; travel?: { x: number; y: number; seconds: number } }
+  /** A liquid, full at `top` and empty at `bottom`. One a face. `warn` is its color past a warning limit. */
+  | { type: 'fill'; top: number; bottom: number; wave: number; bubbles: number; color: Pair; warn: Pair }
+  /** Snow, or sparks from a point. At most 24 each, and 3 groups a face with the bubbles. */
+  | { type: 'particles'; motion: 'fall' | 'burst'; count: number; color: Pair; x?: number; y?: number }
+  /** The reading. `x` and `y` are the center, as for the words. */
+  | ({ type: 'number'; x: number; y: number; size: number } & Outline)
+  /** Words that are there whenever `show` says so. */
+  | ({ type: 'label'; text: string; x: number; y: number; size: number; color: Pair } & Outline)
+  /** Words for a warning limit the user can change. */
+  | ({ type: 'warning'; at: 'high' | 'low'; text: string; x: number; y: number; size: number; color: Pair } & Outline)
+  /** Shown while the sensor does not answer. Every animation needs one. */
+  | ({ type: 'nodata'; text: string; x: number; y: number; size: number; color: Pair } & Outline)
+)
+
+export interface AnimationTools {
+  /** The `show` for one stage, or from one to another. Neighbors never show together or leave a hole. */
+  stage: (first: number, last?: number) => Show
+  /** Where a stage begins, in the unit on screen. */
+  start: (stage: number) => number
+  /** A value of the reading's base unit (such as °C) in the unit on screen. */
+  value: (base: number) => number
+}
+
+export interface Animation {
+  id: string
+  name: string
+  about: string
+  source: SourceId
+  font: FontId
+  colors: Record<Theme, Palette>
+  /** Lowest and highest reading, in the base unit. A liquid is empty and full there. */
+  range: [low: number, high: number]
+  /** In order. `from` is where each begins, in the reading's base unit. The first has none. */
+  stages: { name: string; from?: number }[]
+  /** How far a reading must turn back before a stage ends again, in the base unit's size. */
+  gap: number
+  /** The reading in its still picture, in the base unit. */
+  still: number
+  build: (t: AnimationTools) => AnimatedPart[]
+}
+
+/** What a saved face keeps. */
+export interface AnimatedFace {
+  id: string
+  reading: Reading
+  /** Where each stage after the first begins, in the reading's unit. */
+  starts: number[]
+}
+
+/** `on` is whether it was there before. */
+export const isThere = (s: Show | undefined, v: number | null, on: boolean): boolean => {
+  if (!s) return true
+  const gap = on ? s.gap : 0
+  return v !== null && v >= (s.from ?? -Infinity) - gap && v <= (s.to ?? Infinity) + gap
+}
+
+/** The upper stage starts a gap above the end of the lower one, as the firmware asks. */
+export const stageShow = (starts: number[], gap: number, first: number, last = first): Show => ({
+  ...(first > 0 ? { from: Number((starts[first - 1] + gap).toFixed(4)) } : {}), ...(last < starts.length ? { to: starts[last] } : {}), gap,
+})
+
+/** Why these starts cannot work, or null. */
+export function startsError(starts: number[], gap: number, r: { min: number; max: number }): string | null {
+  if (starts.some((v) => !Number.isFinite(v))) return 'Enter a number.'
+  if (starts.some((v) => v <= r.min || v >= r.max)) return `Choose a number between ${r.min} and ${r.max}.`
+  if (starts.some((v, i) => i > 0 && v < starts[i - 1] + gap * 3)) return 'Each stage must begin a little above the one before it.'
+  return null
+}
+
+// ---- Movement, the same sums as firmware/gauge/draw.h ----
+
+/** Steady made-up numbers from 0 to 1, different for each dot. */
+export function scatter(i: number, k: number): number {
+  let h = (Math.imul(i, 73856093) ^ (Math.imul(k, 19349663) + 83492791)) >>> 0
+  h = Math.imul(h ^ (h >>> 13), 1274126177) >>> 0
+  return ((h ^ (h >>> 16)) & 0xffff) / 65536
+}
+const turn = (t: number) => t - Math.floor(t)
+const round = Math.trunc
+
+export interface Dot { x: number; y: number; r: number; alpha: number }
+
+export function dotsAt(motion: 'fall' | 'burst' | 'rise', count: number, time: number, cx: number, cy: number, surface = 0, wave = 0): Dot[] {
+  return Array.from({ length: count }, (_, i) => {
+    const [a, b, c, size] = [1, 2, 3, 4].map((k) => scatter(i, k))
+    const sway = Math.sin(turn(time * (motion === 'rise' ? 0.32 : 0.16) + b) * Math.PI * 2)
+    if (motion === 'fall') return { x: round(c * 480 + sway * 10), y: round(turn(a + (time * (18 + b * 26)) / 520) * 520 - 20), r: round(2 + size * 3), alpha: 18 / 32 }
+    if (motion === 'burst') {
+      const p = turn(time * (0.5 + a * 0.7) + b), angle = c * Math.PI * 2
+      return { x: round(cx + Math.cos(angle) * p * 300), y: round(cy + Math.sin(angle) * p * 300), r: round(3 + size * 5), alpha: round((1 - p) * 32) / 32 }
+    }
+    const p = turn(time * (0.08 + a * 0.12) + b), y = 480 - p * (480 - surface - 16)
+    return { x: round(60 + c * 360 + sway * 6), y: round(y), r: round(3 + size * 5), alpha: y > surface + 18 + wave ? 22 / 32 : 0 }
+  })
+}
+
+/** Height of the front and rear surface of a liquid at each column. */
+export function surfacesAt(level: number, wave: number, time: number): { front: Float32Array; rear: Float32Array } {
+  const front = new Float32Array(480), rear = new Float32Array(480)
+  for (let x = 0; x < 480; x++) {
+    const shared = level + Math.sin(-time * 1.3 + x * 0.035) * wave * 0.45
+    front[x] = shared + Math.sin(time * 2.1 + 1 + x * 0.018) * wave
+    rear[x] = shared + (Math.sin(-time * 1.6 + x * 0.018) - 1) * wave
+  }
+  return { front, rear }
+}
+
+export const flashOn = (flash: number | undefined, time: number): boolean => !flash || turn(time * flash) < 0.75
+
+/** The frame of a sprite, by the reading or by the time. */
+export function frameAt(p: { art: Art; fps?: number; through?: { from: number; to: number } }, v: number, time: number): number {
+  if (p.through) return Math.min(p.art.frames - 1, Math.max(0, Math.floor(((v - p.through.from) / (p.through.to - p.through.from)) * p.art.frames)))
+  return Math.floor(time * (p.fps ?? 0)) % p.art.frames
+}

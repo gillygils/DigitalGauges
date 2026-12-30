@@ -8,6 +8,7 @@ import { activeReadings, defaultScene, type Scene, type Theme } from '../gauge/s
 import type { SourceId } from '../gauge/sources.ts'
 import type { Owned } from '../link/owned.ts'
 import { SENSOR_SOURCES, addSensor, emptySetup, sameSetup, setupTooBig, unpackSetup, type CarSetup } from '../sensors/setup.ts'
+import { AnimatedSettings } from './AnimatedSettings.tsx'
 import { ConnectSheet } from './Connect.tsx'
 import { FacesPage } from './FacesPage.tsx'
 import { GaugePage, type SetupState } from './GaugePage.tsx'
@@ -36,6 +37,8 @@ const TABS: { id: Tab; name: string }[] = [{ id: 'faces', name: 'Faces' }, { id:
 
 /** A face just picked from the gallery. It is only kept if something is done with it. */
 interface Fresh { id: string; name: string; scene: Scene; from: string; nameFor: (s: SourceId) => string; source: SourceId }
+/** Fuel level can have a sensor, but most cars give it over OBD2. */
+const needsSensor = (s: SourceId) => SENSOR_SOURCES.includes(s) && s !== 'fuel_level'
 /** The face the first setup starts from. */
 const FIRST = 'classic/black'
 
@@ -294,6 +297,8 @@ export function App() {
   const view: TourView = { scene, source: use, swept: swept ? swept[1] - swept[0] : 0, connected: !!info, showing: upload === 'showing', uploading: sending || (start === 'sensors' && busy),
     setupSaved: !!info && !noSetup && setupState.same, obd: mySetup?.car === 'obd' }
   const sweep = (v: number) => setSwept((s) => (s ? [Math.min(s[0], v), Math.max(s[1], v)] : [v, v]))
+  const thisFace = <ThisFace key={id} face={current} image={image} onRename={rename} onKept={faces.keptInFile} attempt={attempt} onDelete={deleteFace}
+            onCopy={() => attempt(() => { const d = faces.add([current]); setFresh(null); pickPart(null, 0); window.scrollTo(0, 0); return `Made a copy. You are now changing "${d.name}".` })} />
   /** The setup's own screens cover everything else. */
   const cover = start && !touring
 
@@ -301,7 +306,7 @@ export function App() {
     onUse={(s) => { setUse(s); setTab('faces'); setLookSeen(false); go('look') }}
     done={{ source: use, sent: !!info && upload === 'showing', sensors: view.setupSaved, onSensors: () => {
       if (!here) return go('done')
-      if (SENSOR_SOURCES.includes(use)) gauge.setSetup(here.id, (all) => addSensor(all, use))
+      if (needsSensor(use)) gauge.setSetup(here.id, (all) => addSensor(all, use))
       setTab('gauge')
       setSwept(null)
       openSensors(here.id)
@@ -339,11 +344,9 @@ export function App() {
       {editing ? <main>
         <Stage scene={scene} image={image} theme={theme} onTheme={setTheme} selected={selected} onSelect={setPicked}
           part={part} onPart={pickPart} edit={edit} onSim={start === 'edit' ? sweep : undefined} />
-        <Settings scene={scene} image={image} theme={theme} edit={edit} selected={selected} onSelect={setPicked}
-          part={part} onPart={pickPart} warnings={warnings}>
-          <ThisFace key={id} face={current} image={image} onRename={rename} onKept={faces.keptInFile} attempt={attempt} onDelete={deleteFace}
-            onCopy={() => attempt(() => { const d = faces.add([current]); setFresh(null); pickPart(null, 0); window.scrollTo(0, 0); return `Made a copy. You are now changing "${d.name}".` })} />
-        </Settings>
+        {scene.kind === 'animated' ? <AnimatedSettings scene={scene} theme={theme} edit={edit} warnings={warnings}>{thisFace}</AnimatedSettings>
+          : <Settings scene={scene} image={image} theme={theme} edit={edit} selected={selected} onSelect={setPicked}
+          part={part} onPart={pickPart} warnings={warnings}>{thisFace}</Settings>}
         <UploadBar connected={!!info} name={here?.name} state={upload} busy={busy} sending={sending} progress={gauge.progress} onUpload={() => show(current)} />
         {start === 'edit' && <Tour canLeave={again} resetSweep={() => setSwept(null)} onEnd={tourEnd}
           steps={EDIT_STEPS} view={view} />}
@@ -352,7 +355,7 @@ export function App() {
           <Sensors key={mine.id} name={mine.name} setup={mine.setup ?? emptySetup()} setSetup={(make: (s: CarSetup) => CarSetup) => gauge.setSetup(mine.id, make)} saved={gauge.listSaved}
             focus={start === 'sensors' ? use : undefined} onTry={start === 'sensors' ? sweep : undefined} />
           <SaveBar here={here?.id === mine.id} name={mine.name} saved={setupState.same} busy={busy} sending={busy && here?.id === mine.id} blocked={setupTooBig(mine.setup ?? emptySetup())} onSave={() => saveSensors(mine)} />
-          {start === 'sensors' && <Tour steps={SENSOR_SOURCES.includes(use) ? SENSOR_STEPS : OBD_STEPS} view={view} canLeave={again} resetSweep={() => setSwept(null)}
+          {start === 'sensors' && <Tour steps={needsSensor(use) ? SENSOR_STEPS : OBD_STEPS} view={view} canLeave={again} resetSweep={() => setSwept(null)}
             onEnd={(finished) => (finished ? go('done') : leaveStart())} />}
         </>
         : inside?.kind === 'gauge' && mine ? <GaugePage gauge={gauge} mine={mine} setupState={setupState} onSensors={() => openSensors(mine.id)}

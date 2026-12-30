@@ -14,6 +14,7 @@ test('every gallery face opens, fits and can be sent, for every reading', () => 
     const scene = f.build(s.id), name = `${c.id} ${f.id} ${s.id}`
     assert.deepEqual(parseScene(JSON.stringify(scene)), scene, name)
     assert.equal(faceProblem(scene), null, name)
+    if (scene.kind === 'animated') continue // Its parts are placed by the animation.
     const face = unlock(scene)
     for (const p of placementProblems(face, buildLayout({ ...scene, kind: 'custom', custom: face }))) found.push(`${name}: ${p}`)
   }

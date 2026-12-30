@@ -63,7 +63,7 @@ test('points must be usable by the gauge', () => {
 
 test('sensors get their own inputs, and only the battery gets the battery input', () => {
   const s = all()
-  assert.equal(new Set(s.sensors.map((x) => x.input)).size, 5)
+  assert.equal(new Set(s.sensors.map((x) => x.input)).size, 6)
   assert.equal(s.sensors.find((x) => x.source === 'battery')!.divider, 5.7)
   assert.ok(!freeInputs(emptySetup(), 'boost').some((i) => i === 4 || i === 5))
   assert.deepEqual(freeInputs(emptySetup(), 'battery'), [4])

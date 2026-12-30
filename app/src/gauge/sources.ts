@@ -3,7 +3,7 @@
 
 export type SourceId =
   | 'speed' | 'rpm' | 'coolant_temp' | 'boost'
-  | 'lambda' | 'fuel_pressure' | 'oil_pressure' | 'battery'
+  | 'lambda' | 'fuel_pressure' | 'oil_pressure' | 'battery' | 'fuel_level'
 
 export interface Unit {
   id: string
@@ -61,6 +61,9 @@ export const SOURCES: Source[] = [
     ] },
   { id: 'battery', name: 'Battery voltage', label: 'BATTERY', warnHigh: 15, warnLow: 11.8,
     units: [{ id: 'v', label: 'VOLTS', scale: 1, offset: 0, decimals: 1, min: 8, max: 16, step: 1 }] },
+  // "TANK", because fuel pressure is already called "FUEL" on a gauge.
+  { id: 'fuel_level', name: 'Fuel level', label: 'TANK', warnHigh: null, warnLow: 12,
+    units: [{ id: 'percent', label: '%', scale: 1, offset: 0, decimals: 0, min: 0, max: 100, step: 20 }] },
 ]
 
 export const getSource = (id: SourceId): Source => SOURCES.find((s) => s.id === id)!

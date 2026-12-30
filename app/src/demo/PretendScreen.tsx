@@ -37,7 +37,7 @@ export function PretendScreen({ g }: { g: PretendGauge }) {
       last = now
       const values = readings.map((r, i) => (hasReading(g, r) ? r.min + (r.max - r.min) * (0.5 - 0.5 * Math.cos(now / 1900 + i)) : null))
       alerts = readings.map((r, i) => nextAlerts(alerts[i], values[i], r))
-      painter.paint(ctx, values.map((v, i) => ({ shown: v ?? readings[i].min, value: v, alerts: alerts[i] })))
+      painter.paint(ctx, values.map((v, i) => ({ shown: v ?? readings[i].min, value: v, alerts: alerts[i] })), now / 1000)
     }
     raf = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(raf)

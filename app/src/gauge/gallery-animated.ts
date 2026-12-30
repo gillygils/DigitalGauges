@@ -1,0 +1,200 @@
+// The animated faces. First versions, drawn like the mockup in
+// firmware/tools/animated_mockup.html. The types and rules are in animation.ts.
+import type { Animation, Art, Pair } from './animation.ts'
+import type { Palette } from './scene.ts'
+
+type Ctx = CanvasRenderingContext2D
+const palette = (face: string, number: string, warn: string): Palette => ({ face, marks: '#FFFFFF', live: '#FF7A00', number, warn })
+/** Steady made-up numbers from 0 to 1. */
+const R = (i: number, k: number) => { const v = Math.sin(i * 127.1 + k * 311.7) * 43758.5; return v - Math.floor(v) }
+
+// ---- Coolant temperature ----
+
+function flake(x: Ctx, cx: number, cy: number, r: number, turn: number, color: string, melt: number) {
+  x.translate(cx, cy)
+  x.rotate(turn)
+  x.strokeStyle = color
+  x.lineCap = 'round'
+  x.lineWidth = 13 + melt * 10
+  for (let i = 0; i < 6; i++) {
+    x.rotate(Math.PI / 3)
+    x.beginPath()
+    x.moveTo(0, 0)
+    x.lineTo(r, 0)
+    for (const [p, l] of [[0.45, 0.3], [0.72, 0.24]]) {
+      const q = l * (1 - melt * 0.8)
+      for (const side of [1, -1]) { x.moveTo(r * p, 0); x.lineTo(r * (p + q * 0.6), r * q * side) }
+    }
+    x.stroke()
+  }
+}
+function tongue(x: Ctx, cx: number, y0: number, w: number, h: number, t: number, s: number) {
+  const left: [number, number][] = [], right: [number, number][] = []
+  for (let i = 0; i <= 24; i++) {
+    const u = i / 24
+    const half = Math.max(0, w * Math.sin(Math.PI * (u * 0.93 + 0.07) ** 0.55) * (1 - u * 0.25) + w * 0.05 * Math.sin(t * 7 + u * 9 + s) * u)
+    const sway = (Math.sin(t * 3.1 + u * 3.5 + s) * 0.22 + Math.sin(t * 5.3 + u * 6 + s * 2) * 0.09) * w * u * 1.6
+    left.push([cx + sway - half, y0 - h * u])
+    right.push([cx + sway + half, y0 - h * u])
+  }
+  x.beginPath()
+  for (const p of [...left, ...right.reverse()]) x.lineTo(...p)
+  x.closePath()
+  x.fill()
+}
+function fire(x: Ctx, cx: number, y: number, s: number, t: number) {
+  for (const [c, k] of [['#E8260C', 1], ['#FF7A00', 0.74], ['#FFC81E', 0.5], ['#FFF3B0', 0.26]] as const) {
+    x.fillStyle = c
+    tongue(x, cx - 58 * s, y, 50 * s * k, (150 + 18 * Math.sin(t * 4.1)) * s * k, t, 1)
+    tongue(x, cx + 58 * s, y, 50 * s * k, (165 + 18 * Math.sin(t * 3.7 + 2)) * s * k, t, 3)
+    tongue(x, cx, y, 78 * s * k, (262 + 14 * Math.sin(t * 5)) * s * k, t, 5)
+    x.beginPath()
+    x.ellipse(cx, y - 2 * s, 100 * s * k, 34 * s * k, 0, 0, 7)
+    x.fill()
+  }
+}
+const FIRE: Pair[] = [['#E8260C', '#8A1808'], ['#FF7A00', '#A04A00'], ['#FFC81E', '#A87C10'], ['#FFF3B0', '#A89468']]
+const flat = (day: string, night: string): Art => ({ w: 480, h: 480, frames: 1, scale: 1, solid: true, colors: [[day, night]], draw: (x) => { x.fillStyle = day; x.fillRect(0, 0, 480, 480) } })
+
+const cold = flat('#041A3A', '#020C1C'), hot = flat('#460600', '#280300')
+const snowflake: Art = { w: 120, h: 120, frames: 12, scale: 2, colors: [['#BEE8FF', '#5A7A98']], draw: (x, f) => flake(x, 120, 120, 104, (f * Math.PI) / 36, '#BEE8FF', 0) }
+const melting: Art = { w: 120, h: 160, frames: 8, scale: 2,
+  colors: [['#BEE8FF', '#5A7A98'], ['#A0D8FF', '#4C7090'], ['#82CCFF', '#406688'], ['#64BCFF', '#345C80'], ['#58B4FF', '#2C5478']],
+  draw: (x, f) => {
+    const m = (f + 0.5) / 8
+    x.save()
+    flake(x, 120, 120, 104 * (0.2 + 0.8 * (1 - m * m)), 0.3, `rgb(${190 - 120 * m},${232 - 72 * m},255)`, m)
+    x.restore()
+    x.fillStyle = '#58B4FF'
+    for (let i = 0; i < 4; i++) { x.beginPath(); x.arc(70 + i * 34, 190 + ((i * 37 + f * 43) % 90), 8, 0, 7); x.fill() }
+  } }
+const flame: Art = { w: 80, h: 100, frames: 8, scale: 1, colors: FIRE, draw: (x, f) => fire(x, 40, 90, 0.33, f / 12) }
+const campfire: Art = { w: 120, h: 142, frames: 12, scale: 2, colors: FIRE, draw: (x, f) => fire(x, 120, 262, 0.9, f / 12) }
+const blaze: Art = { w: 120, h: 120, frames: 8, scale: 4, colors: [...FIRE, ['#B81400', '#640A00'], ['#FF5A00', '#983400']], draw: (x, f) => {
+  const t = f / 10
+  for (let i = 0; i < 9; i++) { x.fillStyle = i % 2 ? '#B81400' : '#E8260C'; tongue(x, i * 60, 500, 62, 260 + R(i, 6) * 190, t * 1.5, i * 1.7) }
+  for (let i = 0; i < 8; i++) { x.fillStyle = i % 2 ? '#FF5A00' : '#FF7A00'; tongue(x, 30 + i * 60, 500, 44, 150 + R(i, 8) * 150, t * 1.7, i * 2.3) }
+  fire(x, 240, 338, 1.3, t * 1.8)
+} }
+
+const thaw: Animation = {
+  id: 'thaw', name: 'Snow to Fire', about: 'A snowflake melts into a campfire as the engine warms up, and the screen burns when it is too hot.',
+  source: 'coolant_temp', font: 'Barlow Condensed', still: 95, gap: 1.2, range: [5, 135],
+  colors: { day: palette('#000000', '#FFFFFF', '#FF3B30'), night: palette('#000000', '#E0A080', '#FF5A1E') },
+  stages: [{ name: 'Cold' }, { name: 'Melting', from: 41 }, { name: 'Small flame', from: 77 }, { name: 'Ready', from: 86 }, { name: 'Too hot', from: 111 }],
+  build: ({ stage, start }) => [
+    { type: 'backdrop', art: cold, show: stage(0) },
+    { type: 'backdrop', art: hot, show: stage(4) },
+    { type: 'particles', motion: 'fall', count: 16, color: ['#BFE6FF', '#5A7A98'], show: stage(0) },
+    { type: 'sprite', art: snowflake, x: 120, y: 70, fps: 6, show: stage(0) },
+    { type: 'sprite', art: melting, x: 120, y: 70, through: { from: start(1), to: start(2) }, show: stage(1) },
+    { type: 'sprite', art: flame, x: 200, y: 226, fps: 12, show: stage(2) },
+    { type: 'sprite', art: campfire, x: 120, y: 50, fps: 12, show: stage(3) },
+    { type: 'sprite', art: blaze, x: 0, y: 0, fps: 10, show: stage(4) },
+    { type: 'particles', motion: 'burst', count: 24, color: ['#FFC81E', '#A87C10'], show: stage(4) },
+    { type: 'number', x: 240, y: 392, size: 112, outline: 10 },
+    { type: 'label', text: 'COLD', x: 240, y: 452, size: 28, color: ['#9CC8E8', '#54708A'], show: stage(0) },
+    { type: 'label', text: 'WARMING UP', x: 240, y: 452, size: 28, color: ['#9CC8E8', '#54708A'], show: stage(1, 2) },
+    { type: 'label', text: 'READY', x: 240, y: 452, size: 28, color: ['#FFC81E', '#A87C10'], show: stage(3) },
+    { type: 'warning', at: 'high', text: 'HIGH', x: 240, y: 64, size: 64, color: ['#FFFFFF', '#FFD0C0'], outline: 8, flash: 2 },
+    { type: 'nodata', text: 'NO DATA', x: 240, y: 240, size: 60, color: ['#FF3B30', '#FF5A1E'] },
+  ],
+}
+
+// ---- Fuel level ----
+
+function limb(x: Ctx, px: number, py: number, a: number, b: number, l1: number, l2: number, w: number, c: string): [number, number] {
+  const kx = px + Math.sin(a) * l1, ky = py + Math.cos(a) * l1, ex = kx + Math.sin(b) * l2, ey = ky + Math.cos(b) * l2
+  x.strokeStyle = c
+  x.lineWidth = w
+  x.lineCap = x.lineJoin = 'round'
+  x.beginPath()
+  x.moveTo(px, py)
+  x.lineTo(kx, ky)
+  x.lineTo(ex, ey)
+  x.stroke()
+  return [ex, ey]
+}
+function runner(x: Ctx, px: number, py: number, p: number) {
+  const hip = py - 54 - Math.abs(Math.sin(p)) * 6, sx = px + 9, sy = hip - 40
+  const leg = (q: number, c: string) => {
+    const a = Math.sin(q) * 0.95, [ex, ey] = limb(x, px, hip, a, a - 0.25 - Math.max(0, Math.cos(q)) * 1.3, 27, 28, 11, c)
+    x.beginPath(); x.moveTo(ex, ey); x.lineTo(ex + 9, ey); x.strokeStyle = '#F4F4F0'; x.stroke()
+  }
+  limb(x, sx, sy, Math.sin(p), Math.sin(p) + 1.3, 19, 18, 8, '#C98A5A')
+  leg(p + Math.PI, '#1D2C54')
+  x.strokeStyle = '#F4F4F0'; x.lineWidth = 20; x.lineCap = 'round'
+  x.beginPath(); x.moveTo(px, hip - 6); x.lineTo(sx, sy + 4); x.stroke()
+  leg(p, '#2C4380')
+  x.fillStyle = '#E0A070'; x.beginPath(); x.arc(sx + 7, sy - 20, 13, 0, 7); x.fill()
+  x.fillStyle = '#3A2010'; x.beginPath(); x.arc(sx + 4, sy - 24, 13, 2.6, 6.1); x.fill()
+  const swing = Math.sin(p + Math.PI) * 0.45, hand = limb(x, sx, sy + 3, swing, swing + 0.2, 20, 18, 8, '#E0A070')
+  x.translate(...hand)
+  x.rotate(-swing * 0.6)
+  x.fillStyle = '#8C0E0A'; x.fillRect(-9, -3, 18, 7)
+  x.fillStyle = '#E8241A'; x.beginPath(); x.roundRect(-17, 3, 34, 34, 5); x.fill()
+  x.strokeStyle = '#8C0E0A'; x.lineWidth = 3
+  x.beginPath(); x.moveTo(-10, 11); x.lineTo(10, 29); x.moveTo(10, 11); x.lineTo(-10, 29); x.stroke()
+  x.strokeStyle = '#FFC81E'; x.lineWidth = 6; x.beginPath(); x.moveTo(14, 4); x.lineTo(23, -6); x.stroke()
+}
+function car(x: Ctx, cx: number, y: number) {
+  x.fillStyle = '#1E9AA8'
+  x.beginPath(); x.moveTo(cx - 88, y - 14); x.lineTo(cx - 88, y - 42); x.quadraticCurveTo(cx - 86, y - 50, cx - 56, y - 52); x.lineTo(cx - 34, y - 82); x.lineTo(cx + 22, y - 82)
+  x.lineTo(cx + 48, y - 52); x.quadraticCurveTo(cx + 88, y - 48, cx + 88, y - 34); x.lineTo(cx + 88, y - 14); x.closePath(); x.fill()
+  x.fillStyle = '#0C3A48'
+  x.beginPath(); x.moveTo(cx - 44, y - 53); x.lineTo(cx - 28, y - 74); x.lineTo(cx - 8, y - 74); x.lineTo(cx - 8, y - 53)
+  x.moveTo(cx, y - 53); x.lineTo(cx, y - 74); x.lineTo(cx + 18, y - 74); x.lineTo(cx + 34, y - 53); x.fill()
+  for (const w of [-52, 52]) {
+    x.fillStyle = '#101014'; x.beginPath(); x.arc(cx + w, y - 14, 18, 0, 7); x.fill()
+    x.fillStyle = '#C8CCD0'; x.beginPath(); x.arc(cx + w, y - 14, 8, 0, 7); x.fill()
+  }
+}
+const desert: Art = { w: 480, h: 480, frames: 1, scale: 1, solid: true,
+  colors: [['#4A1C50', '#1A0A1E'], ['#8E2C50', '#34101E'], ['#D4503C', '#501E16'], ['#F58A34', '#603412'], ['#FFD860', '#8A7432'], ['#8A3428', '#34140E'], ['#D98A48', '#4C3018'], ['#2C5A34', '#102214'],
+    ['#38343C', '#141216'], ['#F2E4C0', '#6A6452'], ['#FFC81E', '#806410'], ['#B06A34', '#3E2412'], ['#1E9AA8', '#0E444A'], ['#0C3A48', '#04161C'], ['#101014', '#060608'], ['#C8CCD0', '#585A5C']],
+  draw: (x) => {
+    for (const [c, y] of [['#4A1C50', 0], ['#8E2C50', 90], ['#D4503C', 165], ['#F58A34', 225]] as const) { x.fillStyle = c; x.fillRect(0, y, 480, 480) }
+    x.fillStyle = '#FFD860'; x.beginPath(); x.arc(150, 282, 44, 0, 7); x.fill()
+    x.fillStyle = '#8A3428'
+    x.beginPath(); x.moveTo(0, 290); x.lineTo(0, 250); x.lineTo(62, 250); x.lineTo(84, 290); x.moveTo(288, 290); x.lineTo(306, 232); x.lineTo(380, 232); x.lineTo(392, 256); x.lineTo(440, 256); x.lineTo(456, 290); x.fill()
+    x.fillStyle = '#D98A48'; x.fillRect(0, 288, 480, 200)
+    x.strokeStyle = '#2C5A34'; x.lineCap = x.lineJoin = 'round'; x.lineWidth = 13
+    x.beginPath(); x.moveTo(236, 318); x.lineTo(236, 250); x.moveTo(236, 292); x.lineTo(214, 292); x.lineTo(214, 270); x.moveTo(236, 282); x.lineTo(257, 282); x.lineTo(257, 262); x.stroke()
+    x.fillStyle = '#38343C'; x.fillRect(0, 352, 480, 76)
+    x.fillStyle = '#F2E4C0'; x.fillRect(0, 354, 480, 4)
+    x.fillStyle = '#FFC81E'; for (let i = 0; i < 7; i++) x.fillRect(8 + i * 76, 404, 44, 6)
+    x.fillStyle = '#B06A34'; x.fillRect(0, 428, 480, 60)
+    car(x, 352, 368)
+  } }
+const running: Art = { w: 110, h: 144, frames: 8, scale: 1,
+  colors: [['#C98A5A', '#5E402A'], ['#F4F4F0', '#74746E'], ['#1D2C54', '#0C1226'], ['#2C4380', '#141E3A'], ['#E0A070', '#6A4A34'], ['#3A2010', '#1A0E06'], ['#8C0E0A', '#420604'], ['#E8241A', '#6E100C'], ['#FFC81E', '#806410']],
+  draw: (x, f) => runner(x, 50, 140, (f * Math.PI) / 4) }
+const blinkers: Art = { w: 190, h: 28, frames: 2, scale: 1, colors: [['#E08820', '#7A480E'], ['#FFE070', '#A08C44'], ['#7A3A08', '#341804']], draw: (x, f) => {
+  for (const w of [0, 164]) {
+    if (!f) { x.fillStyle = '#E08820'; x.beginPath(); x.arc(w + 13, 14, 12, 0, 7); x.fill() }
+    x.fillStyle = f ? '#7A3A08' : '#FFE070'
+    x.fillRect(w + 10, 8, 7, 12)
+  }
+} }
+
+const tank: Animation = {
+  id: 'tank', name: 'Fuel Tank', about: 'The screen is the tank. Nearly empty, someone has a long walk ahead.',
+  source: 'fuel_level', font: 'Barlow Condensed', still: 62, gap: 0.5, range: [0, 100],
+  colors: { day: palette('#0A0A0C', '#FFFFFF', '#FF3B30'), night: palette('#0A0A0C', '#E0A080', '#FF5A1E') },
+  stages: [{ name: 'Out of gas' }, { name: 'Tank', from: 5 }],
+  build: ({ stage }) => [
+    { type: 'backdrop', art: desert, show: stage(0) },
+    { type: 'fill', top: 10, bottom: 470, wave: 9, bubbles: 14, color: ['#F09A10', '#8A5004'], warn: ['#D42A1C', '#8A1008'], show: stage(1) },
+    { type: 'sprite', art: blinkers, x: 254, y: 319, fps: 2, show: stage(0) },
+    { type: 'sprite', art: running, x: -10, y: 256, fps: 12, travel: { x: 166, y: 256, seconds: 8 }, show: stage(0) },
+    { type: 'number', x: 240, y: 240, size: 170, outline: 10, show: stage(1) },
+    { type: 'number', x: 240, y: 100, size: 118, outline: 9, show: stage(0) },
+    { type: 'label', text: 'FUEL', x: 240, y: 128, size: 40, color: ['#FFFFFF', '#E0A080'], outline: 6, show: stage(1) },
+    { type: 'warning', at: 'low', text: 'LOW', x: 240, y: 356, size: 56, color: ['#FFFFFF', '#FFD0C0'], outline: 7, flash: 2, show: stage(1) },
+    { type: 'label', text: 'EMPTY', x: 240, y: 184, size: 44, color: ['#FFFFFF', '#FFD0C0'], outline: 6, flash: 2, show: { to: 0.5, gap: 0.5 } },
+    { type: 'nodata', text: 'NO DATA', x: 240, y: 240, size: 60, color: ['#FF3B30', '#FF5A1E'] },
+  ],
+}
+
+export const ANIMATIONS: Animation[] = [thaw, tank]
+export const getAnimation = (id: string): Animation | undefined => ANIMATIONS.find((a) => a.id === id)
