@@ -216,12 +216,12 @@ var zonesOf = (s) => [
   ...s.warnLow !== null ? [{ from: s.min, to: s.warnLow }] : []
 ];
 var rangesFor = (s, part) => s.bands?.list.length && (part === "bar" ? s.bands.bar !== "off" : s.bands[part]) ? s.bands.list : void 0;
-var strip = (s, at, center, r0, r1) => [...rangesFor(s, "strip") ?? []].reverse().flatMap((x) => {
+var strip = (s, at2, center, r0, r1) => [...rangesFor(s, "strip") ?? []].reverse().flatMap((x) => {
   const { from, to } = reach(x, s);
-  const [a, b] = [at(from), at(to)];
+  const [a, b] = [at2(from), at2(to)];
   return a === b ? [] : [{ type: "arc", center, r0, r1, from: a, to: b, color: "marks", own: x.color }];
 });
-var fitText = (text, font, max, width) => Math.max(12, Math.min(max, Math.floor(width / (Math.max(1, text.length) * getFont(font).capital))));
+var fitText = (text, font2, max, width) => Math.max(12, Math.min(max, Math.floor(width / (Math.max(1, text.length) * getFont(font2).capital))));
 var between = (r, small, full) => small + (full - small) * (r - 94) / (235 - 94);
 var NEEDLES = [[78, 14, 9, 3, 10], [188, 34, 13, 4, 24], [200, 42, 15, 4, 28]];
 function needleShape(length) {
@@ -234,13 +234,13 @@ function dialParts(it, s) {
   const statics = [];
   const { r, start, sweep } = it;
   const center = [it.x, it.y];
-  const font = wordsFont(it.font);
+  const font2 = wordsFont(it.font);
   const zones = zonesOf(s);
-  const at = (v) => valueToAngle(v, s.min, s.max, start, sweep);
+  const at2 = (v) => valueToAngle(v, s.min, s.max, start, sweep);
   const color = (v) => zones.some((z) => v >= z.from && v <= z.to) ? "warn" : "marks";
   const outer = r - between(r, 6, 11);
-  if (it.zones) for (const z of zones) statics.push({ type: "arc", center, r0: outer, r1: r, from: at(z.from), to: at(z.to), color: "warn" });
-  if (it.zones) statics.push(...strip(s, at, center, outer, r));
+  if (it.zones) for (const z of zones) statics.push({ type: "arc", center, r0: outer, r1: r, from: at2(z.from), to: at2(z.to), color: "warn" });
+  if (it.zones) statics.push(...strip(s, at2, center, outer, r));
   const majors = ticks(s.min, s.max, s.step);
   const small = s.step / it.minor;
   const inner = outer - between(r, 13, 30);
@@ -251,7 +251,7 @@ function dialParts(it, s) {
       center,
       r0: isMajor ? inner : outer - between(r, 7, 16),
       r1: outer,
-      angle: at(v),
+      angle: at2(v),
       width: isMajor ? between(r, 4, 6) : 2,
       color: color(v)
     });
@@ -260,11 +260,11 @@ function dialParts(it, s) {
     const divide = getUnit(getSource(s.source), s.unit).divideLabels ?? 1;
     const text = (v) => String(Number((v / divide).toFixed(3)));
     const size = it.labelSize;
-    const longest = Math.max(...majors.map((v) => text(v).length)) * size * getFont(font).digit;
+    const longest = Math.max(...majors.map((v) => text(v).length)) * size * getFont(font2).digit;
     majors.filter((_, i) => i % it.labelEvery === 0).forEach((v) => {
       const t = text(v);
-      const [x, y] = polar(at(v), inner - between(r, 2, 4) - size * between(r, 0.4, 0.45) - between(r, textWidth(t, size, font) * 0.25, longest * 0.235), center);
-      statics.push({ type: "text", id: `label ${t}`, text: t, x, y, size, color: color(v), font });
+      const [x, y] = polar(at2(v), inner - between(r, 2, 4) - size * between(r, 0.4, 0.45) - between(r, textWidth(t, size, font2) * 0.25, longest * 0.235), center);
+      statics.push({ type: "text", id: `label ${t}`, text: t, x, y, size, color: color(v), font: font2 });
     });
   }
   return { statics, live: it.needle ? [{ type: "needle", reading: it.reading, own: it.own, ranges: rangesFor(s, "needle"), center, min: s.min, max: s.max, start, sweep, ...needleShape(it.needle) }] : [] };
@@ -277,21 +277,21 @@ function barParts(it, s) {
   const pieces = (deg, gap) => ({ segments: Math.round(Math.abs(sweep) / deg), gap });
   const looks = { segments: pieces(9, 2), fine: pieces(3.4, 1.7), marker: { marker: 7 } };
   const look2 = looks[it.look];
-  const at = (v) => valueToAngle(v, s.min, s.max, start, sweep);
+  const at2 = (v) => valueToAngle(v, s.min, s.max, start, sweep);
   const zones = zonesOf(s);
   const ranges = rangesFor(s, "bar");
   const style = ranges ? { place: "bands", whole: "whole", fade: "fade", off: s.warnBar }[s.bands.bar] : s.warnBar;
   return {
     statics: [
       { type: "arc", center, r0, r1, from: start, to: start + sweep, color: "marks", alpha: 0.16, look: it.look === "marker" ? void 0 : look2 },
-      ...zones.map((z) => ({ type: "arc", center, r0: Math.max(0, r0 - 9), r1: Math.max(1, r0 - 4), from: at(z.from), to: at(z.to), color: "warn" })),
-      ...strip(s, at, center, Math.max(0, r0 - 9), Math.max(1, r0 - 4)),
+      ...zones.map((z) => ({ type: "arc", center, r0: Math.max(0, r0 - 9), r1: Math.max(1, r0 - 4), from: at2(z.from), to: at2(z.to), color: "warn" })),
+      ...strip(s, at2, center, Math.max(0, r0 - 9), Math.max(1, r0 - 4)),
       ...(it.marks ? ticks(s.min, s.max, s.step) : []).map((v) => ({
         type: "tick",
         center,
         r0: Math.max(0, r0 - 18),
         r1: Math.max(1, r0 - 5),
-        angle: at(v),
+        angle: at2(v),
         width: 3,
         color: zones.some((z) => v >= z.from && v <= z.to) ? "warn" : "marks"
       }))
@@ -326,18 +326,18 @@ function wordsText(it, readings, items) {
   return unit.divideLabels && !labeled ? "RPM" : unit.label;
 }
 function itemParts(it, readings, items) {
-  const { reading: reading2, x, y, own } = it;
+  const { reading: reading2, x, y, own: own2 } = it;
   const s = readings[reading2];
   if (it.type === "dial") return dialParts(it, s);
   if (it.type === "bar") return barParts(it, s);
   if (it.type === "line") {
     const [[x0, y0], [x1, y1]] = [180, 0].map((turn) => polar(it.angle + turn, it.length / 2, [x, y]));
-    return { statics: [{ type: "line", x0, y0, x1, y1, width: it.width, color: "marks", alpha: own ? 1 : 0.35, own }], live: [] };
+    return { statics: [{ type: "line", x0, y0, x1, y1, width: it.width, color: "marks", alpha: own2 ? 1 : 0.35, own: own2 }], live: [] };
   }
   if (it.type === "number") return { statics: [], live: [
-    { type: "number", reading: reading2, own, ranges: s.fixedNumber ? void 0 : rangesFor(s, "number"), fixed: s.fixedNumber, min: s.min, max: s.max, x, y, font: it.font, size: it.size, decimals: s.decimals, maxChars: widest({ ...s, font: it.font }).length }
+    { type: "number", reading: reading2, own: own2, ranges: s.fixedNumber ? void 0 : rangesFor(s, "number"), fixed: s.fixedNumber, min: s.min, max: s.max, x, y, font: it.font, size: it.size, decimals: s.decimals, maxChars: widest({ ...s, font: it.font }).length }
   ] };
-  const font = wordsFont(it.font);
+  const font2 = wordsFont(it.font);
   if (it.type === "words") {
     const text = wordsText(it, readings, items);
     const edge = it.show === "min" ? s.min : it.show === "max" ? s.max : null;
@@ -350,21 +350,21 @@ function itemParts(it, readings, items) {
       y,
       size: it.size,
       color: warn2 ? "warn" : "marks",
-      font,
-      own: warn2 ? null : own
+      font: font2,
+      own: warn2 ? null : own2
     }] : [], live: [] };
   }
   const live = [];
-  if (s.warnHigh !== null) live.push({ type: "alert", reading: reading2, x, y, size: it.size, font, text: "HIGH", above: s.warnHigh });
-  if (s.warnLow !== null) live.push({ type: "alert", reading: reading2, x, y, size: it.size, font, text: "LOW", below: s.warnLow });
-  if (it.lost) live.push({ type: "nodata", reading: reading2, x, y, size: it.lostSize, text: it.lost, font });
+  if (s.warnHigh !== null) live.push({ type: "alert", reading: reading2, x, y, size: it.size, font: font2, text: "HIGH", above: s.warnHigh });
+  if (s.warnLow !== null) live.push({ type: "alert", reading: reading2, x, y, size: it.size, font: font2, text: "LOW", below: s.warnLow });
+  if (it.lost) live.push({ type: "nodata", reading: reading2, x, y, size: it.lostSize, text: it.lost, font: font2 });
   return { statics: [], live };
 }
 function buildLayout(scene) {
   const readings = activeReadings(scene);
   const items = sceneItems(scene);
-  const parts = items.map((it) => itemParts(it, readings, items));
-  return { statics: parts.flatMap((p) => p.statics), live: parts.flatMap((p) => p.live) };
+  const parts2 = items.map((it) => itemParts(it, readings, items));
+  return { statics: parts2.flatMap((p) => p.statics), live: parts2.flatMap((p) => p.live) };
 }
 var sceneItems = (scene) => {
   if (scene.kind === "custom") return scene.custom?.items ?? [];
@@ -376,8 +376,8 @@ function smallDial(s, reading2, style) {
   const unit = getUnit(getSource(s.source), s.unit);
   const x = C + (reading2 % 2 ? 1 : -1) * DIAL_OFFSET;
   const y = C + (reading2 < 2 ? -1 : 1) * DIAL_OFFSET;
-  const font = wordsFont(s.font);
-  const { capital, digit, minus } = getFont(font);
+  const font2 = wordsFont(s.font);
+  const { capital, digit, minus } = getFont(font2);
   const part = { ...base, reading: reading2, x, y, font: s.font };
   const words = (show, dy, size) => ({ ...part, type: "words", show, text: "", y: y + dy, size });
   const every = Math.ceil((ticks(s.min, s.max, s.step).length - 1) / 4);
@@ -398,18 +398,18 @@ function smallDial(s, reading2, style) {
     const name = [s.label.trim(), unit.divideLabels ? "" : unit.label].filter(Boolean).join(" ");
     return [
       dial,
-      words("both", -45, fitText(name, font, 24, 118)),
+      words("both", -45, fitText(name, font2, 24, 118)),
       { ...part, type: "number", y: y + 64, size: fitNumber(s, 100, 60) },
       { ...part, type: "alert", y: y + 27, size: Math.min(26, Math.round(13.5 / capital)), lost: "", lostSize: 20 }
     ];
   }
   const word = Math.min(24, Math.round(12.5 / capital));
-  const room = Math.min(...dialParts(dial, s).statics.map((p) => p.type === "text" && Math.abs(p.y - (y - 20)) < (word + p.size) * 0.4 ? Math.abs(p.x - x) - textWidth(p.text, p.size, font) / 2 : 100));
+  const room = Math.min(...dialParts(dial, s).statics.map((p) => p.type === "text" && Math.abs(p.y - (y - 20)) < (word + p.size) * 0.4 ? Math.abs(p.x - x) - textWidth(p.text, p.size, font2) / 2 : 100));
   return [
     dial,
-    words("name", 78, fitText(s.label.trim(), font, 24, 84)),
-    words("unit", 56, fitText(unit.label, font, 18, 46)),
-    { ...part, type: "alert", y: y - 20, size: Math.max(12, Math.min(word, Math.floor(room * 2 / (4 * getFont(font).digit)))), lost: "--", lostSize: Math.min(32, Math.round(15 / minus)) }
+    words("name", 78, fitText(s.label.trim(), font2, 24, 84)),
+    words("unit", 56, fitText(unit.label, font2, 18, 46)),
+    { ...part, type: "alert", y: y - 20, size: Math.max(12, Math.min(word, Math.floor(room * 2 / (4 * getFont(font2).digit)))), lost: "--", lostSize: Math.min(32, Math.round(15 / minus)) }
   ];
 }
 function quadItems({ quad, quadStyles }) {
@@ -417,7 +417,7 @@ function quadItems({ quad, quadStyles }) {
   const bars = [[184, 82], [356, -82], [94, 82], [86, -82]];
   quad.forEach((s, reading2) => {
     if (quadStyles[reading2] !== "digital") return items.push(...smallDial(s, reading2, quadStyles[reading2]));
-    const font = wordsFont(s.font);
+    const font2 = wordsFont(s.font);
     const unit = getUnit(getSource(s.source), s.unit);
     const [start, sweep] = bars[reading2];
     const sx = reading2 % 2 ? 1 : -1;
@@ -426,20 +426,20 @@ function quadItems({ quad, quadStyles }) {
     if (s.bar !== "none") items.push({ ...base, type: "bar", reading: reading2, x: C, y: C, r: 234, thick: 20, start, sweep, look: s.bar, marks: false });
     const name = [s.label.trim(), unit.divideLabels ? "" : unit.label].filter(Boolean).join(" ");
     items.push(
-      { ...part, type: "words", show: "both", text: "", x: C + sx * 82, y: C + sy * 119, size: fitText(name, font, 28, 144) },
+      { ...part, type: "words", show: "both", text: "", x: C + sx * 82, y: C + sy * 119, size: fitText(name, font2, 28, 144) },
       { ...part, type: "number", x: C + sx * 92, y: C + sy * 62, size: fitNumber(s, 164, 96) },
-      { ...part, type: "alert", x: C + sx * 48, y: C + sy * 160, size: Math.min(36, Math.round(18.7 / getFont(font).capital)), lost: "", lostSize: 28 }
+      { ...part, type: "alert", x: C + sx * 48, y: C + sy * 160, size: Math.min(36, Math.round(18.7 / getFont(font2).capital)), lost: "", lostSize: 28 }
     );
   });
   return items;
 }
 function singleItems({ single: s, style }) {
-  const font = wordsFont(s.font);
-  const { digit, capital } = getFont(font);
+  const font2 = wordsFont(s.font);
+  const { digit, capital } = getFont(font2);
   const unit = getUnit(getSource(s.source), s.unit);
   const part = { ...base, reading: 0, x: C, y: C, font: s.font };
   const words = (show, x, y2, size) => ({ ...part, type: "words", show, text: "", x, y: y2, size });
-  const nameSize = (max, width) => fitText(s.label, font, max, width);
+  const nameSize = (max, width) => fitText(s.label, font2, max, width);
   const alert = (y2, max, height, lost = "") => ({ ...part, type: "alert", y: y2, size: Math.min(max, Math.round(height / capital)), lost, lostSize: Math.min(34, Math.round(24.5 / capital)) });
   if (style === "digital") {
     const items = [];
@@ -447,7 +447,7 @@ function singleItems({ single: s, style }) {
       items.push({ ...base, type: "bar", reading: 0, x: C, y: C, r: 230, thick: 30, start: START, sweep: SWEEP, look: s.bar, marks: true });
       const endSize = Math.min(26, Math.round(17.7 / digit));
       for (const [id, side] of [["min", -1], ["max", 1]])
-        items.push(words(id, C + side * (118 - textWidth(String(s[id]), endSize, font) / 2), 386, endSize));
+        items.push(words(id, C + side * (118 - textWidth(String(s[id]), endSize, font2) / 2), 386, endSize));
     }
     items.push(words("name", C, 126, nameSize(40, 190)));
     if (!unit.divideLabels) items.push(words("unit", C, 340, 34));
@@ -473,7 +473,7 @@ function singleItems({ single: s, style }) {
   if (style === "analog")
     return [dial, words("name", C, 334, nameSize(42, 138)), words("unit", C, 378, 30), alert(428, 44, 31.7, "NO DATA")];
   const y = 334;
-  const gap = Math.min(...dialParts(dial, s).statics.map((p) => p.type === "text" && Math.abs(p.y - y) < 42 + p.size / 2 ? Math.abs(p.x - C) - textWidth(p.text, p.size, font) / 2 : 100));
+  const gap = Math.min(...dialParts(dial, s).statics.map((p) => p.type === "text" && Math.abs(p.y - y) < 42 + p.size / 2 ? Math.abs(p.x - C) - textWidth(p.text, p.size, font2) / 2 : 100));
   return [
     dial,
     words("name", C, 152, nameSize(34, 130)),
@@ -489,19 +489,19 @@ var unlock = (scene) => structuredClone({ readings: activeReadings(scene), items
 // ../../app/src/gauge/gallery.ts
 var colorSet = (id) => structuredClone(PRESETS.find((p) => p.id === id).colors);
 var reading = (source, look2 = {}) => ({ ...defaultReading(source), ...look2 });
-var single = (id, name, style, colors, font = "Barlow Condensed", bar3 = "solid") => ({
+var single = (id, name, style, colors, font2 = "Barlow Condensed", bar3 = "solid") => ({
   id,
   name,
   colors,
-  build: (source) => ({ ...defaultScene(), style, colors: colorSet(colors), single: reading(source, { font, bar: bar3 }) })
+  build: (source) => ({ ...defaultScene(), style, colors: colorSet(colors), single: reading(source, { font: font2, bar: bar3 }) })
 });
-var four = (id, name, colors, styles, font = "Barlow Condensed", bar3 = "solid") => ({
+var four = (id, name, colors, styles, font2 = "Barlow Condensed", bar3 = "solid") => ({
   id,
   name,
   colors,
   build: () => {
     const s = defaultScene();
-    return { ...s, kind: "quad", colors: colorSet(colors), quadStyles: styles, quad: s.quad.map((r) => ({ ...r, font, bar: bar3 })) };
+    return { ...s, kind: "quad", colors: colorSet(colors), quadStyles: styles, quad: s.quad.map((r) => ({ ...r, font: font2, bar: bar3 })) };
   }
 });
 var all = (style) => [style, style, style, style];
@@ -519,34 +519,34 @@ var placed = (id, name, colors, readings, items) => ({
     };
   }
 });
-var tachArc = (id, name, colors, font, look2, size) => placed(id, name, colors, () => [reading("rpm", { font }), reading("speed", { font })], () => [
+var tachArc = (id, name, colors, font2, look2, size) => placed(id, name, colors, () => [reading("rpm", { font: font2 }), reading("speed", { font: font2 })], () => [
   { type: "bar", reading: 0, x: C, y: C, r: 232, thick: 34, start: 135, sweep: 270, look: look2, marks: true },
-  { type: "number", reading: 1, x: C, y: 226, size, font },
-  { type: "words", reading: 1, x: C, y: 330, size: 36, show: "unit", text: "", font },
-  { type: "words", reading: 0, x: C, y: 112, size: 28, show: "name", text: "", font },
-  { type: "alert", reading: 0, x: C, y: 410, size: 40, lost: "NO DATA", lostSize: 28, font }
+  { type: "number", reading: 1, x: C, y: 226, size, font: font2 },
+  { type: "words", reading: 1, x: C, y: 330, size: 36, show: "unit", text: "", font: font2 },
+  { type: "words", reading: 0, x: C, y: 112, size: 28, show: "name", text: "", font: font2 },
+  { type: "alert", reading: 0, x: C, y: 410, size: 40, lost: "NO DATA", lostSize: 28, font: font2 }
 ]);
-var tachDial = (id, name, colors, font) => ({
+var tachDial = (id, name, colors, font2) => ({
   id,
   name,
   colors,
   build: () => {
-    const from = { ...defaultScene(), style: "combo", single: reading("rpm", { font }) };
+    const from = { ...defaultScene(), style: "combo", single: reading("rpm", { font: font2 }) };
     const { readings, items } = unlock(from);
     const next = items.map((it) => it.type === "number" ? { ...it, reading: 1, size: Math.min(it.size, 80) } : it.type === "alert" ? { ...it, y: 432, size: 30, lost: "NO DATA", lostSize: 26 } : it);
-    next.push({ type: "words", id: 99, own: null, reading: 1, x: C, y: 389, size: 26, show: "unit", text: "", font });
-    return { ...from, kind: "custom", colors: colorSet(colors), custom: { readings: [...readings, reading("speed", { font })], items: next } };
+    next.push({ type: "words", id: 99, own: null, reading: 1, x: C, y: 389, size: 26, show: "unit", text: "", font: font2 });
+    return { ...from, kind: "custom", colors: colorSet(colors), custom: { readings: [...readings, reading("speed", { font: font2 })], items: next } };
   }
 });
-var pair = (id, name, colors, a, b, font, look2, size) => placed(id, name, colors, () => [reading(a, { font }), reading(b, { font })], () => [
+var pair = (id, name, colors, a, b, font2, look2, size) => placed(id, name, colors, () => [reading(a, { font: font2 }), reading(b, { font: font2 })], () => [
   { type: "line", reading: 0, x: C, y: C, length: 360, angle: 0, width: 2 },
   ...[0, 1].flatMap((i) => {
     const up = i ? 1 : -1;
     return [
       { type: "bar", reading: i, x: C, y: C, r: 232, thick: 26, start: i ? 170 : 190, sweep: i ? -160 : 160, look: look2, marks: false },
-      { type: "number", reading: i, x: C, y: C + up * 62, size, font },
-      { type: "words", reading: i, x: C, y: C + up * 128, size: 28, show: "both", text: "", font },
-      { type: "alert", reading: i, x: C, y: C + up * 168, size: 30, lost: "", lostSize: 24, font }
+      { type: "number", reading: i, x: C, y: C + up * 62, size, font: font2 },
+      { type: "words", reading: i, x: C, y: C + up * 128, size: 28, show: "both", text: "", font: font2 },
+      { type: "alert", reading: i, x: C, y: C + up * 168, size: 30, lost: "", lostSize: 24, font: font2 }
     ];
   })
 ]);
@@ -630,8 +630,8 @@ function bar2(ctx, r0, r1, start, sweep, share, look2 = {}, center, begin = 0, e
 function baseline(ctx, y) {
   return y + ctx.measureText("0").actualBoundingBoxAscent / 2;
 }
-function label(ctx, font, text, x, y, size) {
-  ctx.font = fontSpec(font, size);
+function label(ctx, font2, text, x, y, size) {
+  ctx.font = fontSpec(font2, size);
   ctx.textAlign = "center";
   ctx.fillText(text, x, baseline(ctx, y));
 }
@@ -674,7 +674,7 @@ function drawLive(ctx, layout, p, theme, frames) {
   for (const part of layout.live) {
     const f = frames[part.reading];
     const warn2 = f.alerts.high || f.alerts.low;
-    const colorOf = (m, own) => part.ranges && m.range !== null ? part.ranges[m.range]?.color[theme] ?? own : m.warn ? p.warn : own;
+    const colorOf = (m, own2) => part.ranges && m.range !== null ? part.ranges[m.range]?.color[theme] ?? own2 : m.warn ? p.warn : own2;
     const now = (v) => ({ warn: warn2, range: "min" in part ? rangeAt(part.ranges, v, part) : null });
     if (part.type === "needle") {
       const v = f.value === null ? part.min : f.shown;
@@ -726,8 +726,8 @@ function drawLive(ctx, layout, p, theme, frames) {
       }
     } else if (part.type === "number") {
       const text = f.value === null ? "--" : formatValue(f.value, part.decimals);
-      const own = part.own?.[theme] ?? p.number;
-      ctx.fillStyle = part.fixed ? own : colorOf(now(f.value === null ? null : Number(text)), own);
+      const own2 = part.own?.[theme] ?? p.number;
+      ctx.fillStyle = part.fixed ? own2 : colorOf(now(f.value === null ? null : Number(text)), own2);
       ctx.font = fontSpec(part.font, part.size);
       ctx.textAlign = "center";
       const y = baseline(ctx, part.y);
@@ -747,6 +747,19 @@ function drawLive(ctx, layout, p, theme, frames) {
     }
   }
 }
+
+// custom-face.js
+var mix2 = (a, b, t) => a + (b - a) * t;
+var font = "Barlow Condensed";
+var at = { x: 240, own: null, reading: 0 };
+var parts = (t) => [
+  { ...at, id: 1, type: "bar", y: 240, r: 232, thick: 30, start: 135, sweep: 270, look: "solid", marks: true },
+  { ...at, id: 2, type: "number", y: mix2(236, 346, t), size: mix2(160, 92, t), font },
+  { ...at, id: 3, type: "words", y: mix2(330, 404, t), size: mix2(36, 28, t), show: "unit", text: "", font },
+  { ...at, id: 4, type: "words", y: mix2(130, 98, t), size: mix2(38, 28, t), show: "name", text: "", font },
+  { ...at, id: 5, type: "alert", y: 444, size: 30, lost: "NO DATA", lostSize: 26, font }
+];
+var blue = (colors) => ({ ...colors, day: { ...colors.day, live: "#2CCBFF" } });
 
 // main.js
 var calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -834,7 +847,7 @@ for (const c of document.querySelectorAll("canvas[data-face]")) {
   const g = new Gauge(c, pick(c.dataset.face), c.dataset.theme);
   all2.set(c, g);
 }
-var look = (style, bar3, font, colors) => ({ ...defaultScene(), style, colors: colorSet(colors), single: { ...defaultReading("boost"), bar: bar3, font } });
+var look = (style, bar3, font2, colors) => ({ ...defaultScene(), style, colors: colorSet(colors), single: { ...defaultReading("boost"), bar: bar3, font: font2 } });
 var steps = [
   look("analog", "solid", "Barlow Condensed", "black"),
   look("digital", "solid", "Barlow Condensed", "black"),
@@ -846,7 +859,43 @@ var make = document.querySelector(".make");
 var made = new Gauge(document.getElementById("made"), steps[0]);
 var rows = [...document.querySelectorAll(".steps li")];
 var step = 0;
-var changed = -1e9;
+var own = document.querySelector(".own");
+var ownCanvas = document.getElementById("own-face");
+var ownRows = own.querySelectorAll("li");
+var withLogo = own.querySelector(".with-logo");
+var logo = new Image();
+logo.src = "logo-face.jpg";
+await logo.decode().catch(() => {
+});
+var sheet = document.createElement("canvas");
+var ownLast = "";
+function drawOwn(p) {
+  const moved = ease(clamp((p - 0.08) / 0.36)), shown = ease(clamp((p - 0.54) / 0.24));
+  ownRows[0].classList.toggle("on", p > 0.08);
+  ownRows[1].classList.toggle("on", p > 0.54);
+  withLogo.style.opacity = shown;
+  const size = Math.min(1e3, Math.round(ownCanvas.clientWidth * Math.min(devicePixelRatio, 2))), now = `${size} ${moved.toFixed(3)} ${shown.toFixed(3)}`;
+  if (!size || now === ownLast) return;
+  ownLast = now;
+  const base2 = defaultScene(), scene = { ...base2, kind: "custom", custom: { readings: [base2.single], items: parts(moved) }, imageDim: 0 };
+  const layout = buildLayout(scene), frames = [{ shown: 12, value: 12, alerts: { high: false, low: false } }];
+  const paint = (canvas, colors, image) => {
+    if (canvas.width !== size) canvas.width = canvas.height = size;
+    const c2 = canvas.getContext("2d"), s = { ...scene, colors };
+    c2.setTransform(size / 480, 0, 0, size / 480, 0, 0);
+    drawFace(c2, s, "day", image);
+    drawStatics(c2, layout, colors.day, "day");
+    drawLive(c2, layout, colors.day, "day", frames);
+    return c2;
+  };
+  const c = paint(ownCanvas, base2.colors, null);
+  if (shown) {
+    paint(sheet, blue(base2.colors), logo.naturalWidth ? logo : null);
+    c.globalAlpha = shown;
+    c.drawImage(sheet, 0, 0, 480, 480);
+    c.globalAlpha = 1;
+  }
+}
 var dayNight = document.querySelector(".daynight");
 var night = document.querySelector(".night");
 var day = new Gauge(document.getElementById("day"), pick("tach/dial"));
@@ -864,7 +913,8 @@ var near = (el) => {
   return r.bottom > -100 && r.top < innerHeight + 100;
 };
 var lines = document.querySelectorAll(".row");
-var shot = document.querySelector(".shot");
+var held = {};
+var smooth = (id, goal, dt) => held[id] = calm || !(id in held) || Math.abs(goal - held[id]) < 5e-4 ? goal : held[id] + (goal - held[id]) * (1 - Math.exp(-dt / 130));
 var rev = 0;
 var lastY = scrollY;
 var before = performance.now();
@@ -885,14 +935,13 @@ function frame(now) {
     if (n !== step) {
       step = n;
       made.use(steps[n]);
-      changed = now;
     }
     rows.forEach((li, i) => li.classList.toggle("on", i < step));
-    const t = calm ? 1 : clamp((now - changed) / 700);
-    made.draw({ boost: REST.boost - Math.sin(Math.PI * t) * 16 * (1 - t) });
+    made.draw({ boost: 21 - smooth("make", through(make), dt) * 24 });
   }
+  if (near(own)) drawOwn(smooth("own", through(own), dt));
   if (near(dayNight)) {
-    const p = ease(clamp((through(dayNight) - 0.18) / 0.6));
+    const p = ease(clamp((smooth("night", through(dayNight), dt) - 0.18) / 0.6));
     night.style.clipPath = `inset(0 0 0 ${(1 - p) * 100}%)`;
     const values = { rpm: 2400 + p * 2600, speed: 34 + p * 31 };
     day.draw(values);
@@ -900,11 +949,8 @@ function frame(now) {
   }
   if (near(warn)) {
     const r = warn.getBoundingClientRect(), p = ease(clamp((innerHeight - r.top) / (innerHeight * 0.55 + r.height * 0.5) - 0.12));
-    for (const w of warnings) w.g.draw({ [w.source]: w.from + (w.to - w.from) * p });
-  }
-  if (!calm && near(shot)) {
-    const r = shot.getBoundingClientRect();
-    shot.style.setProperty("--in", clamp((innerHeight - r.top) / (innerHeight * 0.7)));
+    const q = smooth("warn", p, dt);
+    for (const w of warnings) w.g.draw({ [w.source]: w.from + (w.to - w.from) * q });
   }
 }
 requestAnimationFrame(frame);

@@ -6,6 +6,8 @@ import { buildLayout } from '../../app/src/gauge/layout.ts'
 import { drawFace, drawLive, drawStatics } from '../../app/src/gauge/render.ts'
 import { activeReadings, defaultReading, defaultScene } from '../../app/src/gauge/scene.ts'
 
+import { blue, parts } from './custom-face.js'
+
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches
 const REST = { boost: 14.2, rpm: 4200, speed: 62, oil_pressure: 58, fuel_pressure: 52, lambda: 12.4, coolant_temp: 194, battery: 14.1 }
 /** How far each reading jumps when the page is scrolled fast. Temperatures and volts would not. */
@@ -81,7 +83,31 @@ const look = (style, bar, font, colors) => ({ ...defaultScene(), style, colors: 
 const steps = [look('analog', 'solid', 'Barlow Condensed', 'black'), look('digital', 'solid', 'Barlow Condensed', 'black'), look('digital', 'segments', 'Barlow Condensed', 'black'),
   look('digital', 'segments', 'Racing Sans One', 'black'), look('digital', 'segments', 'Racing Sans One', 'cream')]
 const make = document.querySelector('.make'), made = new Gauge(document.getElementById('made'), steps[0]), rows = [...document.querySelectorAll('.steps li')]
-let step = 0, changed = -1e9
+let step = 0
+
+// ---------------------------------------------------------------- the editor: parts move aside, then a picture goes behind
+const own = document.querySelector('.own'), ownCanvas = document.getElementById('own-face'), ownRows = own.querySelectorAll('li'), withLogo = own.querySelector('.with-logo')
+const logo = new Image(); logo.src = 'logo-face.jpg'; await logo.decode().catch(() => {})
+const sheet = document.createElement('canvas')
+let ownLast = ''
+function drawOwn(p) {
+  const moved = ease(clamp((p - 0.08) / 0.36)), shown = ease(clamp((p - 0.54) / 0.24))
+  ownRows[0].classList.toggle('on', p > 0.08); ownRows[1].classList.toggle('on', p > 0.54)
+  withLogo.style.opacity = shown
+  const size = Math.min(1000, Math.round(ownCanvas.clientWidth * Math.min(devicePixelRatio, 2))), now = `${size} ${moved.toFixed(3)} ${shown.toFixed(3)}`
+  if (!size || now === ownLast) return
+  ownLast = now
+  const base = defaultScene(), scene = { ...base, kind: 'custom', custom: { readings: [base.single], items: parts(moved) }, imageDim: 0 }
+  const layout = buildLayout(scene), frames = [{ shown: 12, value: 12, alerts: { high: false, low: false } }]
+  const paint = (canvas, colors, image) => {
+    if (canvas.width !== size) canvas.width = canvas.height = size
+    const c = canvas.getContext('2d'), s = { ...scene, colors }; c.setTransform(size / 480, 0, 0, size / 480, 0, 0)
+    drawFace(c, s, 'day', image); drawStatics(c, layout, colors.day, 'day'); drawLive(c, layout, colors.day, 'day', frames)
+    return c
+  }
+  const c = paint(ownCanvas, base.colors, null)
+  if (shown) { paint(sheet, blue(base.colors), logo.naturalWidth ? logo : null); c.globalAlpha = shown; c.drawImage(sheet, 0, 0, 480, 480); c.globalAlpha = 1 }
+}
 
 // ---------------------------------------------------------------- day and night
 const dayNight = document.querySelector('.daynight'), night = document.querySelector('.night')
@@ -97,7 +123,10 @@ const warnings = [['high', pick('digital/solid/boost'), 'boost', 4, 26], ['low',
 const through = (el) => { const r = el.getBoundingClientRect(); return clamp(-r.top / (r.height - innerHeight)) }
 const near = (el) => { const r = el.getBoundingClientRect(); return r.bottom > -100 && r.top < innerHeight + 100 }
 const lines = document.querySelectorAll('.row')
-const shot = document.querySelector('.shot')
+
+/** Follows a value without ever passing it, so the jumps of a mouse wheel become one smooth move. */
+const held = {}
+const smooth = (id, goal, dt) => (held[id] = calm || !(id in held) || Math.abs(goal - held[id]) < 0.0005 ? goal : held[id] + (goal - held[id]) * (1 - Math.exp(-dt / 130)))
 
 let rev = 0, lastY = scrollY, before = performance.now()
 function frame(now) {
@@ -113,22 +142,22 @@ function frame(now) {
 
   if (near(make)) {
     const n = Math.min(steps.length - 1, Math.floor(through(make) * steps.length * 0.999))
-    if (n !== step) { step = n; made.use(steps[n]); changed = now }
+    if (n !== step) { step = n; made.use(steps[n]) }
     rows.forEach((li, i) => li.classList.toggle('on', i < step))
-    // A quick flick marks each change.
-    const t = calm ? 1 : clamp((now - changed) / 700)
-    made.draw({ boost: REST.boost - Math.sin(Math.PI * t) * 16 * (1 - t) })
+    // The reading runs one way only: down as you scroll down.
+    made.draw({ boost: 21 - smooth('make', through(make), dt) * 24 })
   }
+  if (near(own)) drawOwn(smooth('own', through(own), dt))
   if (near(dayNight)) {
-    const p = ease(clamp((through(dayNight) - 0.18) / 0.6))
+    const p = ease(clamp((smooth('night', through(dayNight), dt) - 0.18) / 0.6))
     night.style.clipPath = `inset(0 0 0 ${(1 - p) * 100}%)`
     const values = { rpm: 2400 + p * 2600, speed: 34 + p * 31 }
     day.draw(values); dark.draw(values)
   }
   if (near(warn)) {
     const r = warn.getBoundingClientRect(), p = ease(clamp((innerHeight - r.top) / (innerHeight * 0.55 + r.height * 0.5) - 0.12))
-    for (const w of warnings) w.g.draw({ [w.source]: w.from + (w.to - w.from) * p })
+    const q = smooth('warn', p, dt)
+    for (const w of warnings) w.g.draw({ [w.source]: w.from + (w.to - w.from) * q })
   }
-  if (!calm && near(shot)) { const r = shot.getBoundingClientRect(); shot.style.setProperty('--in', clamp((innerHeight - r.top) / (innerHeight * 0.7))) }
 }
 requestAnimationFrame(frame)
