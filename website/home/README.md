@@ -1,8 +1,11 @@
 # Home page
 
 The chosen "Color" look, as Gauges by Gils Customs. `index.html` is the page and `main.js` its movement. The gauges are drawn live
-by the code in `../../app/src/gauge`, so run `npm install` and `npm run build` here after that code changes. The result, `page.js`, is kept in
+by the code in `../../app/src/gauge`, so run `npm install` and `npm run build` here after that code changes. The results, `page.js` and `faces-page.js`, are kept in
 the repo. To see the page, run `python3 -m http.server` in this folder.
 
 `custom-face.js` is the face in the editor section. After changing it, `editor-shots.mjs` takes the editor pictures again from the real app.
 `logo-face.jpg` is the Gils Customs logo from the owner's own website.
+
+`faces.html` and `faces.js` are the gallery page. It lists every face in the app's gallery, so a build picks up new ones. Both pages share
+`common.css` and the live gauge in `gauge.js`.

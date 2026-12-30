@@ -326,16 +326,16 @@ function wordsText(it, readings, items) {
   return unit.divideLabels && !labeled ? "RPM" : unit.label;
 }
 function itemParts(it, readings, items) {
-  const { reading: reading2, x, y, own: own2 } = it;
-  const s = readings[reading2];
+  const { reading: reading3, x, y, own: own3 } = it;
+  const s = readings[reading3];
   if (it.type === "dial") return dialParts(it, s);
   if (it.type === "bar") return barParts(it, s);
   if (it.type === "line") {
     const [[x0, y0], [x1, y1]] = [180, 0].map((turn) => polar(it.angle + turn, it.length / 2, [x, y]));
-    return { statics: [{ type: "line", x0, y0, x1, y1, width: it.width, color: "marks", alpha: own2 ? 1 : 0.35, own: own2 }], live: [] };
+    return { statics: [{ type: "line", x0, y0, x1, y1, width: it.width, color: "marks", alpha: own3 ? 1 : 0.35, own: own3 }], live: [] };
   }
   if (it.type === "number") return { statics: [], live: [
-    { type: "number", reading: reading2, own: own2, ranges: s.fixedNumber ? void 0 : rangesFor(s, "number"), fixed: s.fixedNumber, min: s.min, max: s.max, x, y, font: it.font, size: it.size, decimals: s.decimals, maxChars: widest({ ...s, font: it.font }).length }
+    { type: "number", reading: reading3, own: own3, ranges: s.fixedNumber ? void 0 : rangesFor(s, "number"), fixed: s.fixedNumber, min: s.min, max: s.max, x, y, font: it.font, size: it.size, decimals: s.decimals, maxChars: widest({ ...s, font: it.font }).length }
   ] };
   const font2 = wordsFont(it.font);
   if (it.type === "words") {
@@ -344,20 +344,20 @@ function itemParts(it, readings, items) {
     const warn2 = edge !== null && zonesOf(s).some((z) => edge >= z.from && edge <= z.to);
     return { statics: text ? [{
       type: "text",
-      id: `${it.show === "both" ? "name" : it.show} ${it.show === "own" ? it.id : reading2}`,
+      id: `${it.show === "both" ? "name" : it.show} ${it.show === "own" ? it.id : reading3}`,
       text,
       x,
       y,
       size: it.size,
       color: warn2 ? "warn" : "marks",
       font: font2,
-      own: warn2 ? null : own2
+      own: warn2 ? null : own3
     }] : [], live: [] };
   }
   const live = [];
-  if (s.warnHigh !== null) live.push({ type: "alert", reading: reading2, x, y, size: it.size, font: font2, text: "HIGH", above: s.warnHigh });
-  if (s.warnLow !== null) live.push({ type: "alert", reading: reading2, x, y, size: it.size, font: font2, text: "LOW", below: s.warnLow });
-  if (it.lost) live.push({ type: "nodata", reading: reading2, x, y, size: it.lostSize, text: it.lost, font: font2 });
+  if (s.warnHigh !== null) live.push({ type: "alert", reading: reading3, x, y, size: it.size, font: font2, text: "HIGH", above: s.warnHigh });
+  if (s.warnLow !== null) live.push({ type: "alert", reading: reading3, x, y, size: it.size, font: font2, text: "LOW", below: s.warnLow });
+  if (it.lost) live.push({ type: "nodata", reading: reading3, x, y, size: it.lostSize, text: it.lost, font: font2 });
   return { statics: [], live };
 }
 function buildLayout(scene) {
@@ -372,15 +372,15 @@ var sceneItems = (scene) => {
 };
 var DIAL_OFFSET = 98;
 var base = { id: 0, own: null };
-function smallDial(s, reading2, style) {
+function smallDial(s, reading3, style) {
   const unit = getUnit(getSource(s.source), s.unit);
-  const x = C + (reading2 % 2 ? 1 : -1) * DIAL_OFFSET;
-  const y = C + (reading2 < 2 ? -1 : 1) * DIAL_OFFSET;
+  const x = C + (reading3 % 2 ? 1 : -1) * DIAL_OFFSET;
+  const y = C + (reading3 < 2 ? -1 : 1) * DIAL_OFFSET;
   const font2 = wordsFont(s.font);
   const { capital, digit, minus } = getFont(font2);
-  const part = { ...base, reading: reading2, x, y, font: s.font };
-  const words = (show, dy, size) => ({ ...part, type: "words", show, text: "", y: y + dy, size });
-  const every = Math.ceil((ticks(s.min, s.max, s.step).length - 1) / 4);
+  const part = { ...base, reading: reading3, x, y, font: s.font };
+  const words2 = (show, dy, size) => ({ ...part, type: "words", show, text: "", y: y + dy, size });
+  const every2 = Math.ceil((ticks(s.min, s.max, s.step).length - 1) / 4);
   const dial = {
     ...part,
     type: "dial",
@@ -391,14 +391,14 @@ function smallDial(s, reading2, style) {
     marks: true,
     zones: true,
     minor: 2,
-    labelEvery: style === "combo" ? 0 : Math.max(1, every),
+    labelEvery: style === "combo" ? 0 : Math.max(1, every2),
     labelSize: Math.min(24, Math.round(13.6 / digit))
   };
   if (style === "combo") {
     const name = [s.label.trim(), unit.divideLabels ? "" : unit.label].filter(Boolean).join(" ");
     return [
       dial,
-      words("both", -45, fitText(name, font2, 24, 118)),
+      words2("both", -45, fitText(name, font2, 24, 118)),
       { ...part, type: "number", y: y + 64, size: fitNumber(s, 100, 60) },
       { ...part, type: "alert", y: y + 27, size: Math.min(26, Math.round(13.5 / capital)), lost: "", lostSize: 20 }
     ];
@@ -407,23 +407,23 @@ function smallDial(s, reading2, style) {
   const room = Math.min(...dialParts(dial, s).statics.map((p) => p.type === "text" && Math.abs(p.y - (y - 20)) < (word + p.size) * 0.4 ? Math.abs(p.x - x) - textWidth(p.text, p.size, font2) / 2 : 100));
   return [
     dial,
-    words("name", 78, fitText(s.label.trim(), font2, 24, 84)),
-    words("unit", 56, fitText(unit.label, font2, 18, 46)),
+    words2("name", 78, fitText(s.label.trim(), font2, 24, 84)),
+    words2("unit", 56, fitText(unit.label, font2, 18, 46)),
     { ...part, type: "alert", y: y - 20, size: Math.max(12, Math.min(word, Math.floor(room * 2 / (4 * getFont(font2).digit)))), lost: "--", lostSize: Math.min(32, Math.round(15 / minus)) }
   ];
 }
 function quadItems({ quad, quadStyles }) {
   const items = !quadStyles.includes("digital") ? [] : [0, 90].map((angle) => ({ ...base, type: "line", reading: 0, x: C, y: C, length: 380, angle, width: 2 }));
   const bars = [[184, 82], [356, -82], [94, 82], [86, -82]];
-  quad.forEach((s, reading2) => {
-    if (quadStyles[reading2] !== "digital") return items.push(...smallDial(s, reading2, quadStyles[reading2]));
+  quad.forEach((s, reading3) => {
+    if (quadStyles[reading3] !== "digital") return items.push(...smallDial(s, reading3, quadStyles[reading3]));
     const font2 = wordsFont(s.font);
     const unit = getUnit(getSource(s.source), s.unit);
-    const [start, sweep] = bars[reading2];
-    const sx = reading2 % 2 ? 1 : -1;
-    const sy = reading2 < 2 ? -1 : 1;
-    const part = { ...base, reading: reading2, font: s.font };
-    if (s.bar !== "none") items.push({ ...base, type: "bar", reading: reading2, x: C, y: C, r: 234, thick: 20, start, sweep, look: s.bar, marks: false });
+    const [start, sweep] = bars[reading3];
+    const sx = reading3 % 2 ? 1 : -1;
+    const sy = reading3 < 2 ? -1 : 1;
+    const part = { ...base, reading: reading3, font: s.font };
+    if (s.bar !== "none") items.push({ ...base, type: "bar", reading: reading3, x: C, y: C, r: 234, thick: 20, start, sweep, look: s.bar, marks: false });
     const name = [s.label.trim(), unit.divideLabels ? "" : unit.label].filter(Boolean).join(" ");
     items.push(
       { ...part, type: "words", show: "both", text: "", x: C + sx * 82, y: C + sy * 119, size: fitText(name, font2, 28, 144) },
@@ -438,20 +438,20 @@ function singleItems({ single: s, style }) {
   const { digit, capital } = getFont(font2);
   const unit = getUnit(getSource(s.source), s.unit);
   const part = { ...base, reading: 0, x: C, y: C, font: s.font };
-  const words = (show, x, y2, size) => ({ ...part, type: "words", show, text: "", x, y: y2, size });
+  const words2 = (show, x, y2, size) => ({ ...part, type: "words", show, text: "", x, y: y2, size });
   const nameSize = (max, width) => fitText(s.label, font2, max, width);
-  const alert = (y2, max, height, lost = "") => ({ ...part, type: "alert", y: y2, size: Math.min(max, Math.round(height / capital)), lost, lostSize: Math.min(34, Math.round(24.5 / capital)) });
+  const alert2 = (y2, max, height, lost = "") => ({ ...part, type: "alert", y: y2, size: Math.min(max, Math.round(height / capital)), lost, lostSize: Math.min(34, Math.round(24.5 / capital)) });
   if (style === "digital") {
     const items = [];
     if (s.bar !== "none") {
       items.push({ ...base, type: "bar", reading: 0, x: C, y: C, r: 230, thick: 30, start: START, sweep: SWEEP, look: s.bar, marks: true });
       const endSize = Math.min(26, Math.round(17.7 / digit));
       for (const [id, side] of [["min", -1], ["max", 1]])
-        items.push(words(id, C + side * (118 - textWidth(String(s[id]), endSize, font2) / 2), 386, endSize));
+        items.push(words2(id, C + side * (118 - textWidth(String(s[id]), endSize, font2) / 2), 386, endSize));
     }
-    items.push(words("name", C, 126, nameSize(40, 190)));
-    if (!unit.divideLabels) items.push(words("unit", C, 340, 34));
-    items.push({ ...part, type: "number", y: 236, size: s.bar === "none" ? fitNumber(s, 400, 190) : fitNumber(s, 310, 170) }, alert(422, 44, 31.7));
+    items.push(words2("name", C, 126, nameSize(40, 190)));
+    if (!unit.divideLabels) items.push(words2("unit", C, 340, 34));
+    items.push({ ...part, type: "number", y: 236, size: s.bar === "none" ? fitNumber(s, 400, 190) : fitNumber(s, 310, 170) }, alert2(422, 44, 31.7));
     return items;
   }
   const majors = ticks(s.min, s.max, s.step);
@@ -471,29 +471,304 @@ function singleItems({ single: s, style }) {
     labelSize
   };
   if (style === "analog")
-    return [dial, words("name", C, 334, nameSize(42, 138)), words("unit", C, 378, 30), alert(428, 44, 31.7, "NO DATA")];
+    return [dial, words2("name", C, 334, nameSize(42, 138)), words2("unit", C, 378, 30), alert2(428, 44, 31.7, "NO DATA")];
   const y = 334;
   const gap = Math.min(...dialParts(dial, s).statics.map((p) => p.type === "text" && Math.abs(p.y - y) < 42 + p.size / 2 ? Math.abs(p.x - C) - textWidth(p.text, p.size, font2) / 2 : 100));
   return [
     dial,
-    words("name", C, 152, nameSize(34, 130)),
+    words2("name", C, 152, nameSize(34, 130)),
     { ...part, type: "number", y, size: fitNumber(s, 2 * (gap - 7), 92) },
-    unit.divideLabels ? words("unit", C, 184, 24) : words("unit", C, 392, 28),
-    alert(434, 38, 27.4)
+    unit.divideLabels ? words2("unit", C, 184, 24) : words2("unit", C, 392, 28),
+    alert2(434, 38, 27.4)
   ];
 }
 
 // ../../app/src/gauge/edit.ts
 var unlock = (scene) => structuredClone({ readings: activeReadings(scene), items: sceneItems(scene) });
 
+// ../../app/src/gauge/gallery-more.ts
+var palette = (face2, marks, live, number2, warn2) => ({ face: face2, marks, live, number: number2, warn: warn2 });
+var own = (day2, night2) => ({ day: day2, night: night2 });
+var reading = (source, font2, look2 = {}) => ({ ...defaultReading(source), font: font2, ...look2 });
+var face = (id, name, colors, readings, items) => ({
+  id,
+  name,
+  colors: "own",
+  build: (source) => {
+    const r = readings(source);
+    return {
+      ...defaultScene(),
+      kind: "custom",
+      colors: structuredClone(colors),
+      custom: { readings: r, items: items(r).map((it, i) => ({ own: null, ...it, id: i + 1 })) }
+    };
+  }
+});
+var fitNumber2 = (r, font2, max, width) => Math.min(max, Math.floor(width / textWidth(widest({ ...r, font: font2 }), 100, font2) * 100 - 1));
+var fitWords = (text, font2, max, width) => Math.min(max, Math.floor(width / (text.length * getFont(wordsFont(font2)).capital)));
+var unitOf = (r) => getUnit(getSource(r.source), r.unit);
+var both = (r) => unitOf(r).divideLabels ? r.label : `${r.label} ${unitOf(r).label}`;
+var every = (r, most) => Math.ceil(ticks(r.min, r.max, r.step).length / most);
+var number = (i, x, y, size, font2, color = null) => ({ type: "number", reading: i, x, y, size, font: font2, own: color });
+var words = (i, show, x, y, size, font2, color = null) => ({ type: "words", reading: i, x, y, size, show, text: "", font: font2, own: color });
+var say = (text, x, y, size, font2, color = null) => ({ type: "words", reading: 0, x, y, size, show: "own", text, font: font2, own: color });
+var alert = (i, x, y, size, font2, lost = "", lostSize = 24) => ({ type: "alert", reading: i, x, y, size, font: font2, lost, lostSize });
+var line = (x, y, length, angle, width, color = null) => ({ type: "line", reading: 0, x, y, length, angle, width, own: color });
+var meter = face("meter", "Meter", {
+  day: palette("#F3E3B8", "#2B1D10", "#1C120A", "#2B1D10", "#B01408"),
+  night: palette("#1E1002", "#E8A23C", "#FFC060", "#E8A23C", "#FF6040")
+}, (s) => [reading(s, "Barlow Condensed")], ([r]) => [
+  line(C, 334, 440, 0, 12, own("#2B1D10", "#8A5A1C")),
+  {
+    type: "dial",
+    reading: 0,
+    x: C,
+    y: 306,
+    r: 240,
+    start: 216,
+    sweep: 108,
+    needle: 206,
+    marks: true,
+    zones: true,
+    minor: 5,
+    labelEvery: every(r, 7),
+    labelSize: 40,
+    font: "Barlow Condensed"
+  },
+  words(0, "name", C, 372, 46, "Barlow Condensed"),
+  words(0, "unit", C, 407, 28, "Barlow Condensed"),
+  alert(0, C, 445, 40, "Barlow Condensed", "NO DATA", 32)
+]);
+var cockpit = face("cockpit", "Cockpit", {
+  day: palette("#0B0D0E", "#F4F4EA", "#FFD21E", "#FFD21E", "#FF4A38"),
+  night: palette("#000000", "#B4402A", "#F0502E", "#F0502E", "#FFC8B8")
+}, (s) => [reading(s, "B612")], ([r]) => [
+  {
+    type: "dial",
+    reading: 0,
+    x: C,
+    y: C,
+    r: 236,
+    start: 225,
+    sweep: 270,
+    needle: 196,
+    marks: true,
+    zones: true,
+    minor: 5,
+    labelEvery: 1,
+    labelSize: 32,
+    font: "B612"
+  },
+  ...[204, 276].map((y) => line(108, y, 164, 0, 3, own("#F4F4EA", "#B4402A"))),
+  ...[27, 189].map((x) => line(x, C, 74, 90, 3, own("#F4F4EA", "#B4402A"))),
+  number(0, 108, C, fitNumber2(r, "B612", 66, 153), "B612"),
+  words(0, "name", C, 164, fitWords(r.label, "B612", 28, 130), "B612"),
+  words(0, "unit", 108, 184, 22, "B612"),
+  alert(0, 108, 302, 30, "B612")
+]);
+var stripe = face("stripe", "Number Board", {
+  day: palette("#CDF03A", "#101010", "#101010", "#101010", "#C00014"),
+  night: palette("#000000", "#8CA428", "#A0BC30", "#B4D038", "#FF5040")
+}, (s) => [reading(s, "Racing Sans One")], ([r]) => [
+  ...[134, 342].map((y) => line(C, y, 424, 0, 10, own("#101010", "#8CA428"))),
+  { type: "bar", reading: 0, x: C, y: C, r: 234, thick: 26, start: 148, sweep: -116, look: "segments", marks: false },
+  words(0, "name", C, 92, 52, "Racing Sans One"),
+  number(0, C, 238, fitNumber2(r, "Racing Sans One", 210, 420), "Racing Sans One"),
+  words(0, "unit", C, 367, 32, "Racing Sans One"),
+  alert(0, C, 407, 42, "Racing Sans One")
+]);
+var lookout = face("lookout", "Lookout", {
+  day: palette("#000000", "#A8B0B6", "#7E8992", "#E4E8EA", "#FF3020"),
+  night: palette("#000000", "#667078", "#5E6870", "#8C969C", "#FF3020")
+}, (s) => [reading(s, "Barlow Condensed", { warnBar: "fade" })], ([r]) => [
+  { type: "bar", reading: 0, x: C, y: C, r: 240, thick: 50, start: 95, sweep: 350, look: "solid", marks: false },
+  words(0, "both", C, 118, fitWords(both(r), "Barlow Condensed", 36, 200), "Barlow Condensed"),
+  number(0, C, 210, fitNumber2(r, "Barlow Condensed", 150, 320), "Barlow Condensed"),
+  alert(0, C, 330, 124, "Barlow Condensed")
+]);
+var ember = face("ember", "Ember", {
+  day: palette("#000000", "#FF7A2A", "#FFB060", "#FF7A2A", "#FFE8D8"),
+  night: palette("#000000", "#B0400E", "#E0601C", "#B0400E", "#FFC0A0")
+}, (s) => [reading(s, "Chakra Petch")], ([r]) => [
+  {
+    type: "dial",
+    reading: 0,
+    x: C,
+    y: C,
+    r: 240,
+    start: 135,
+    sweep: 270,
+    needle: 150,
+    marks: false,
+    zones: true,
+    minor: 1,
+    labelEvery: 1,
+    labelSize: ticks(r.min, r.max, r.step).length > 8 && r.max >= 100 && !unitOf(r).divideLabels ? 40 : 46,
+    font: "Chakra Petch"
+  },
+  words(0, "name", C, 336, fitWords(r.label, "Chakra Petch", 32, 130), "Chakra Petch"),
+  alert(0, C, 412, 40, "Chakra Petch", "NO DATA", 28)
+]);
+var clubRacer = face("club-racer", "Club Racer", {
+  day: palette("#FFC914", "#141414", "#141414", "#141414", "#B00010"),
+  night: palette("#000000", "#C89A10", "#FFD040", "#E0B020", "#FF5040")
+}, () => [reading("rpm", "Barlow Condensed"), reading("speed", "Barlow Condensed")], () => [
+  {
+    type: "dial",
+    reading: 0,
+    x: C,
+    y: C,
+    r: 238,
+    start: 90,
+    sweep: 270,
+    needle: 196,
+    marks: true,
+    zones: true,
+    minor: 4,
+    labelEvery: 1,
+    labelSize: 62,
+    font: "Barlow Condensed"
+  },
+  words(0, "both", C, 158, 28, "Barlow Condensed"),
+  number(1, 336, 322, 112, "Barlow Condensed"),
+  words(1, "unit", 336, 382, 30, "Barlow Condensed"),
+  alert(0, 318, 424, 38, "Barlow Condensed", "NO RPM", 30)
+]);
+var shiftBands = { bar: "place", needle: false, number: false, strip: false, list: [
+  { from: 0, to: 4500, color: { day: "#20D860", night: "#148C3C" } },
+  { from: 4500, to: 6500, color: { day: "#FFC81E", night: "#A87C10" } },
+  { from: 6500, to: 8e3, color: { day: "#FF2A2A", night: "#D02020" } }
+] };
+var shiftLights = face("shift-lights", "Shift Lights", {
+  day: palette("#08080A", "#C8CCD0", "#20D860", "#FFFFFF", "#FF3A30"),
+  night: palette("#000000", "#7C8084", "#148C3C", "#A8ACB0", "#FF3A30")
+}, () => [reading("rpm", "Oxanium", { bands: shiftBands }), reading("speed", "Oxanium")], () => [
+  { type: "bar", reading: 0, x: C, y: C, r: 238, thick: 58, start: 180, sweep: 180, look: "segments", marks: false },
+  number(1, C, 212, 172, "Oxanium"),
+  words(1, "unit", C, 296, 30, "Oxanium"),
+  line(C, 326, 360, 0, 3),
+  number(0, 214, 368, 72, "Oxanium"),
+  words(0, "name", 340, 368, 26, "Oxanium"),
+  alert(0, C, 428, 40, "Oxanium")
+]);
+var teal = own("#2CF0DC", "#17887C");
+var amber = own("#FFB428", "#A06A10");
+var eighties = face("eighties", "Eighties Dash", {
+  day: palette("#020A0C", "#8CD8D0", "#2CF0DC", "#2CF0DC", "#FF4A30"),
+  night: palette("#000000", "#3C807A", "#17887C", "#17887C", "#FF4A30")
+}, () => [reading("speed", "DSEG7"), reading("rpm", "DSEG7"), reading("coolant_temp", "DSEG7"), reading("fuel_pressure", "DSEG7")], () => [
+  ...[236, 214, 192].map((r, i) => ({ type: "bar", reading: 1, x: C, y: C, r, thick: 18, start: 166, sweep: 208, look: "segments", marks: false, own: i ? teal : amber })),
+  words(1, "name", C, 90, 26, "DSEG7"),
+  number(0, C, 184, 112, "DSEG7"),
+  words(0, "unit", C, 266, 30, "DSEG7"),
+  line(C, 294, 380, 0, 3, teal),
+  line(C, 376, 150, 90, 3, teal),
+  number(2, 160, 340, 52, "DSEG7", amber),
+  number(3, 320, 340, 52, "DSEG7", amber),
+  words(2, "both", 166, 388, 28, "DSEG7"),
+  words(3, "both", 314, 388, 28, "DSEG7"),
+  alert(2, 186, 422, 30, "DSEG7"),
+  alert(3, 294, 422, 30, "DSEG7"),
+  alert(1, C, 116, 26, "DSEG7", "NO RPM", 26)
+]);
+var twin = face("twin", "Twin Needle", {
+  day: palette("#3A0D14", "#F6E9CC", "#F6E9CC", "#F6E9CC", "#FF8060"),
+  night: palette("#0C0204", "#B89A68", "#E8C888", "#B89A68", "#FF6040")
+}, () => [reading("oil_pressure", "Barlow Condensed"), reading("coolant_temp", "Barlow Condensed")], (all3) => [
+  line(C, C, 400, 90, 3),
+  ...all3.flatMap((r, i) => {
+    const side = i ? 1 : -1;
+    return [
+      {
+        type: "dial",
+        reading: i,
+        x: C + side * 34,
+        y: C,
+        r: 200,
+        start: i ? 58 : 122,
+        sweep: i ? -116 : 116,
+        needle: 158,
+        marks: true,
+        zones: true,
+        minor: 4,
+        labelEvery: every(r, 6),
+        labelSize: 36,
+        font: "Barlow Condensed"
+      },
+      words(i, "name", C + side * 58, 84, 40, "Barlow Condensed"),
+      words(i, "unit", C + side * 58, 118, 28, "Barlow Condensed"),
+      alert(i, C + side * 56, 384, 40, "Barlow Condensed", "NO DATA", 28)
+    ];
+  })
+]);
+var RING_COLORS = [own("#38B6FF", "#1F6C9C"), own("#B4F02C", "#6C901C"), own("#FF7AC8", "#A04A7C")];
+var rings = face("rings", "Rings", {
+  day: palette("#000000", "#FFFFFF", "#38B6FF", "#FFFFFF", "#FF3B30"),
+  night: palette("#000000", "#8C9498", "#1F6C9C", "#A0A8AC", "#FF3B30")
+}, () => ["coolant_temp", "oil_pressure", "battery"].map((s) => reading(s, "Barlow Condensed", { warnBar: "whole" })), (all3) => all3.flatMap((_, i) => {
+  const y = 116 + i * 120;
+  return [
+    { type: "bar", reading: i, x: C, y: C, r: 238 - i * 46, thick: 38, start: 90, sweep: -180, look: "solid", marks: false, own: RING_COLORS[i] },
+    number(i, 150, y, 84, "Barlow Condensed"),
+    words(i, "both", 150, y + 46, 24, "Barlow Condensed", RING_COLORS[i]),
+    alert(i, 268, C + (i - 1) * 62, 40, "Barlow Condensed")
+  ];
+}));
+var checkList = face("check-list", "Check List", {
+  day: palette("#E8ECEE", "#14181C", "#14181C", "#14181C", "#C40018"),
+  night: palette("#000000", "#788490", "#A4B0BC", "#A4B0BC", "#FF4A3C")
+}, () => ["oil_pressure", "coolant_temp", "fuel_pressure", "battery"].map((s) => reading(s, "Barlow Condensed")), (all3) => [
+  ...[152, 240, 328].map((y) => line(C, y, y === 240 ? 440 : 390, 0, 3)),
+  ...all3.flatMap((r, i) => {
+    const y = [108, 196, 284, 372][i];
+    const w = textWidth(widest(r), 88, r.font);
+    return [
+      words(i, "name", 82 + r.label.length * 34 * 0.48 / 2, y, 34, "Barlow Condensed"),
+      number(i, 408 - w / 2, y, 88, "Barlow Condensed"),
+      alert(i, 236, y, 30, "Barlow Condensed")
+    ];
+  })
+]);
+var mixture = { bar: "off", needle: false, number: true, strip: true, list: [
+  { from: 10, to: 13.5, color: { day: "#4AA8FF", night: "#2A6CB8" } },
+  { from: 13.5, to: 16, color: { day: "#2FD070", night: "#1F9A52" } },
+  { from: 16, to: 20, color: { day: "#FF4A3D", night: "#D03A2C" } }
+] };
+var tuner = face("tuner", "Tuner", {
+  day: palette("#0A0A0C", "#E8ECF0", "#FFFFFF", "#FFFFFF", "#FF4A3D"),
+  night: palette("#000000", "#8C9094", "#D0D4D8", "#A8ACB0", "#FF4A3D")
+}, () => [reading("lambda", "Chakra Petch", { bands: mixture }), reading("boost", "Chakra Petch"), reading("fuel_pressure", "Chakra Petch")], () => [
+  // The dials only draw their color strips, side by side as one wide band.
+  ...[238, 228, 218].map((r) => ({ type: "dial", reading: 0, x: C, y: C, r, start: 188, sweep: 164, needle: 0, marks: false, zones: true, minor: 1, labelEvery: 0, labelSize: 20, font: "Chakra Petch" })),
+  { type: "bar", reading: 0, x: C, y: C, r: 238, thick: 42, start: 188, sweep: 164, look: "marker", marks: false },
+  words(0, "name", C, 82, 28, "Chakra Petch"),
+  number(0, C, 156, 128, "Chakra Petch"),
+  say("RICH", 92, 226, 24, "Chakra Petch", own("#4AA8FF", "#2A6CB8")),
+  say("LEAN", 388, 226, 24, "Chakra Petch", own("#FF4A3D", "#D03A2C")),
+  alert(0, C, 226, 36, "Chakra Petch"),
+  line(C, 258, 440, 0, 3),
+  line(C, 356, 190, 90, 3),
+  number(1, 142, 308, 68, "Chakra Petch"),
+  number(2, 332, 308, 68, "Chakra Petch"),
+  words(1, "both", 150, 358, 24, "Chakra Petch"),
+  words(2, "both", 330, 358, 24, "Chakra Petch"),
+  alert(1, 180, 402, 34, "Chakra Petch"),
+  alert(2, 300, 402, 34, "Chakra Petch")
+]);
+var MORE = [
+  { id: "character", name: "Character", about: "Five very different looks, for any one reading.", anyReading: true, faces: [meter, cockpit, stripe, lookout, ember] },
+  { id: "drive", name: "Out Driving", about: "Speed and RPM together, from race car to 1980s dash.", anyReading: false, faces: [clubRacer, shiftLights, eighties] },
+  { id: "engine", name: "Engine Watch", about: "Two, three or four engine readings, to see that all is well.", anyReading: false, faces: [twin, rings, checkList, tuner] }
+];
+
 // ../../app/src/gauge/gallery.ts
 var colorSet = (id) => structuredClone(PRESETS.find((p) => p.id === id).colors);
-var reading = (source, look2 = {}) => ({ ...defaultReading(source), ...look2 });
+var reading2 = (source, look2 = {}) => ({ ...defaultReading(source), ...look2 });
 var single = (id, name, style, colors, font2 = "Barlow Condensed", bar3 = "solid") => ({
   id,
   name,
   colors,
-  build: (source) => ({ ...defaultScene(), style, colors: colorSet(colors), single: reading(source, { font: font2, bar: bar3 }) })
+  build: (source) => ({ ...defaultScene(), style, colors: colorSet(colors), single: reading2(source, { font: font2, bar: bar3 }) })
 });
 var four = (id, name, colors, styles, font2 = "Barlow Condensed", bar3 = "solid") => ({
   id,
@@ -519,7 +794,7 @@ var placed = (id, name, colors, readings, items) => ({
     };
   }
 });
-var tachArc = (id, name, colors, font2, look2, size) => placed(id, name, colors, () => [reading("rpm", { font: font2 }), reading("speed", { font: font2 })], () => [
+var tachArc = (id, name, colors, font2, look2, size) => placed(id, name, colors, () => [reading2("rpm", { font: font2 }), reading2("speed", { font: font2 })], () => [
   { type: "bar", reading: 0, x: C, y: C, r: 232, thick: 34, start: 135, sweep: 270, look: look2, marks: true },
   { type: "number", reading: 1, x: C, y: 226, size, font: font2 },
   { type: "words", reading: 1, x: C, y: 330, size: 36, show: "unit", text: "", font: font2 },
@@ -531,14 +806,14 @@ var tachDial = (id, name, colors, font2) => ({
   name,
   colors,
   build: () => {
-    const from = { ...defaultScene(), style: "combo", single: reading("rpm", { font: font2 }) };
+    const from = { ...defaultScene(), style: "combo", single: reading2("rpm", { font: font2 }) };
     const { readings, items } = unlock(from);
     const next = items.map((it) => it.type === "number" ? { ...it, reading: 1, size: Math.min(it.size, 80) } : it.type === "alert" ? { ...it, y: 432, size: 30, lost: "NO DATA", lostSize: 26 } : it);
     next.push({ type: "words", id: 99, own: null, reading: 1, x: C, y: 389, size: 26, show: "unit", text: "", font: font2 });
-    return { ...from, kind: "custom", colors: colorSet(colors), custom: { readings: [...readings, reading("speed", { font: font2 })], items: next } };
+    return { ...from, kind: "custom", colors: colorSet(colors), custom: { readings: [...readings, reading2("speed", { font: font2 })], items: next } };
   }
 });
-var pair = (id, name, colors, a, b, font2, look2, size) => placed(id, name, colors, () => [reading(a, { font: font2 }), reading(b, { font: font2 })], () => [
+var pair = (id, name, colors, a, b, font2, look2, size) => placed(id, name, colors, () => [reading2(a, { font: font2 }), reading2(b, { font: font2 })], () => [
   { type: "line", reading: 0, x: C, y: C, length: 360, angle: 0, width: 2 },
   ...[0, 1].flatMap((i) => {
     const up = i ? 1 : -1;
@@ -589,7 +864,8 @@ var GALLERY = [
     four("combo", "Combo", "black", all("combo")),
     four("mixed", "Mixed", "green", ["digital", "digital", "combo", "combo"]),
     four("fine", "Fine Lines", "cream", all("digital"), "Barlow Condensed", "fine")
-  ] }
+  ] },
+  ...MORE
 ];
 
 // ../../app/src/gauge/color.ts
@@ -674,7 +950,7 @@ function drawLive(ctx, layout, p, theme, frames) {
   for (const part of layout.live) {
     const f = frames[part.reading];
     const warn2 = f.alerts.high || f.alerts.low;
-    const colorOf = (m, own2) => part.ranges && m.range !== null ? part.ranges[m.range]?.color[theme] ?? own2 : m.warn ? p.warn : own2;
+    const colorOf = (m, own3) => part.ranges && m.range !== null ? part.ranges[m.range]?.color[theme] ?? own3 : m.warn ? p.warn : own3;
     const now = (v) => ({ warn: warn2, range: "min" in part ? rangeAt(part.ranges, v, part) : null });
     if (part.type === "needle") {
       const v = f.value === null ? part.min : f.shown;
@@ -726,8 +1002,8 @@ function drawLive(ctx, layout, p, theme, frames) {
       }
     } else if (part.type === "number") {
       const text = f.value === null ? "--" : formatValue(f.value, part.decimals);
-      const own2 = part.own?.[theme] ?? p.number;
-      ctx.fillStyle = part.fixed ? own2 : colorOf(now(f.value === null ? null : Number(text)), own2);
+      const own3 = part.own?.[theme] ?? p.number;
+      ctx.fillStyle = part.fixed ? own3 : colorOf(now(f.value === null ? null : Number(text)), own3);
       ctx.font = fontSpec(part.font, part.size);
       ctx.textAlign = "center";
       const y = baseline(ctx, part.y);
@@ -761,7 +1037,7 @@ var parts = (t) => [
 ];
 var blue = (colors) => ({ ...colors, day: { ...colors.day, live: "#2CCBFF" } });
 
-// main.js
+// gauge.js
 var calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 var REST = { boost: 14.2, rpm: 4200, speed: 62, oil_pressure: 58, fuel_pressure: 52, lambda: 12.4, coolant_temp: 194, battery: 14.1 };
 var REV = { boost: 11, rpm: 2600, speed: 60, oil_pressure: 22 };
@@ -776,7 +1052,10 @@ var Gauge = class {
     this.started = calm ? -1e9 : null;
     this.rev = canvas.hasAttribute("data-rev");
     this.use(scene);
-    if (canvas.dataset.face) seen.observe(canvas);
+    if (canvas.dataset.face) {
+      all2.set(canvas, this);
+      seen.observe(canvas);
+    }
   }
   use(scene) {
     this.scene = scene;
@@ -789,13 +1068,13 @@ var Gauge = class {
   draw(values) {
     const size = Math.min(960, Math.round(this.canvas.clientWidth * Math.min(devicePixelRatio, 2)));
     if (!size) return;
-    const palette = this.scene.colors[this.theme];
+    const palette2 = this.scene.colors[this.theme];
     if (size !== this.size) {
       this.size = this.canvas.width = this.canvas.height = this.back.width = this.back.height = size;
       const b = this.back.getContext("2d");
       b.scale(size / 480, size / 480);
       drawFace(b, this.scene, this.theme, null);
-      drawStatics(b, this.layout, palette, this.theme);
+      drawStatics(b, this.layout, palette2, this.theme);
       this.ctx.scale(size / 480, size / 480);
       this.last = "";
     }
@@ -807,7 +1086,7 @@ var Gauge = class {
     if (now === this.last) return;
     this.last = now;
     this.ctx.drawImage(this.back, 0, 0, 480, 480);
-    drawLive(this.ctx, this.layout, palette, this.theme, frames);
+    drawLive(this.ctx, this.layout, palette2, this.theme, frames);
   }
   /** Lowest to highest and back to `to`, the way a car's gauges sweep when it is switched on. */
   sweep(now, to = REST, extra = 0) {
@@ -838,15 +1117,14 @@ var seen = new IntersectionObserver((list) => {
     g.started ??= performance.now() + Number(e.target.dataset.wait ?? 0);
   }
 }, { threshold: 0.15 });
+
+// main.js
 var pick = (path) => {
   const [c, f, source] = path.split("/");
   return GALLERY.find((x) => x.id === c).faces.find((x) => x.id === f).build(source);
 };
 await Promise.allSettled(FONTS.map((f) => document.fonts.load(fontSpec(f.id, 40), "0AZ")));
-for (const c of document.querySelectorAll("canvas[data-face]")) {
-  const g = new Gauge(c, pick(c.dataset.face), c.dataset.theme);
-  all2.set(c, g);
-}
+for (const c of document.querySelectorAll("canvas[data-face]")) new Gauge(c, pick(c.dataset.face), c.dataset.theme);
 var look = (style, bar3, font2, colors) => ({ ...defaultScene(), style, colors: colorSet(colors), single: { ...defaultReading("boost"), bar: bar3, font: font2 } });
 var steps = [
   look("analog", "solid", "Barlow Condensed", "black"),
@@ -859,10 +1137,10 @@ var make = document.querySelector(".make");
 var made = new Gauge(document.getElementById("made"), steps[0]);
 var rows = [...document.querySelectorAll(".steps li")];
 var step = 0;
-var own = document.querySelector(".own");
+var own2 = document.querySelector(".own");
 var ownCanvas = document.getElementById("own-face");
-var ownRows = own.querySelectorAll("li");
-var withLogo = own.querySelector(".with-logo");
+var ownRows = own2.querySelectorAll("li");
+var withLogo = own2.querySelector(".with-logo");
 var logo = new Image();
 logo.src = "logo-face.jpg";
 await logo.decode().catch(() => {
@@ -939,7 +1217,7 @@ function frame(now) {
     rows.forEach((li, i) => li.classList.toggle("on", i < step));
     made.draw({ boost: 21 - smooth("make", through(make), dt) * 24 });
   }
-  if (near(own)) drawOwn(smooth("own", through(own), dt));
+  if (near(own2)) drawOwn(smooth("own", through(own2), dt));
   if (near(dayNight)) {
     const p = ease(clamp((smooth("night", through(dayNight), dt) - 0.18) / 0.6));
     night.style.clipPath = `inset(0 0 0 ${(1 - p) * 100}%)`;
