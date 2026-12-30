@@ -1,0 +1,177 @@
+# Main parts list, draft 1
+
+For the two custom boards in [SPEC.md](SPEC.md). It is a shopping draft from datasheets.
+Nothing here has been bought, built or tested.
+
+- **Chosen:** decided in SPEC.md.
+- **Suggested:** picked here because a datasheet supports it. Please confirm.
+- **Open:** cannot be picked yet.
+
+**Stock and price** are for JLCPCB's assembly parts library, one piece, in US dollars, seen
+**2026-12-30**. LCSC, its sister shop, was also checked, and is mentioned where it differs in a
+way that matters. Both change daily. This workspace's network settings do not allow DigiKey or
+Mouser, so they are **not checked**.
+
+## Buy these first
+
+| Part | Problem | Way round it |
+| --- | --- | --- |
+| 5 V converter, LMR36015FSCQRNX**R**Q1 | 0 in stock at JLCPCB and LCSC | LMR36015FSCQRNX**T**Q1 is the same chip on a smaller reel [1]. JLCPCB had 23 at $4.82, LCSC 0 |
+| Sensor supply, TPS7B4250QDBVRQ1 | Only 3 in stock | Buy early, or from DigiKey or Mouser (live stock not checked) |
+| CAN chip, TCAN3413DR | 471 at JLCPCB, only 10 at LCSC | Enough for now |
+
+## Main board (behind the screen)
+
+### Main parts
+
+| What it does | Part number | Qty | Package | Status | Stock, price |
+| --- | --- | --- | --- | --- | --- |
+| The computer, with Wi-Fi and Bluetooth | ESP32-S3-WROOM-1U-N16R8 | 1 | Module, 18 x 19.2 mm | Chosen | 16,654, $5.84 |
+| Makes 3.2 V from 5 V | TLV62569DBVR | 1 | SOT-23-5 | Chosen (suffix suggested) | 456,209, $0.08 |
+| Powers the screen's LEDs only | TPS61169DCKR | 1 | SC-70-5 | Chosen | 987, $0.35 (LCSC only 5) |
+| Talks to the car's CAN wires | TCAN3413DR | 1 | SOIC-8 | Chosen (suffix suggested) | 471, $1.63 |
+| Picks 5 V from the add-on board or USB | TPS2116DRLR | 1 | SOT-583, 8 pins | Suggested | 19,471, $0.38 |
+| Screen ribbon socket | Molex 54104-4031 (0541044031) | 1 | 40 pins, 0.5 mm, 2 mm tall | Suggested | 4,890, $1.13 |
+| USB-C socket | HRO TYPE-C-31-M-12 | 1 | 16 pins, surface mount | Suggested | 149,052, $0.19 |
+| Protects USB from static | USBLC6-2SC6 (ST) | 1 | SOT-23-6 | Suggested | 44,786, $0.17 |
+| Protects the CAN wires from spikes | ESDCAN24-2BLY (ST) | 1 | SOT-23 | Suggested, vehicle unknown | 14,688, $0.18 |
+| Measures light, for auto dimming | VEML7700-TR | 1 | 6.8 x 2.35 x 3 mm | Suggested | 1,787, $1.08 |
+| Measures board temperature | TMP1075DGKR | 1 | VSSOP-8 | Suggested | 25,942, $0.38 |
+| Plug to the add-on board | JST SM08B-GHS-TB(LF)(SN) | 1 | 8 pins, 1.25 mm, side entry | Suggested | 16,252, $0.40 |
+| BOOT and RESET buttons | XKB TS-1187A-B-A-B | 2 | 5.1 x 5.1 mm | Suggested | 1,058,059, $0.02 |
+| Rescue pads: TX, RX, GPIO 0, EN, 3.2 V, GND | Bare copper, nothing to buy | 6 | - | Chosen | - |
+
+### Supporting parts
+
+| What it does | Value and part number | Qty | Package | Status | Stock, price |
+| --- | --- | --- | --- | --- | --- |
+| Coil for 3.2 V | 2.2 uH, Coilcraft XAL4020-222MEC | 1 | 4 x 4 mm | Suggested, used in TI's example [2] | 8,276, $1.48 |
+| Coil for the backlight | 4.7 uH, Coilcraft LPS4018-472MRC | 1 | 4 x 4 mm | Suggested, on TI's list [3] | 5,398, $0.76 |
+| Backlight diode | 40 V 0.5 A, MBR0540T1G | 1 | SOD-123 | Suggested | 208,103, $0.05 |
+| Sets backlight to about 102 mA | 2.0 ohm 1%, FRC0805F2R00TS | 1 | 0805 | Chosen (part suggested) | 511,985, under $0.01 |
+| Sets 3.2 V, top | 130k 0.1%, ERA3AEB134V | 1 | 0603 | Suggested | 2,087, $0.12 |
+| Sets 3.2 V, bottom | 30k 0.1%, ERA3AEB303V | 1 | 0603 | Suggested | 4,147, $0.11 |
+| Capacitors: backlight in, backlight out, 3.2 V in | 4.7 uF 50 V X7R, CC1206KKX7R9BB475 | 3 | 1206 | Suggested | 57,340, $0.14 |
+| Capacitor: 3.2 V out | 22 uF 25 V X7R, CS3225X7R226K250NRL | 1 | 1210 | Suggested | 95,992, $0.14 |
+| Tells USB-C chargers to supply 5 V | 5.1k 1%, 0603WAF5101T5E | 2 | 0603 | Chosen (part suggested) | 11,244,292, under $0.01 |
+| Clean start-up for the ESP32 | 10k and 1 uF on EN [4] | 1 each | Any small size | Chosen by Espressif | Not checked |
+| Sets when the 5 V selector switches | 33k over 10k, about 4.3 V | 1 each | Any small size | Suggested | Not checked |
+
+## Add-on board (car side)
+
+### Main parts
+
+| What it does | Part number | Qty | Package | Status | Stock, price |
+| --- | --- | --- | --- | --- | --- |
+| Absorbs voltage spikes | SMBJ33CA (Littelfuse) | 1 | SMB | Chosen, recheck once vehicle is known | 18,060, $0.24 |
+| Blocks a backwards battery | SS2H10-E3/52T (Vishay) | 1 | SMB | **Open:** this or the RGB board's LM74700 circuit | 3,069, $0.20 |
+| Makes 5 V from car 12 V | LMR36015FSCQRNXRQ1 | 1 | VQFN-12, 2 x 3 mm | Chosen | **0**, listed at $5.62 |
+| Protected 5 V for sensors | TPS7B4250QDBVRQ1 | 1 | SOT-23-5 | Chosen | **3**, $1.28 |
+| Reads the sensors, 4 inputs each | ADS1115IDGSR | 3 | VSSOP-10 | Chosen | 27,355, $1.18 |
+| Plug to the main board | JST SM08B-GHS-TB(LF)(SN) | 1 | 8 pins, 1.25 mm, side entry | Suggested | 16,252, $0.40 |
+| Car wiring connector: 12 V, ground, CAN, sensors | - | - | - | **Open:** needs the sensor list | - |
+| Extra clamps on sensor inputs | BAV199 is a candidate | - | SOT-23 | **Open:** see SPEC.md | 67,560 (Nexperia), $0.03 |
+
+### Supporting parts
+
+| What it does | Value and part number | Qty | Package | Status | Stock, price |
+| --- | --- | --- | --- | --- | --- |
+| Coil for 5 V | 2.2 uH, Coilcraft XAL4020-222MEC (same as main board) | 1 | 4 x 4 mm | Suggested | 8,276, $1.48 |
+| 5 V converter input | 4.7 uF 100 V X7R, TCC1210X7R475K101MT | 1 | 1210 | Suggested | 28,619, $0.15 |
+| 5 V converter input, close to chip | 220 nF 100 V X7R, CC0805KKX7R0BB224 | 2 | 0805 | Suggested | 111,116, $0.03 |
+| 5 V converter output | 22 uF 25 V X7R, CS3225X7R226K250NRL | 2 | 1210 | Suggested | 95,992, $0.14 |
+| Sets 5.0 V | 100k over 24.9k, 1% | 1 each | 0603 | Chosen | Not checked |
+| Small capacitors the 5 V converter needs [1] | 1 uF 16 V, 100 nF, 20 pF | 1 each | Any small size | Values from TI | Not checked |
+| Softens spikes into the sensor supply | 22 ohm (rating open) and 10 uF 50 V, CC1210KKX7R9BB106 | 1 each | Resistor open, capacitor 1210 | Values chosen, still to be tested | Capacitor 21,148, $0.49 |
+| Sensor supply output | 2.2 uF ceramic, 1 to 50 uF allowed [5] | 1 | Any small size | Value from TI | Not checked |
+| Sensor dividers, 10k | 0.1%, RT0603BRD0710KL | 10 | 0603 | Chosen (part suggested) | 1,556,957, $0.03 |
+| Sensor dividers, 15k | 0.1%, AR03BTCX1502 | 9 | 0603 | Chosen (part suggested) | 7,086, $0.03 |
+| Battery divider, 47k | 0.1%, RT0603BRD0747KL | 1 | 0603 | Chosen (part suggested) | 33,051, $0.03 |
+| Smooths each sensor input | 100 nF | 12 | 0603 | Chosen | Not checked |
+
+Divider quantities cover four 0-5 V inputs, the sensor supply check, the battery and four spares.
+The two temperature inputs need resistors matched to their sensors, so those are open.
+
+## Off the boards
+
+| What it does | Part number | Qty | Status | Stock, price |
+| --- | --- | --- | --- | --- |
+| Screen | Newhaven NHD-2.1-480480AF-ASXP | 1 | Chosen | Not at JLCPCB. Others not checked |
+| Wi-Fi antenna, stick-on, 200 mm cable | Molex 146153-0200 (1461530200) | 1 | Suggested | 44, $3.07 |
+| Fuse | 2 A MINI blade, Littelfuse 0297002.WXNV | 1 | Rating chosen, part suggested | 1,546, $0.11 |
+| Fuse holder, in-line, for a MINI blade fuse | - | 1 | Open | Not checked |
+| Cable between the boards | 8-wire JST GH, plug on both ends, short | 1 | Suggested | Not checked |
+| OBD2 cable, for data only | 16-pin male plug to loose wires. Uses pins 4, 5, 6 and 14 | 1 | Open: length and plug shape depend on the car | Not checked |
+| AFR | Existing gauge | - | Already owned | - |
+| Boost sensor | On order, details unknown | 1 | **Open. Do not connect it to 12 V** | - |
+| Fuel and oil pressure sensors | 0-5 V types fit this design | - | Open | - |
+| Oil and coolant temperature sensors | - | - | Open | - |
+
+## Why these were suggested
+
+- **5 V source select, TPS2116:** it switches between two supplies, blocks current flowing back
+  when the output is higher, and carries 2.5 A, against under 1 A here [6]. A diode would waste
+  more voltage. Add-on 5 V goes to VIN1 and USB to VIN2, so the car supply wins when both are
+  present. TI suggests about 100 uF on its output if back-flow is expected.
+- **USB-C socket:** it carries USB 2.0 data, which is all the ESP32-S3 has. JLCPCB lists it for
+  -30 to +80 C, above the screen's 70 C limit.
+- **USB static protection, USBLC6-2SC6:** one part covers both data wires and the 5 V pin [7].
+- **CAN protection, ESDCAN24-2BLY:** automotive grade. It ignores up to 24 V and limits spikes to
+  about 43 V, below the CAN chip's 58 V limit [8][9]. A 24 V truck would need another look.
+- **Board link, JST GH:** it is listed at 1 A per pin, against about 0.65 A expected on the 5 V pin.
+  It is listed for -25 to +85 C. Check the cable's pin order: some swap pin 1 and pin 8.
+- **Light sensor, VEML7700:** works at 3.2 V and from -25 to +85 C [10]. It uses the existing I2C
+  pins. **It cannot see cabin light from behind the screen**, so it needs a hole or light guide in
+  the case, or its own small board.
+- **Temperature sensor, TMP1075:** accurate to 1 C from -40 to 110 C [11]. Its default address
+  clashes with the first ADS1115, so set A2 low, A1 high, A0 high for address 0x4B.
+- **Coils:** the 5 V converter's peak limit is up to 2.8 A [1], and JLCPCB lists the XAL4020 coil at
+  5.6 A saturation, so one coil type serves both converters.
+- **Setting 3.2 V:** 0.6 V x (1 + 130k / 30k) = 3.20 V.
+
+### Antenna connector (confirmed)
+
+Espressif says the 1U module has a **first generation** small coax connector that fits these
+three plugs [4]: **Hirose U.FL, I-PEX MHF I, or Amphenol AMC**. Shops often call it "IPEX1".
+Do not buy IPEX3, IPEX4, MHF III or MHF 4 plugs, which are smaller.
+
+Molex describes the suggested antenna as having an MHF (U.FL compatible) plug, rated -30 to
++85 C. That came from a search summary of Molex's datasheet, not the datasheet itself. JLCPCB
+lists its gain as 2.6 dBi. Espressif recommends 2.33 dBi or less, to match the module's radio
+approval tests. That matters most if the gauge is ever sold.
+
+### Screen connector: which side the contacts are on
+
+- The screen's drawing shows the ribbon's metal contacts on the **same side as the picture** [12].
+- The Molex 54104 is a **top contact** socket: the ribbon's contacts face away from the board.
+- When the ribbon folds back behind the screen, its contacts end up facing the **back**.
+
+So the 54104 fits if it is on the **back of the main board**, facing away from the screen. If
+it must go on the side facing the screen, a **bottom contact** socket is needed instead. This is
+worked out from the drawing, so try it with the real ribbon or a paper cut-out before ordering.
+Pin 1 can also end up at the opposite end, so check it at the same time.
+
+Newhaven names two versions, 54104-4031 and 54104-4096. The first has gold contacts.
+
+## Left out on purpose
+
+These wait for the schematic: the small capacitors beside each chip, I2C pull-up resistors,
+the CAN filter, and any ferrite beads, indicator lights and mounting hardware.
+
+## Sources
+
+1. [TI LMR36015-Q1](https://www.ti.com/lit/ds/symlink/lmr36015-q1.pdf)
+2. [TI TLV62569](https://www.ti.com/lit/ds/symlink/tlv62569.pdf)
+3. [TI TPS61169](https://www.ti.com/lit/ds/symlink/tps61169.pdf)
+4. [ESP32-S3-WROOM-1U, version 1.8](https://documentation.espressif.com/esp32-s3-wroom-1_wroom-1u_datasheet_en.pdf), chapter 10 (antenna) and the peripheral schematic notes (EN)
+5. [TI TPS7B4250-Q1](https://www.ti.com/lit/ds/symlink/tps7b4250-q1.pdf)
+6. [TI TPS2116](https://www.ti.com/lit/ds/symlink/tps2116.pdf)
+7. [ST USBLC6-2](https://www.lcsc.com/product-detail/C7519.html) (LCSC copy)
+8. [ST ESDCAN24-2BLY](https://www.lcsc.com/product-detail/C246766.html) (LCSC copy)
+9. [TI TCAN3413](https://www.ti.com/lit/ds/symlink/tcan3413.pdf)
+10. [Vishay VEML7700](https://www.lcsc.com/product-detail/C504893.html) (LCSC copy)
+11. [TI TMP1075](https://www.ti.com/lit/ds/symlink/tmp1075.pdf)
+12. [Newhaven NHD-2.1-480480AF-ASXP](https://newhavendisplay.com/content/specs/NHD-2.1-480480AF-ASXP.pdf), mechanical drawing
+
+Ratings for the Molex 54104, JST GH, USB-C socket, coils and antenna come from shop listings.
+Their makers' own drawings were not read, and should be before the board is drawn.
