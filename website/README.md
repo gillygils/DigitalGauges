@@ -2,6 +2,24 @@
 
 Design concepts for the product website. Nothing here is published.
 
+## Product in 3D
+
+`product-3d` is a page that scrolls through a circuit board, takes it apart and shows how the parts talk to each other.
+It uses the RGB controller for now. The gauge gets its own words and parts file, like `board-rgb.js`, once its board is designed.
+
+The board's 3D file is not in this public repo. To build the page:
+
+```
+cd website/product-3d
+npm install
+python tools/convert.py board.step board.bin
+npm run build
+```
+
+That makes `dist/index.html`, one file that works anywhere, with the 3D shape inside it.
+
+## Home page concepts
+
 | Path | What it is |
 | --- | --- |
 | `concepts/a-black.html` | Follows the app: black page, Instrument Sans, color only from the gauges |

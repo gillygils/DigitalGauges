@@ -1,0 +1,5 @@
+node_modules
+dist
+# The board's 3D shape. This repo is public, so it stays out unless the owner says otherwise.
+*.bin
+*.step
