@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { exampleBands } from '../gauge/bands.ts'
 import { PRESETS, type Scene } from '../gauge/scene.ts'
-import { getSource, nameInText, type SourceId } from '../gauge/sources.ts'
+import { getSource, nameInText, type UsualId } from '../gauge/sources.ts'
 
 /** What the tour looks at to see whether something was done. */
 export interface TourView {
   scene: Scene
-  source: SourceId
+  source: UsualId
   /** How much of the scale the simulated slider has covered in this step, from 0 to 1. */
   swept: number
   connected: boolean

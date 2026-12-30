@@ -1,7 +1,7 @@
 import { useMemo, type ReactNode } from 'react'
 import { packDesigns, unpackDesigns, type Design } from '../gauge/design.ts'
 import { GALLERY, type Collection, type GalleryFace } from '../gauge/gallery.ts'
-import type { SourceId } from '../gauge/sources.ts'
+import type { UsualId } from '../gauge/sources.ts'
 import { onGauge } from '../gauge/match.ts'
 import { FileButton, Section } from './fields.tsx'
 import { readTextFile, saveTextFile } from './files.ts'
@@ -13,7 +13,7 @@ import type { Faces } from './useFaces.ts'
 import type { Gauge } from './useGauge.ts'
 
 // Built once, so the small pictures are not drawn again on every change.
-const shelf = (source: SourceId) => GALLERY.map((c) => ({ c, faces: c.faces.map((f) => ({ f, scene: f.build(source) })) }))
+const shelf = (source: UsualId) => GALLERY.map((c) => ({ c, faces: c.faces.map((f) => ({ f, scene: f.build(source) })) }))
 const SHELF = shelf('boost')
 
 function MyFace({ face, gauge, onOpen, onShow }: { face: Stored; gauge: Gauge; onOpen: () => void; onShow: () => void }) {
@@ -45,7 +45,7 @@ interface Props {
   /** The first setup shows only the gallery, with one face to tap. */
   only?: string
   /** What its faces show there. */
-  source?: SourceId
+  source?: UsualId
   children?: ReactNode
 }
 

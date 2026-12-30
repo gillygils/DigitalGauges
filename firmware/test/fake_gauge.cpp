@@ -18,7 +18,7 @@ struct Host : LinkHost {
   bool isNight = false;
   void send(const char *t) override { printf("%s\n", t); }
   void describe() override {
-    printf("@GAUGE {\"id\":\"A1B2C3D4E5F6\",\"name\":\"%s\",\"version\":\"%s\",\"link\":6,\"deflate\":true,\"warnStyles\":[\"whole\",\"past\",\"fade\",\"bands\"],\"parts\":[\"needle\",\"arc\",\"number\",\"alert\",\"nodata\",\"sprite\",\"fill\",\"particles\"],\"sources\":[\"speed\",\"rpm\",\"coolant_temp\",\"boost\",\"lambda\",\"fuel_pressure\",\"oil_pressure\",\"battery\",\"fuel_level\"],\"extras\":[\"i4\",\"show\",\"backgrounds\",\"flash\",\"outline\"],\"format\":1,\"screen\":[480,480],\"maxBytes\":%u,\"slots\":8,\"current\":%d,\"night\":%s,\"faces\":[",
+    printf("@GAUGE {\"id\":\"A1B2C3D4E5F6\",\"name\":\"%s\",\"version\":\"%s\",\"link\":6,\"deflate\":true,\"warnStyles\":[\"whole\",\"past\",\"fade\",\"bands\"],\"parts\":[\"needle\",\"arc\",\"number\",\"alert\",\"nodata\",\"sprite\",\"fill\",\"particles\"],\"sources\":[\"speed\",\"rpm\",\"coolant_temp\",\"boost\",\"lambda\",\"fuel_pressure\",\"oil_pressure\",\"battery\",\"fuel_level\",\"oil_temp\",\"intake_temp\"],\"extras\":[\"i4\",\"show\",\"backgrounds\",\"flash\",\"outline\",\"custom\"],\"format\":1,\"screen\":[480,480],\"maxBytes\":%u,\"slots\":8,\"current\":%d,\"night\":%s,\"faces\":[",
            escaped(name).c_str(), FIRMWARE_VERSION, MAX_FACE_BYTES, current, isNight ? "true" : "false");
     const char *comma = "";
     for (auto &f : faces) {
@@ -47,7 +47,8 @@ struct Host : LinkHost {
   void watch(bool on) override { isWatching = on; }
   void report() {
     if (isLive)
-      printf("@LIVE {\"demo\":false,\"values\":[88,1726,90,null,1,null,null,14.1,62],\"from\":[\"obd\",\"obd\",\"obd\",\"\",\"sensor\",\"\",\"\",\"obd\",\"obd\"],"
+      printf("@LIVE {\"demo\":false,\"values\":[88,1726,90,null,1,null,null,14.1,62,98,null],\"from\":[\"obd\",\"obd\",\"obd\",\"\",\"sensor\",\"\",\"\",\"obd\",\"obd\",\"obd\",\"\"],"
+             "\"custom\":[{\"id\":\"x_trans1\",\"value\":187.4,\"from\":\"sensor\"}],"
              "\"volts\":[0.6,1.41,0.5,0.5,null,null,null,null,null,null,null,null],"
              "\"can\":{\"state\":\"connected\",\"kbps\":500,\"frames\":1234,\"pids\":[5,12,13,51,66,99]}}\n");
     if (isWatching) printf("@MSG 1F0 s 0102FF3810270708 55\n@MSG 3E9 s 00112233 7\n@PID 0C 1AF8\n@PID 05 82\n@PID 63 0190\n");

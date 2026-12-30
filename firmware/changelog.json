@@ -1,5 +1,13 @@
 [
   {
+    "version": "1.4.0",
+    "date": "2026-12-30",
+    "notes": [
+      "Your own readings: give one a name, unit and range in the app, and take it from a 0-5 V sensor or the car's own messages.",
+      "Oil temperature and intake temperature, from OBD2 if the car offers them, a CAN message or a 0-5 V sensor."
+    ]
+  },
+  {
     "version": "1.3.0",
     "date": "2026-12-30",
     "notes": [

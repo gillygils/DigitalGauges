@@ -4,11 +4,13 @@ import type { Design } from '../gauge/design.ts'
 import { emptyFace } from '../gauge/edit.ts'
 import { GALLERY, galleryName, type Collection, type GalleryFace } from '../gauge/gallery.ts'
 import { onGauge } from '../gauge/match.ts'
-import { activeReadings, defaultScene, type Scene, type Theme } from '../gauge/scene.ts'
-import type { SourceId } from '../gauge/sources.ts'
+import { activeReadings, customIn, defaultReading, defaultScene, editReading, replaceCustom, type Scene, type Theme } from '../gauge/scene.ts'
+import { mergeCustom, type CustomReading } from '../gauge/custom.ts'
+import type { Shows, UsualId } from '../gauge/sources.ts'
 import type { Owned } from '../link/owned.ts'
-import { SENSOR_SOURCES, addSensor, emptySetup, sameSetup, setupTooBig, unpackSetup, type CarSetup } from '../sensors/setup.ts'
+import { SENSOR_SOURCES, addSensor, emptySetup, removeSource, replaceInSetup, sameSetup, setupReadings, setupTooBig, unpackSetup, type CarSetup } from '../sensors/setup.ts'
 import { ConnectSheet } from './Connect.tsx'
+import { CustomForm, type From } from './CustomForm.tsx'
 import { FacesPage } from './FacesPage.tsx'
 import { GaugePage, type SetupState } from './GaugePage.tsx'
 import { GaugesPage } from './GaugesPage.tsx'
@@ -25,6 +27,8 @@ import { TermsText, termsAccepted } from './Terms.tsx'
 import { ThisFace } from './ThisFace.tsx'
 import { EDIT_STEPS, OBD_STEPS, SENSOR_STEPS, Tour, useSpotlight, type TourView } from './Tour.tsx'
 import { SaveBar, UploadBar } from './UploadBar.tsx'
+import { tooOldFor } from '../link/version.ts'
+import { useCustom } from './useCustom.ts'
 import { useFaces } from './useFaces.ts'
 import { useGauge } from './useGauge.ts'
 import { useScene } from './useScene.ts'
@@ -35,7 +39,7 @@ type Inside = { kind: 'edit' } | { kind: 'gauge' | 'sensors'; id: string }
 const TABS: { id: Tab; name: string }[] = [{ id: 'faces', name: 'Faces' }, { id: 'gauge', name: 'Gauges' }]
 
 /** A face just picked from the gallery. It is only kept if something is done with it. */
-interface Fresh { id: string; name: string; scene: Scene; from: string; nameFor: (s: SourceId) => string; source: SourceId }
+interface Fresh { id: string; name: string; scene: Scene; from: string; nameFor: (r: Shows) => string; shows: Shows }
 /** The face the first setup starts from. */
 const FIRST = 'classic/black'
 
@@ -46,6 +50,9 @@ export function App() {
   const faces = useFaces(current, saved, load)
   const gauge = useGauge()
   const { info, here, busy, note, setNote, setupText } = gauge
+  const [customs, setCustoms] = useCustom(faces.list, gauge.owned)
+  /** The form for a reading of the user's own. `made` gets a new one. */
+  const [making, setMaking] = useState<{ start?: CustomReading; made: (c: CustomReading, from: From) => void; askFrom: boolean } | null>(null)
   const [tab, setTab] = useState<Tab>('faces')
   const [inside, setInside] = useState<Inside | null>(null)
   const [connecting, setConnecting] = useState<{ target?: Owned } | null>(null)
@@ -57,7 +64,7 @@ export function App() {
   // The guided first setup.
   const [start, setStart] = useState<StartStep | null>(first ? 'welcome' : null)
   const [again, setAgain] = useState(false)
-  const [use, setUse] = useState<SourceId>('boost')
+  const [use, setUse] = useState<UsualId>('boost')
   const [lookSeen, setLookSeen] = useState(false)
   const [swept, setSwept] = useState<[number, number] | null>(null)
   const touring = start === 'edit' || start === 'look' || start === 'sensors'
@@ -100,12 +107,12 @@ export function App() {
   }, [undo, redo, editing, touring])
 
   // A gallery face keeps the name of its reading until it gets one of its own.
-  const source = activeReadings(scene)[0].source
+  const leading = activeReadings(scene)[0]
   useEffect(() => {
-    if (!fresh || fresh.id !== id || fresh.source === source) return
-    if (name === fresh.nameFor(fresh.source)) rename(fresh.nameFor(source))
-    setFresh({ ...fresh, source })
-  }, [fresh, id, source, name, rename])
+    if (!fresh || fresh.id !== id || fresh.shows.source === leading.source) return
+    if (name === fresh.nameFor(fresh.shows)) rename(fresh.nameFor(leading))
+    setFresh({ ...fresh, shows: leading })
+  }, [fresh, id, leading, name, rename])
 
   // The phone's own back gesture closes an inside page instead of leaving the app.
   const listAt = useRef(0)
@@ -230,15 +237,38 @@ export function App() {
     return added
   }
   /** Opens a gallery face in the editor, ready to change and upload. */
-  const pickFace = (c: Collection, f: GalleryFace, source: SourceId = 'boost', called?: string) => attempt(() => {
+  const pickFace = (c: Collection, f: GalleryFace, source: UsualId = 'boost', called?: string) => attempt(() => {
     const scene = f.build(source)
     const from = id
-    const nameFor = (s: SourceId) => called ?? galleryName(c, f, s)
-    const added = addFace({ name: nameFor(source), scene })
+    const nameFor = (r: Shows) => called ?? galleryName(c, f, r)
+    const added = addFace({ name: nameFor({ source }), scene })
     // `name` can have a number after it, and then it stays.
-    setFresh({ id: added.id, name: added.name, scene, from, source: activeReadings(scene)[0].source, nameFor: c.anyReading ? nameFor : () => added.name })
+    setFresh({ id: added.id, name: added.name, scene, from, shows: activeReadings(scene)[0], nameFor: c.anyReading ? nameFor : () => added.name })
     return null
   })
+  /** In the editor, a new reading replaces the one being edited. */
+  const customInFace = (start?: CustomReading) => setMaking({ start, askFrom: false, made: (c) => edit((s) => editReading(s, selected, (r) =>
+    ({ ...defaultReading(c.id, c), font: r.font, bar: r.bar, warnBar: r.warnBar, fixedNumber: r.fixedNumber }))) })
+  const saveCustom = (c: CustomReading, from: From) => {
+    const { start, made } = making!
+    setMaking(null)
+    if (!start) {
+      setCustoms((all) => mergeCustom(all, [c]))
+      return made(c, from)
+    }
+    // Every face and gauge keeps its own copy.
+    attempt(() => {
+      faces.update((s) => replaceCustom(s, start, c))
+      gauge.setAllSetups((s) => replaceInSetup(s, start, c))
+      setCustoms((all) => all.map((o) => (o.id === start.id ? c : o)))
+      return null
+    })
+  }
+  const deleteCustom = (c: CustomReading) => {
+    setMaking(null)
+    gauge.setAllSetups((s) => removeSource(s, c.id))
+    setCustoms((all) => all.filter((o) => o.id !== c.id))
+  }
   const deleteFace = () => {
     faces.remove(() => ({ name: 'My gauge', scene: defaultScene() }))
     setFresh(null)
@@ -340,7 +370,7 @@ export function App() {
         <Stage scene={scene} image={image} theme={theme} onTheme={setTheme} selected={selected} onSelect={setPicked}
           part={part} onPart={pickPart} edit={edit} onSim={start === 'edit' ? sweep : undefined} />
         <Settings scene={scene} image={image} theme={theme} edit={edit} selected={selected} onSelect={setPicked}
-          part={part} onPart={pickPart} warnings={warnings}>
+          part={part} onPart={pickPart} warnings={warnings} customs={customs} onCustom={customInFace}>
           <ThisFace key={id} face={current} image={image} onRename={rename} onKept={faces.keptInFile} attempt={attempt} onDelete={deleteFace}
             onCopy={() => attempt(() => { const d = faces.add([current]); setFresh(null); pickPart(null, 0); window.scrollTo(0, 0); return `Made a copy. You are now changing "${d.name}".` })} />
         </Settings>
@@ -350,7 +380,9 @@ export function App() {
       </main>
         : inside?.kind === 'sensors' && mine ? <>
           <Sensors key={mine.id} name={mine.name} setup={mine.setup ?? emptySetup()} setSetup={(make: (s: CarSetup) => CarSetup) => gauge.setSetup(mine.id, make)} saved={gauge.listSaved}
-            focus={start === 'sensors' ? use : undefined} onTry={start === 'sensors' ? sweep : undefined} />
+            focus={start === 'sensors' ? use : undefined} onTry={start === 'sensors' ? sweep : undefined}
+            customs={customs} onCustom={(c, made) => setMaking({ start: c, made: made ?? (() => {}), askFrom: true })}
+            tooOld={info && here?.id === mine.id ? tooOldFor(info, setupReadings(mine.setup ?? emptySetup())) : null} />
           <SaveBar here={here?.id === mine.id} name={mine.name} saved={setupState.same} busy={busy} sending={busy && here?.id === mine.id} blocked={setupTooBig(mine.setup ?? emptySetup())} onSave={() => saveSensors(mine)} />
           {start === 'sensors' && <Tour steps={SENSOR_SOURCES.includes(use) ? SENSOR_STEPS : OBD_STEPS} view={view} canLeave={again} resetSweep={() => setSwept(null)}
             onEnd={(finished) => (finished ? go('done') : leaveStart())} />}
@@ -374,6 +406,9 @@ export function App() {
         {!busy && <button aria-label="Close message" onClick={() => setNote(null)}><Icon name="close" /></button>}
         {gauge.progress !== null && <progress value={gauge.progress} aria-label="Sent" />}
       </div>}
+      {making && <CustomForm start={making.start} askFrom={making.askFrom && !making.start} onSave={saveCustom} onClose={() => setMaking(null)}
+        usedBy={faces.list.filter((f) => customIn(f.scene).some((c) => c.id === making.start?.id)).map((f) => f.name)}
+        onDelete={making.start && (() => deleteCustom(making.start!))} />}
       {connecting && <ConnectSheet gauge={gauge} target={connecting.target} onClose={(connected) => {
         setConnecting(null)
         if (!connected) waiting.current = saving.current = null

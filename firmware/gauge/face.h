@@ -23,8 +23,25 @@ static const int MAX_FRAMES = 64;
 
 static const char *const SOURCE_NAMES[] = {"speed",  "rpm",           "coolant_temp", "boost",
                                            "lambda", "fuel_pressure", "oil_pressure", "battery",
-                                           "fuel_level"};
-static const int SOURCE_COUNT = 9;
+                                           "fuel_level", "oil_temp", "intake_temp"};
+static const int SOURCE_COUNT = 11;
+
+// Readings the owner made up. Their ids start with "x_", and mean the same in a face
+// and in the car setup. Values are kept in one list: the sources above, then the ones
+// in the car setup, then a copy for each channel of the face.
+static const int MAX_CUSTOM = 8;    // in one car setup
+static const int CUSTOM_ID = 16;    // with the ending zero
+static const int SLOT_COUNT = SOURCE_COUNT + MAX_CUSTOM;
+static const int FACE_SLOT = SLOT_COUNT;
+static const int READING_COUNT = FACE_SLOT + MAX_CHANNELS;
+
+static bool isCustomId(const char *id) {
+  size_t n = strlen(id);
+  if (n < 3 || n >= (size_t)CUSTOM_ID || strncmp(id, "x_", 2)) return false;
+  for (const char *p = id + 2; *p; p++)
+    if (!((*p >= 'a' && *p <= 'z') || (*p >= '0' && *p <= '9'))) return false;
+  return true;
+}
 
 enum ElementType : uint8_t { NEEDLE, ARC, NUMBER, ALERT, NO_DATA, SPRITE, FILL, PARTICLES };
 static const char *const PART_NAMES[] = {"needle", "arc", "number", "alert", "nodata", "sprite", "fill", "particles"};
@@ -83,8 +100,10 @@ struct DigitFont {
 };
 
 struct Channel {
-  int source;
+  int source;              // place in the list of readings
+  char custom[CUSTOM_ID];  // empty for the usual sources
   float scale, offset;
+  float demoLow, demoHigh;  // for made-up readings of a custom one
 };
 
 struct Element {
@@ -549,6 +568,16 @@ class FaceReader {
       c.source = -1;
       for (int i = 0; i < SOURCE_COUNT; i++)
         if (!strcmp(source, SOURCE_NAMES[i])) c.source = i;
+      if (isCustomId(source)) {
+        // Whether the car setup has it can change later, so that is not checked here. Without it there is no data.
+        c.source = FACE_SLOT + out.channelCount - 1;
+        strcpy(c.custom, source);
+        const cJSON *range = get(o, "demo"), *lo = cJSON_GetArrayItem(range, 0), *hi = cJSON_GetArrayItem(range, 1);
+        bool good = cJSON_IsNumber(lo) && cJSON_IsNumber(hi) && fabs(lo->valuedouble) <= 1e6 && fabs(hi->valuedouble) <= 1e6;
+        if (range && !good) fail("wrong demo range", source);
+        c.demoLow = good ? lo->valuedouble : 0;
+        c.demoHigh = good ? hi->valuedouble : 100;
+      }
       if (c.source < 0) fail("unknown source", source);
       c.scale = num(o, "scale", -1e6f, 1e6f, 1);
       c.offset = num(o, "offset", -1e6f, 1e6f, 0);

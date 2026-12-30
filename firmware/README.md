@@ -63,6 +63,11 @@ The gauge reads format 1 as drafted in [app/PLAN.md](../app/PLAN.md), JSON inclu
     color ranges, such as rich, good and lean AFR. Values between zones keep the bar's normal color.
   Numbers and needles always take the color of the first zone their reading is in, at once. `@GAUGE` lists what the gauge knows in
   `warnStyles`.
+- **An owner's own readings:** from firmware 1.4.0, a channel's `source` can be an id the app made: `x_` and 1 to 13 small letters
+  or digits. The gauge finds it by that id in the car setup, and shows no data if the setup does not have it. `scale` is 1 and
+  `offset` 0, because the setup already gives the unit on the face. `"demo": [low, high]` is the range for made-up readings. An
+  id stands for one reading in one unit, so the app makes a new one when the unit changes. `@GAUGE` lists `custom` in
+  `extras`. An older gauge refuses such a face or setup, and the app says so before sending.
 - **Limits:** 1.25 MB a file, 8 channels, 24 moving parts, 8 zones a part, 16 characters a font. Fonts need all
   ten digits and `-`.
 
@@ -128,6 +133,9 @@ the same as the app's preview.
 | Fuel pressure | 0-5 V sensor | Few cars |
 | Fuel level (`fuel_level`, percent) | 0-5 V sensor | Many cars. Smoothed over about 10 seconds |
 | Oil pressure | 0-5 V sensor | No standard reading. It may be in the car's own messages |
+| Oil temperature (`oil_temp`, °C) | 0-5 V sensor | Some cars |
+| Intake temperature (`intake_temp`, °C) | 0-5 V sensor | Most cars |
+| Up to 8 of the owner's own | 0-5 V sensor | Only from the car's own messages |
 
 - A sensor wins over the car's own messages, which win over OBD2.
 - A reading that is missing, too old or outside its healthy voltage shows as no data, never as a number.
@@ -147,6 +155,7 @@ stayed within 0.2 AFR of that gauge's own display, using 0-5 V for 10-20 AFR.
 ## Car setup
 
 JSON of up to 3900 bytes. It belongs to the car, not to a face. All values are in the draft contract's base units (kPa, lambda, °C, km/h).
+An owner's own reading (`x_...`) is in its own unit. The app keeps its name, unit and range under `app` in the same entry, which the gauge ignores.
 
 ```json
 {
@@ -234,7 +243,7 @@ Lines of text ending in a newline, at 921600 baud over USB. The gauge's messages
 
 | To the gauge | Answer |
 | --- | --- |
-| `@HELLO` | `@GAUGE {...}` with `id`, `name`, `version`, `link`, `format`, `screen`, `maxBytes`, `slots`, `current`, `night`, `demo`, `deflate`, `warnStyles`, `faces` |
+| `@HELLO` | `@GAUGE {...}` with `id`, `name`, `version`, `link`, `format`, `screen`, `maxBytes`, `slots`, `current`, `night`, `demo`, `deflate`, `warnStyles`, `parts`, `sources`, `extras`, `faces` |
 | `@SEND <bytes> <crc32 in hex>` | `@READY <block size>`, then see below |
 | `@SENDZ <packed bytes> <crc32 of packed, in hex> <unpacked bytes>` | Like `@SEND`, for a face packed with raw deflate |
 | `@CODE <digits>`, for Bluetooth | `@UNLOCKED` |
@@ -258,7 +267,7 @@ for `@OK <block>` before sending the next, or send the same block again after `@
 again after 3 seconds of silence. After the last block it answers `@SAVING`, then `@SAVED <slot>`.
 
 `@LIVE` has `demo`, `values` and `from` (in the order speed, rpm, coolant_temp, boost, lambda, fuel_pressure, oil_pressure,
-battery, fuel_level), `volts` at each of the 12 ADC pins before the divider is undone, and `can` with `state`, `kbps`, `frames` and
+battery, fuel_level, oil_temp, intake_temp), `custom` with `id`, `value` and `from` for each of the owner's own readings in the car setup, `volts` at each of the 12 ADC pins before the divider is undone, and `can` with `state`, `kbps`, `frames` and
 `pids`, the OBD2 readings the car offers. `null` means no data. `from` is `demo`, `sensor`, `can`, `obd` or empty.
 
 `@MSG <id in hex> <s or l> <data in hex> <count>` is a message from the car, with a short or long id.

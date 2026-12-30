@@ -53,18 +53,33 @@ static Setup setup_;            // only loop() uses it
 static char setupText[MAX_SETUP_BYTES + 1] = "";
 enum Origin : uint8_t { FROM_NOWHERE, FROM_DEMO, FROM_SENSOR, FROM_SIGNAL, FROM_OBD };
 static const char *const ORIGIN_NAMES[] = {"", "demo", "sensor", "can", "obd"};
-static float readings[SOURCE_COUNT];
-static Origin origins[SOURCE_COUNT];
+static float readings[READING_COUNT];  // see face.h for the order
+static Origin origins[SLOT_COUNT];
 
 static void demoReadings() {
-  static const float LOW_END[] = {0, 800, 5, -70, 0.78f, 220, 70, 11.4f, 0};
-  static const float HIGH_END[] = {230, 7400, 130, 175, 1.2f, 480, 560, 15.4f, 100};
+  static const float LOW_END[] = {0, 800, 5, -70, 0.78f, 220, 70, 11.4f, 0, 60, 10};
+  static const float HIGH_END[] = {230, 7400, 130, 175, 1.2f, 480, 560, 15.4f, 100, 135, 60};
   float t = millis() / 1000.0f;
+  for (int i = SOURCE_COUNT; i < READING_COUNT; i++) readings[i] = NAN;
+  for (int i = SOURCE_COUNT; i < SLOT_COUNT; i++) origins[i] = FROM_NOWHERE;
   for (int i = 0; i < SOURCE_COUNT; i++) {
-    // Temperature and fuel take 40 seconds, so there is time to see each scene.
-    float rate = i == 2 || i == 8 ? 0.157f : 0.6f + 0.07f * i;
+    // Temperatures and fuel take 40 seconds, so there is time to see each scene.
+    float rate = i == 2 || i >= 8 ? 0.157f : 0.6f + 0.07f * i;
     readings[i] = LOW_END[i] + (HIGH_END[i] - LOW_END[i]) * (0.5f - 0.5f * cosf(t * rate + i));
     origins[i] = FROM_DEMO;
+  }
+  // Only the face knows a sensible range for the owner's own readings.
+  if (!faceData) return;
+  for (int i = 0; i < face.channelCount; i++) {
+    const Channel &c = face.channels[i];
+    if (!c.custom[0]) continue;
+    float v = c.demoLow + (c.demoHigh - c.demoLow) * (0.5f - 0.5f * cosf(t * (0.6f + 0.07f * i) + i));
+    readings[FACE_SLOT + i] = v;
+    for (int k = 0; k < setup_.customCount; k++)
+      if (!strcmp(c.custom, setup_.custom[k])) {
+        readings[SOURCE_COUNT + k] = v;
+        origins[SOURCE_COUNT + k] = FROM_DEMO;
+      }
   }
 }
 
@@ -89,21 +104,22 @@ static void readSources() {
     demoReadings();
   } else {
     float volts[ADC_INPUTS];
-    bool hasSensor[SOURCE_COUNT] = {};
+    bool hasSensor[SLOT_COUNT] = {};
     for (int i = 0; i < ADC_INPUTS; i++) volts[i] = adcSmooth[i];
     for (float &v : readings) v = NAN;
     xSemaphoreTake(carLock, portMAX_DELAY);
     uint32_t now = millis();
-    for (int i = 0; i < SOURCE_COUNT; i++) {
+    for (int i = 0; i < SLOT_COUNT; i++) {
       bool own;
       readings[i] = car.value(i, now, own);
       origins[i] = own ? FROM_SIGNAL : isnan(readings[i]) ? FROM_NOWHERE : FROM_OBD;
     }
     xSemaphoreGive(carLock);
     sensorValues(setup_, volts, readings, hasSensor);
-    for (int i = 0; i < SOURCE_COUNT; i++)
+    for (int i = 0; i < SLOT_COUNT; i++)
       if (hasSensor[i]) origins[i] = FROM_SENSOR;
     steadyFuel(readings[8]);
+    customForFace(setup_, faceData ? &face : nullptr, readings);
   }
   if (lostSensors)
     for (float &v : readings) v = NAN;
@@ -117,7 +133,8 @@ static void updateWanted() {
   uint32_t want = 0;
   if (anyLive()) want = (1u << SOURCE_COUNT) - 1;
   else if (faceData)
-    for (int i = 0; i < face.channelCount; i++) want |= 1u << face.channels[i].source;
+    for (int i = 0; i < face.channelCount; i++)
+      if (face.channels[i].source < SOURCE_COUNT) want |= 1u << face.channels[i].source;
   for (int i = 0; i < setup_.inputCount; i++)
     if (setup_.inputs[i].source < SOURCE_COUNT) want &= ~(1u << setup_.inputs[i].source);
   xSemaphoreTake(carLock, portMAX_DELAY);
@@ -247,8 +264,8 @@ struct Host : LinkHost {
     // So the app never sends a face this program would refuse.
     printList("parts", PART_NAMES, PART_COUNT);
     printList("sources", SOURCE_NAMES, SOURCE_COUNT);
-    static const char *const EXTRAS[] = {"i4", "show", "backgrounds", "flash", "outline"};
-    printList("extras", EXTRAS, 5);
+    static const char *const EXTRAS[] = {"i4", "show", "backgrounds", "flash", "outline", "custom"};
+    printList("extras", EXTRAS, 6);
     out->print("\"faces\":[");
     bool first = true;
     for (int i = 0; i < SLOTS; i++) {
@@ -466,6 +483,13 @@ static void sendLive(Print &to) {
   }
   to.print("],\"from\":[");
   for (int i = 0; i < SOURCE_COUNT; i++) to.printf("%s\"%s\"", i ? "," : "", ORIGIN_NAMES[origins[i]]);
+  // By id and not by place, so that later sources can still be added to `values`.
+  to.print("],\"custom\":[");
+  for (int i = 0; i < setup_.customCount; i++) {
+    to.printf("%s{\"id\":\"%s\",\"value\":", i ? "," : "", setup_.custom[i]);
+    printNumber(to, readings[SOURCE_COUNT + i], 4);
+    to.printf(",\"from\":\"%s\"}", ORIGIN_NAMES[origins[SOURCE_COUNT + i]]);
+  }
   to.print("],\"volts\":[");
   for (int i = 0; i < ADC_INPUTS; i++) {
     if (i) to.print(',');

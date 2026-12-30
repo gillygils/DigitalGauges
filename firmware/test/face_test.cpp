@@ -27,8 +27,8 @@ static void check(bool ok, const char *what, const std::string &id) {
   }
 }
 
-// speed, rpm, coolant_temp, boost, lambda, fuel_pressure, oil_pressure, battery
-static const float LOW[] = {0, 600, 40, -80, 0.7f, 100, 40, 10.5f, 0}, HIGH[] = {250, 7800, 130, 200, 1.3f, 600, 650, 15.8f, 100};
+// speed, rpm, coolant_temp, boost, lambda, fuel_pressure, oil_pressure, battery, fuel_level, oil_temp, intake_temp
+static const float LOW[] = {0, 600, 40, -80, 0.7f, 100, 40, 10.5f, 0, 20, -20}, HIGH[] = {250, 7800, 130, 200, 1.3f, 600, 650, 15.8f, 100, 150, 80};
 
 static void savePpm(const std::string &path, const uint16_t *p) {
   FILE *f = fopen(path.c_str(), "wb");
@@ -296,6 +296,47 @@ static void animated(const std::string &dir, const char *saveTo) {
   }
 }
 
+// A face can show a reading the owner made up. Its value is the channel's own, not a usual source's.
+static void customSource(const std::string &dir) {
+  std::vector<uint8_t> f = load(dir + "/boost.dgf");
+  std::string all(f.begin(), f.end());
+  const std::string was = "\"source\":\"boost\"";
+  size_t at = all.find(was);
+  check(at != std::string::npos, "has no boost channel", "boost");
+  auto readAs = [&](const char *id, Face &face) {  // the id must be as long as "boost"
+    std::vector<uint8_t> g = f;
+    memcpy(&g[at + was.size() - 6], id, 5);
+    uint32_t crc = crc32Of(&g[FACE_HEADER], g.size() - FACE_HEADER);
+    for (int i = 0; i < 4; i++) g[12 + i] = crc >> (8 * i);
+    std::string error;
+    FaceReader reader;  // the message is kept in it
+    if (const char *e = reader.read(g.data(), g.size(), face)) error = e;
+    f.swap(g);  // the face points into it
+    return error;
+  };
+  static Face face;
+  check(readAs("x_abc", face).empty(), "refused a custom reading", "x_abc");
+  check(!strcmp(face.channels[0].custom, "x_abc") && face.channels[0].source == FACE_SLOT, "lost the custom reading", "x_abc");
+  static FaceDrawer d;
+  static uint16_t other[SCREEN * SCREEN];
+  float v[READING_COUNT];
+  for (float &x : v) x = NAN;
+  v[3] = 100;  // real boost must not show
+  d.setFace(&face);
+  d.update(v, 1000, false);
+  d.drawAll(full, 0);
+  v[3] = NAN;
+  d.setFace(&face);
+  d.update(v, 1000, false);
+  d.drawAll(other, 0);
+  check(!memcmp(full, other, sizeof full), "shows another reading", "x_abc");
+  v[FACE_SLOT] = 100;
+  d.update(v, 1000, false);
+  d.drawAll(other, 0);
+  check(memcmp(full, other, sizeof full), "does not show the custom reading", "x_abc");
+  check(readAs("X_abc", face).find("unknown source") == 0, "accepted a wrong id", "X_abc");
+}
+
 int main(int argc, char **argv) {
   for (std::string id : {"boost", "tach", "speed", "four", "mixed", "test_coolant", "test_fuel"}) {
     std::vector<uint8_t> file = load(std::string(argv[1]) + "/" + id + ".dgf");
@@ -309,6 +350,7 @@ int main(int argc, char **argv) {
     partialEqualsFull(id, face);
     survivesDamage(id, file);
   }
+  customSource(argv[1]);
   warnStyles(argv[1], argc > 2 ? argv[2] : nullptr);
   animated(argv[1], argc > 2 ? argv[2] : nullptr);
   colorBands(argv[1], argc > 2 ? argv[2] : nullptr);

@@ -35,6 +35,10 @@ export interface GaugeInfo {
   demo?: boolean
   /** Ways a bar can show a warning. Older firmware only knows "whole". */
   warnStyles?: string[]
+  /** Readings it knows. Programs before 1.3.0 leave these two out. */
+  sources?: string[]
+  /** `custom` means it takes readings the user made up. */
+  extras?: string[]
 }
 
 interface Waiting { words: string[]; done: (line: string) => void; fail: (e: Error) => void; timer: ReturnType<typeof setTimeout> }

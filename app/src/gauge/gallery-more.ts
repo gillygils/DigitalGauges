@@ -5,7 +5,7 @@ import type { Collection, GalleryFace } from './gallery.ts'
 import type { Item, OwnColor } from './items.ts'
 import { C, ticks, widest } from './layout.ts'
 import { defaultReading, defaultScene, type Palette, type Reading, type Scene, type Theme } from './scene.ts'
-import { getSource, getUnit, type SourceId } from './sources.ts'
+import { sourceOf, getUnit, type UsualId } from './sources.ts'
 
 /** A part without what the list fills in. */
 type Part = Item extends infer T ? (T extends Item ? Omit<T, 'id' | 'own'> & { own?: OwnColor } : never) : never
@@ -13,9 +13,9 @@ type Colors = Record<Theme, Palette>
 
 const palette = (face: string, marks: string, live: string, number: string, warn: string): Palette => ({ face, marks, live, number, warn })
 const own = (day: string, night: string): OwnColor => ({ day, night })
-const reading = (source: SourceId, font: FontId, look: Partial<Reading> = {}): Reading => ({ ...defaultReading(source), font, ...look })
+const reading = (source: UsualId, font: FontId, look: Partial<Reading> = {}): Reading => ({ ...defaultReading(source), font, ...look })
 
-const face = (id: string, name: string, colors: Colors, readings: (s: SourceId) => Reading[], items: (r: Reading[]) => Part[]): GalleryFace => ({
+const face = (id: string, name: string, colors: Colors, readings: (s: UsualId) => Reading[], items: (r: Reading[]) => Part[]): GalleryFace => ({
   id, name, colors: 'own', build: (source): Scene => {
     const r = readings(source)
     return { ...defaultScene(), kind: 'custom', colors: structuredClone(colors),
@@ -29,7 +29,7 @@ const fitNumber = (r: Reading, font: FontId, max: number, width: number): number
 /** Largest size at which some words fit. */
 const fitWords = (text: string, font: FontId, max: number, width: number): number =>
   Math.min(max, Math.floor(width / (text.length * getFont(wordsFont(font)).capital)))
-const unitOf = (r: Reading) => getUnit(getSource(r.source), r.unit)
+const unitOf = (r: Reading) => getUnit(sourceOf(r), r.unit)
 /** The name with its unit, without "x1000", which only suits dial labels. */
 const both = (r: Reading) => (unitOf(r).divideLabels ? r.label : `${r.label} ${unitOf(r).label}`)
 /** Labels every step, or every second one when more than `most` would be too many. */

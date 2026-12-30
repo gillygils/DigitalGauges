@@ -6,7 +6,10 @@ import { exportFace, faceName, faceProblem, olderGauge } from '../gauge/face.ts'
 import { onGauge, sentMark } from '../gauge/match.ts'
 import { decodeImage } from './decode.ts'
 import { firstSetup, meet, readOwned, writeOwned, type Owned } from '../link/owned.ts'
-import { emptySetup, packSetup, unpackSetup, type CarSetup } from '../sensors/setup.ts'
+import { emptySetup, packSetup, setupReadings, unpackSetup, whereFrom, type CarSetup } from '../sensors/setup.ts'
+import { activeReadings } from '../gauge/scene.ts'
+import { sourceOf } from '../gauge/sources.ts'
+import { tooOldFor } from '../link/version.ts'
 import { demo } from '../demo/demo.ts'
 import type { Stored } from './store.ts'
 
@@ -181,6 +184,8 @@ export function useGauge() {
       }
       const problem = faceProblem(d.scene)
       if (problem) throw new Error(problem)
+      const old = tooOldFor(i, activeReadings(d.scene))
+      if (old) throw new Error(old)
       const older = olderGauge(d.scene, i.warnStyles)
       if (older === 'refuses') throw new Error('This face has more color ranges than the program on your gauge can take. Update the gauge program, or use fewer ranges.')
       // The gauge needs an empty place even to replace a face.
@@ -196,7 +201,8 @@ export function useGauge() {
       })
       demo?.keep(faceName(d.name), { scene: d.scene, image })
       change(hereId, (g) => ({ face: d.id, sent: { ...g.sent, [faceName(d.name)]: sentMark(d) } }))
-      return `"${d.name}" is on the gauge.${older === 'plain' ? ' Its program is older, so bars change color all at once. Update the gauge program to see them as in the app.' : ''}`
+      const unset = activeReadings(d.scene).find((r) => r.custom && whereFrom(here?.setup ?? emptySetup(), r.source) === 'Nothing yet')
+      return `"${d.name}" is on the gauge.${unset ? ` It cannot read "${sourceOf(unset).name}" yet. Say where it comes from in this gauge's sensors.` : ''}${older === 'plain' ? ' Its program is older, so bars change color all at once. Update the gauge program to see them as in the app.' : ''}`
     })
     setMoving(null)
   }
@@ -216,17 +222,22 @@ export function useGauge() {
       return null
     })
   }
+  /** Changes every gauge's sensors, here in the app. */
+  const setAllSetups = (make: (s: CarSetup) => CarSetup) => setOwned((all) => all.map((g) => (g.setup ? { ...g, setup: make(g.setup) } : g)))
   const forget = (id: string) => setOwned((all) => all.filter((g) => g.id !== id))
 
   const setSetup = (id: string, make: (s: CarSetup) => CarSetup) => change(id, (g) => ({ setup: make(g.setup ?? emptySetup()) }))
   /** Puts the connected gauge's own setup on it. */
-  const sendSetup = () => act('Saving the sensors. The gauge goes dark for a moment.', async (l, _i, progress) => {
-    const text = packSetup(here?.setup ?? emptySetup())
+  const sendSetup = () => act('Saving the sensors. The gauge goes dark for a moment.', async (l, i, progress) => {
+    const setup = here?.setup ?? emptySetup()
+    const old = tooOldFor(i, setupReadings(setup))
+    if (old) throw new Error(old)
+    const text = packSetup(setup)
     await l.sendSetup(text, progress)
     setSetupText(text)
     return `Saved the sensors on "${here?.name}".`
   })
 
-  return { listSaved, setSetup, met, greeted: () => setMet(false), owned, here, sent: here?.sent ?? {}, rename, forget, moving, setupText, showFace, sendSetup, info, locked, unlock, busy, progress, note, setNote, connect, disconnect, act }
+  return { listSaved, setSetup, setAllSetups, met, greeted: () => setMet(false), owned, here, sent: here?.sent ?? {}, rename, forget, moving, setupText, showFace, sendSetup, info, locked, unlock, busy, progress, note, setNote, connect, disconnect, act }
 }
 export type Gauge = ReturnType<typeof useGauge>

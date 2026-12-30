@@ -2,7 +2,8 @@
 import { FONTS, type FontId } from './fonts.ts'
 import { bandsOk, type Bands } from './bands.ts'
 import { MAX_ITEMS, MAX_READINGS, itemOk, type Item } from './items.ts'
-import { convert, getSource, getUnit, type SourceId } from './sources.ts'
+import { readCustom, type CustomReading } from './custom.ts'
+import { convert, getUnit, isCustom, sourceOf, type SourceId, type UsualId } from './sources.ts'
 
 export type SceneKind = 'single' | 'quad' | 'custom'
 export type Style = 'analog' | 'digital' | 'combo'
@@ -23,6 +24,8 @@ export interface Palette {
 
 export interface Reading {
   source: SourceId
+  /** Set when the user made this reading up. */
+  custom?: CustomReading
   unit: string
   label: string
   min: number
@@ -106,10 +109,13 @@ export const PRESETS: { id: string; name: string; colors: Record<Theme, Palette>
     night: { face: '#000410', marks: '#6888C0', live: '#C8A020', number: '#90A8D8', warn: '#FF5040' } } },
 ]
 
-export function defaultReading(id: SourceId): Reading {
-  const s = getSource(id)
+export function defaultReading(id: UsualId): Reading
+/** One the user made up needs its settings. */
+export function defaultReading(id: SourceId, custom: CustomReading | undefined): Reading
+export function defaultReading(id: SourceId, custom?: CustomReading): Reading {
+  const s = sourceOf({ source: id, custom })
   const u = s.units[0]
-  return { source: id, unit: u.id, label: s.label, min: u.min, max: u.max, step: u.step, minor: 5,
+  return { source: id, ...(custom ? { custom } : {}), unit: u.id, label: s.label, min: u.min, max: u.max, step: u.step, minor: 5,
     decimals: u.decimals, warnHigh: s.warnHigh, warnLow: s.warnLow,
     font: 'Barlow Condensed', bar: 'solid', warnBar: 'past', bands: null, fixedNumber: false }
 }
@@ -117,7 +123,7 @@ export function defaultReading(id: SourceId): Reading {
 export function defaultScene(): Scene {
   return {
     version: 2, kind: 'single', style: 'combo', single: defaultReading('boost'),
-    quad: (['speed', 'rpm', 'boost', 'oil_pressure'] as const).map(defaultReading),
+    quad: (['speed', 'rpm', 'boost', 'oil_pressure'] as const).map((id) => defaultReading(id)),
     quadStyles: ['digital', 'digital', 'digital', 'digital'], custom: null,
     colors: structuredClone(PRESETS[0].colors), image: null, imageDim: 40,
   }
@@ -125,7 +131,7 @@ export function defaultScene(): Scene {
 
 /** A new unit gets a sensible range, and the limits are converted. */
 export function withUnit(r: Reading, id: string): Reading {
-  const s = getSource(r.source)
+  const s = sourceOf(r)
   const from = getUnit(s, r.unit)
   const to = getUnit(s, id)
   if (from.id === to.id) return r
@@ -160,7 +166,9 @@ const isStyle = (v: unknown) => ['analog', 'digital', 'combo'].includes(v as str
 const isHex = (v: unknown) => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v)
 
 function readingOk(r: Reading): boolean {
-  const source = getSource(r?.source)
+  // One the user made up is only usable with its name and unit.
+  if (!r || typeof r.source !== 'string' || (isCustom(r.source) ? !readCustom(r.custom, r.source) : r.custom !== undefined)) return false
+  const source = sourceOf(r)
   return !!source && source.units.some((u) => u.id === r.unit) && typeof r.label === 'string' &&
     [0, 1, 2].includes(r.decimals) && Number.isInteger(r.minor) && r.minor >= 1 && r.minor <= 10 &&
     FONTS.some((f) => f.id === r.font) && BARS.some((b) => b.id === r.bar) && WARN_STYLES.some((w) => w.id === r.warnBar) && bandsOk(r.bands) && typeof r.fixedNumber === 'boolean' &&
@@ -206,4 +214,23 @@ export function parseScene(text: string | null): Scene | null {
   } catch {
     return null
   }
+}
+
+const everyReading = (s: Scene): Reading[] => [s.single, ...s.quad, ...(s.custom?.readings ?? [])]
+/** Every one a design has, also in the kinds of scene that are not open. */
+export const customIn = (s: Scene): CustomReading[] => everyReading(s).flatMap((r) => r.custom ?? [])
+
+/** Puts a changed reading into a design. Returns the same design if it does not use it. */
+export function replaceCustom(scene: Scene, old: CustomReading, now: CustomReading): Scene {
+  if (!everyReading(scene).some((r) => r.source === old.id)) return scene
+  const oldLabel = sourceOf({ source: old.id, custom: old }).label
+  const swap = (r: Reading): Reading => {
+    if (r.source !== old.id) return r
+    const fresh = defaultReading(now.id, now)
+    const label = r.label === oldLabel ? fresh.label : r.label
+    // Another unit makes the old range, limits and colors meaningless.
+    return now.id === old.id ? { ...r, custom: now, label }
+      : { ...fresh, label, font: r.font, bar: r.bar, warnBar: r.warnBar, fixedNumber: r.fixedNumber }
+  }
+  return { ...scene, single: swap(scene.single), quad: scene.quad.map(swap), custom: scene.custom && { ...scene.custom, readings: scene.custom.readings.map(swap) } }
 }

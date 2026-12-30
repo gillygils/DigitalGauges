@@ -11,7 +11,7 @@ static bool near(float a, float b, float by = 0.01f) { return fabsf(a - b) <= by
 struct FakeCar : CanPort {
   int rate = 500;         // 0 means nothing is connected
   bool extended = false, chatty = true, answers = true, odd = false;
-  std::vector<uint8_t> pids = {0x05, 0x0A, 0x0B, 0x0C, 0x0D, 0x20, 0x24, 0x2F, 0x33, 0x40, 0x42};
+  std::vector<uint8_t> pids = {0x05, 0x0A, 0x0B, 0x0C, 0x0D, 0x0F, 0x20, 0x24, 0x2F, 0x33, 0x40, 0x42, 0x5C};
   int now = 0, listening = 0, startedAt = 0;
   bool on = false;
   uint32_t sent = 0, sentWrongRate = 0, errs = 0;
@@ -61,6 +61,8 @@ struct FakeCar : CanPort {
     else if (pid == 0x0D) reply(engine, pid, {88});
     else if (pid == 0x24) reply(engine, pid, {0x66, 0x66, 0x80, 0});
     else if (pid == 0x2F) reply(engine, pid, {153});
+    else if (pid == 0x0F) reply(engine, pid, {15});
+    else if (pid == 0x5C) reply(engine, pid, {140});
     else if (pid == 0x33) reply(engine, pid, {90});
     else if (pid == 0x42) reply(engine, pid, {0x37, 0x14});
     return true;
@@ -110,7 +112,7 @@ static void connects(int rate, bool extended, bool chatty) {
   fake.chatty = chatty;
   static Car car(fake);
   car.configure(parse(R"({"version":1,"can":{"mode":"obd"}})"), 0);
-  car.want(0x1FF);
+  car.want((1u << SOURCE_COUNT) - 1);
   run(fake, car, 6000);
   printf("  %d kbit/s, %s ids, %s: %s\n", rate, extended ? "long" : "short", chatty ? "busy" : "silent", CAR_STATE_NAMES[car.status()]);
   CHECK(car.status() == CAR_CONNECTED);
@@ -124,6 +126,8 @@ static void connects(int rate, bool extended, bool chatty) {
   CHECK(near(get(car, fake, "fuel_pressure"), 300));
   CHECK(near(get(car, fake, "battery"), 14.1f));
   CHECK(near(get(car, fake, "fuel_level"), 60));
+  CHECK(near(get(car, fake, "oil_temp"), 100));
+  CHECK(near(get(car, fake, "intake_temp"), -25));
   CHECK(isnan(get(car, fake, "oil_pressure")));  // no standard reading exists
   // Losing the car must clear the values, not freeze them, and it must come back.
   fake.answers = false;
@@ -189,8 +193,8 @@ int main() {
       {"chip":0,"pin":0,"source":"boost","divider":1.6667,"minVolts":0.2,"maxVolts":4.8,"zero":101,"ratiometric":true,
        "points":[[0.5,0],[2.5,150],[4.5,300]]},
       {"chip":1,"pin":1,"source":"supply","divider":1.6667,"minVolts":4,"maxVolts":6,"points":[[0,0],[5,5]]}]})");
-    float adc[ADC_INPUTS], v[SOURCE_COUNT];
-    bool has[SOURCE_COUNT] = {};
+    float adc[ADC_INPUTS], v[SLOT_COUNT];
+    bool has[SLOT_COUNT] = {};
     for (float &a : adc) a = NAN;
     adc[1] = 2.35f / 1.6667f;
     adc[0] = 2.5f / 1.6667f;
@@ -211,6 +215,48 @@ int main() {
     sensorValues(s, adc, v, has);
     CHECK(isnan(v[4]));
   }
+  {  // the owner's own readings, from a sensor and from the car's own messages
+    Setup s = parse(R"({"version":1,"inputs":[
+      {"chip":2,"pin":0,"source":"x_trans1","divider":1.6667,"minVolts":0.2,"maxVolts":4.8,"points":[[0.5,100],[4.5,300]]}],
+      "can":{"mode":"listen","signals":[
+      {"source":"x_gear","id":496,"byte":2,"bytes":2,"signed":true,"scale":0.5,"offset":10},
+      {"source":"oil_pressure","id":496,"byte":4,"bytes":2,"little":true,"scale":0.05}]}})");
+    CHECK(s.customCount == 2 && !strcmp(s.custom[0], "x_trans1") && !strcmp(s.custom[1], "x_gear"));
+    static FakeCar fake;
+    static Car car(fake);
+    car.configure(s, 0);
+    run(fake, car, 3000);
+    float adc[ADC_INPUTS], v[READING_COUNT];
+    bool has[SLOT_COUNT] = {}, own;
+    for (float &a : adc) a = NAN;
+    adc[8] = 2.5f / 1.6667f;
+    for (int i = 0; i < SLOT_COUNT; i++) v[i] = car.value(i, fake.now, own);
+    sensorValues(s, adc, v, has);
+    CHECK(near(v[SOURCE_COUNT], 200, 0.05f) && has[SOURCE_COUNT]);
+    CHECK(near(v[SOURCE_COUNT + 1], -90) && near(v[6], 500));
+    // The face finds them by id. One the setup does not have is no data.
+    Face face = {};
+    face.channelCount = 4;
+    strcpy(face.channels[0].custom, "x_gear");
+    strcpy(face.channels[2].custom, "x_trans1");
+    strcpy(face.channels[3].custom, "x_other");
+    customForFace(s, &face, v);
+    CHECK(near(v[FACE_SLOT], -90) && isnan(v[FACE_SLOT + 1]) && near(v[FACE_SLOT + 2], 200, 0.05f) && isnan(v[FACE_SLOT + 3]));
+    adc[8] = 0;  // wire fell off
+    sensorValues(s, adc, v, has);
+    customForFace(s, &face, v);
+    CHECK(isnan(v[FACE_SLOT + 2]));
+  }
+  {  // no more of them than fit
+    std::string list;
+    for (int i = 0; i <= MAX_CUSTOM; i++) {
+      list += std::string(i ? "," : "") + R"({"source":"x_r)" + std::to_string(i) + R"(","id":1,"byte":0,"bytes":1,"scale":1})";
+      std::string text = R"({"version":1,"can":{"signals":[)" + list + "]}}";
+      CHECK(!errorOf(text.c_str()) == (i < MAX_CUSTOM));
+    }
+  }
+  for (const char *bad : {"x_", "x_A", "x_a-b", "x_12345678901234", "y_a", "x"}) CHECK(!isCustomId(bad));
+  CHECK(errorOf(R"({"version":1,"can":{"signals":[{"source":"x_Bad","id":1,"byte":0,"bytes":1,"scale":1}]}})"));
   CHECK(errorOf("{"));
   CHECK(errorOf(R"({"version":2})"));
   CHECK(errorOf(R"({"version":1,"can":{"mode":"send"}})"));
