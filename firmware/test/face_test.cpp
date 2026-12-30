@@ -256,13 +256,26 @@ static void colorBands(const std::string &dir, const char *saveTo) {
 static void animated(const std::string &dir, const char *saveTo) {
   static Face face;
   static FaceDrawer d;
-  bool low = false, high = false;
-  Show under = {true, -1e9f, 4, 0.5f}, over = {true, 4.5f, 1e9f, 0.5f};
-  for (float v : {9.f, 4.6f, 4.5f, 4.2f, 4.f, 3.f, 4.f, 4.4f, 4.5f, 5.f, 4.f}) {
-    FaceDrawer::shows(under, v, low);
-    FaceDrawer::shows(over, v, high);
-    check(low != high, "both or neither at a hand-over", std::to_string(v));
+  Show under = {true, -1e9f, 4, 0.5f}, middle = {true, 4, 8, 0.5f}, over = {true, 8, 1e9f, 0.5f};
+  srand(3);
+  for (float start = 0; start < 12; start += 0.05f) {  // starts and jumps anywhere, the gaps included
+    float held = NAN;
+    for (int i = 0; i < 50; i++) {
+      float v = i ? (rand() % 1200) / 100.0f : start;
+      held = FaceDrawer::hold(held, v, 0.5f);
+      int there = FaceDrawer::shows(under, held) + FaceDrawer::shows(middle, held) + FaceDrawer::shows(over, held);
+      check(there == 1, "not exactly one scene", std::to_string(v));
+    }
   }
+  float held = NAN;
+  int changes = 0;
+  bool last = true;
+  for (float v : {3.f, 4.1f, 3.9f, 4.4f, 4.f, 4.3f, 4.6f, 4.1f, 4.f, 4.4f, 3.9f, 4.2f, 3.8f}) {
+    held = FaceDrawer::hold(held, v, 0.5f);
+    changes += FaceDrawer::shows(under, held) != last;
+    last = FaceDrawer::shows(under, held);
+  }
+  check(changes == 2, "flickers near a limit", "gap");
   struct { const char *id; int source; float from, to; } runs[] = {{"test_coolant", 2, 4, 132}, {"test_fuel", 8, 100, 0}};
   for (auto &r : runs) {
     std::vector<uint8_t> f = load(dir + "/" + r.id + ".dgf");

@@ -79,10 +79,12 @@ gauge refuses it.
 - **`i4` pictures:** 4 bits a pixel, left pixel in the high half, each row rounded up to a whole byte. `"colors": { "day": [...],
   "night": [...] }` has 1 to 16 colors, `null` for clear (in `day`), and `night` is optional. `"frames"` (up to 64) are stacked
   below each other, and `h` is the height of one.
-- **`show`** on any part: `{ "from", "to", "gap" }`. It is there while the reading is in the range, and once there it stays until
-  the reading is `gap` outside. Leave out `from` or `to` for no limit. With no data it is not there. To hand over from one part to
-  another without both or neither, use the same `gap`, and start the upper one `gap` above the end of the lower one: `to` 4 and
-  `from` 4.5 with `gap` 0.5.
+- **`show`** on any part: `{ "from", "to", "gap" }`. It is there while `from` <= reading < `to`. Leave out `from` or `to` for no
+  limit. With no data it is not there. To stop flicker at a limit, a rising reading only counts once it is `gap` past it, and
+  a falling one counts at once. Parts that hand over to each other use the same number: `to` 4 in the lower and `from` 4 in
+  the upper, both with `gap` 0.5, change at 4.5 going up and just below 4 going down. Exactly one is always there. The largest
+  `gap` on a channel is used for all its parts and backgrounds. Firmware 1.3.0 to 1.4.0 worked differently and was never
+  released, so send these faces only to 1.4.1 or newer.
 - **`backgrounds`** at the top level: `[{ "channel", "image", "show" }]`, up to 4. The first that is there replaces the usual
   background. The picture is a 480x480 `i4` with no clear color.
 - **`sprite`:** `channel`, `image`, `x`, `y` (top left), `scale` 1, 2 or 4, and `fps` up to 30. Instead of `fps`,

@@ -79,8 +79,8 @@ struct ColorPicture {
   uint16_t clear;          // one bit for each color that is see-through
 };
 
-// When a part or a background is there: from <= reading <= to. Once there, it
-// stays until the reading is `gap` outside.
+// When a part or a background is there: from <= reading < to. A rising reading only
+// counts once it is `gap` past the limit.
 struct Show {
   bool used;
   float from, to, gap;

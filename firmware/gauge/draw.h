@@ -117,9 +117,14 @@ class FaceDrawer {
     for (float &s : shown) s = NAN;
     for (Fade &f : fades) f = {0, 0, 1e9f};
     numberAge = 1e9f;
-    memset(showOn, 0, sizeof showOn);
+    for (int i = 0; i < MAX_CHANNELS; i++) {
+      held[i] = NAN;
+      gaps[i] = 0;
+    }
+    // One gap for a channel, or two of its parts could change at different readings.
+    for (int i = 0; i < f->elementCount; i++) widen(f->elements[i].channel, f->elements[i].show);
+    for (int i = 0; i < f->backgroundCount; i++) widen(f->backgrounds[i].channel, f->backgrounds[i].show);
     memset(showing, HIDDEN, sizeof showing);
-    memset(backgroundOn, 0, sizeof backgroundOn);
     memset(wanted, 0, sizeof wanted);
     memset(&scene, 0, sizeof scene);
     for (PartState &p : wanted) memset(p.strips, HIDDEN, sizeof p.strips);
@@ -141,6 +146,7 @@ class FaceDrawer {
       // Needles and bars glide. After missing data they start from the new reading.
       shown[i] = isnan(v) || isnan(shown[i]) ? v : shown[i] + (v - shown[i]) * follow;
       latest[i] = v;
+      held[i] = hold(held[i], v, gaps[i]);
       if (newNumbers || isnan(v) || isnan(printed[i])) printed[i] = v;
     }
     placeBackground();
@@ -165,13 +171,14 @@ class FaceDrawer {
 
   void drawChanges(uint16_t *out, int buffer);
 
-  // Whether a part or background is there. `on` remembers the last answer.
-  static bool shows(const Show &s, float v, bool &on) {
-    if (isnan(v)) return on = false;
-    // Leaving at exactly the reading where the part next to it arrives.
-    if (on && s.gap > 0) return on = v > s.from - s.gap && v < s.to + s.gap;
-    return on = v >= s.from && v <= s.to;
+  // Parts and backgrounds that show in a range all look at a held reading, which rises
+  // only once the real one is `gap` above it, and falls with it at once. So neighbors
+  // that share a limit swap there without flickering, and one of them is always there.
+  static float hold(float held, float v, float gap) {
+    if (isnan(v) || isnan(held)) return v;
+    return fminf(fmaxf(held, v - gap), v);
   }
+  static bool shows(const Show &s, float held) { return held >= s.from && held < s.to; }
 
  private:
   const Face *face = nullptr;
@@ -181,7 +188,10 @@ class FaceDrawer {
   int room = 20000, allowance = 0;
   bool usedAll = false;
   uint8_t showing[MAX_ELEMENTS];  // the frame each sprite is changing to
-  bool showOn[MAX_ELEMENTS], backgroundOn[MAX_BACKGROUNDS];
+  float held[MAX_CHANNELS], gaps[MAX_CHANNELS];
+  void widen(int channel, const Show &s) {
+    if (s.used && s.gap > gaps[channel]) gaps[channel] = s.gap;
+  }
   SceneState scene, shownScene[2];
   int theme = 0;
   float shown[MAX_CHANNELS], latest[MAX_CHANNELS], printed[MAX_CHANNELS];
@@ -278,7 +288,7 @@ class FaceDrawer {
   void placeBackground() {
     int want = 0;
     for (int i = 0; i < face->backgroundCount; i++)
-      if (shows(face->backgrounds[i].show, latest[face->backgrounds[i].channel], backgroundOn[i]) && !want) want = i + 1;
+      if (shows(face->backgrounds[i].show, held[face->backgrounds[i].channel]) && !want) want = i + 1;
     for (uint8_t &strip : scene.backgrounds)
       if (strip != want && allowance > 0) {
         strip = want;
@@ -401,7 +411,7 @@ class FaceDrawer {
     PartState &s = wanted[i];
     float v = latest[e.channel];
     bool none = isnan(v);
-    bool there = !e.show.used || shows(e.show, v, showOn[i]) || (none && e.type == NO_DATA);
+    bool there = !e.show.used || shows(e.show, held[e.channel]) || (none && e.type == NO_DATA);
     s.color = e.color.c[theme];
     float judged = e.type == NUMBER ? printed[e.channel] : v;
     s.whole = true;

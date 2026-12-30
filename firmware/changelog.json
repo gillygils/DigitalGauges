@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.4.1",
+    "date": "2026-12-30",
+    "notes": [
+      "Animated faces always show exactly one scene, also right after the gauge starts."
+    ]
+  },
+  {
     "version": "1.4.0",
     "date": "2026-12-30",
     "notes": [
