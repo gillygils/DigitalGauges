@@ -1,6 +1,6 @@
 import { useMemo, type ReactNode } from 'react'
 import { packDesigns, unpackDesigns, type Design } from '../gauge/design.ts'
-import { GALLERY, type Collection, type GalleryFace } from '../gauge/gallery.ts'
+import { GALLERY, ownShows, type Collection, type GalleryFace } from '../gauge/gallery.ts'
 import type { UsualId } from '../gauge/sources.ts'
 import { onGauge } from '../gauge/match.ts'
 import { FileButton, Section } from './fields.tsx'
@@ -13,8 +13,8 @@ import type { Faces } from './useFaces.ts'
 import type { Gauge } from './useGauge.ts'
 
 // Built once, so the small pictures are not drawn again on every change.
-const shelf = (source: UsualId) => GALLERY.map((c) => ({ c, faces: c.faces.map((f) => ({ f, scene: f.build(source) })) }))
-const SHELF = shelf('boost')
+const shelf = (source?: UsualId) => GALLERY.map((c) => ({ c, faces: c.faces.map((f) => ({ f, scene: f.build(source && f.places.length === 1 ? [{ source }] : ownShows(f)) })) }))
+const SHELF = shelf()
 
 function MyFace({ face, gauge, onOpen, onShow }: { face: Stored; gauge: Gauge; onOpen: () => void; onShow: () => void }) {
   const image = useImage(face.scene.image)
@@ -76,6 +76,7 @@ export function FacesPage({ faces, gauge, onOpen, onShow, onNew, onPick, attempt
       </Section>}
 
       <h2 className="shelf">Face Gallery</h2>
+      {!only && <p className="hint">Tap a face to choose what it shows.</p>}
       {shown.map(({ c, faces: row }) => (
         <section className="group" key={c.id} aria-label={c.name}>
           <h3>{c.name}</h3>

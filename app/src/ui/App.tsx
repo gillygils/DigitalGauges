@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { checkScene } from '../gauge/checks.ts'
 import type { Design } from '../gauge/design.ts'
 import { emptyFace } from '../gauge/edit.ts'
-import { GALLERY, galleryName, type Collection, type GalleryFace } from '../gauge/gallery.ts'
+import { GALLERY, galleryName, ownShows, type Collection, type GalleryFace } from '../gauge/gallery.ts'
+import type { Picks } from '../gauge/picks.ts'
 import { onGauge } from '../gauge/match.ts'
 import { activeReadings, customIn, defaultReading, defaultScene, editReading, replaceCustom, type Scene, type Theme } from '../gauge/scene.ts'
 import { mergeCustom, type CustomReading } from '../gauge/custom.ts'
@@ -25,6 +26,7 @@ import { NameForm, Start, type StartStep } from './Start.tsx'
 import { finishStart, needsStart } from './started.ts'
 import type { Stored } from './store.ts'
 import { TermsText, termsAccepted } from './Terms.tsx'
+import { PickReadings } from './PickReadings.tsx'
 import { ThisFace } from './ThisFace.tsx'
 import { EDIT_STEPS, OBD_STEPS, SENSOR_STEPS, Tour, useSpotlight, type TourView } from './Tour.tsx'
 import { SaveBar, UploadBar } from './UploadBar.tsx'
@@ -56,6 +58,9 @@ export function App() {
   const [customs, setCustoms] = useCustom(faces.list, gauge.owned)
   /** The form for a reading of the user's own. `made` gets a new one. */
   const [making, setMaking] = useState<{ start?: CustomReading; made: (c: CustomReading, from: From) => void; askFrom: boolean } | null>(null)
+  /** The gallery face whose readings are being chosen, and what was chosen so far. */
+  const [picking, setPicking] = useState<{ c: Collection; f: GalleryFace } | null>(null)
+  const [chosen, setChosen] = useState<Picks>([])
   const [tab, setTab] = useState<Tab>('faces')
   const [inside, setInside] = useState<Inside | null>(null)
   const [connecting, setConnecting] = useState<{ target?: Owned } | null>(null)
@@ -240,13 +245,13 @@ export function App() {
     return added
   }
   /** Opens a gallery face in the editor, ready to change and upload. */
-  const pickFace = (c: Collection, f: GalleryFace, source: UsualId = 'boost', called?: string) => attempt(() => {
-    const scene = f.build(source)
+  const pickFace = (c: Collection, f: GalleryFace, picked: Shows[], called?: string) => attempt(() => {
+    const scene = f.build(picked)
     const from = id
-    const nameFor = (r: Shows) => called ?? galleryName(c, f, r)
-    const added = addFace({ name: nameFor({ source }), scene })
+    const nameFor = (r: Shows) => called ?? galleryName(c, f, [r])
+    const added = addFace({ name: called ?? galleryName(c, f, picked), scene })
     // `name` can have a number after it, and then it stays.
-    setFresh({ id: added.id, name: added.name, scene, from, shows: activeReadings(scene)[0], nameFor: c.anyReading ? nameFor : () => added.name })
+    setFresh({ id: added.id, name: added.name, scene, from, shows: activeReadings(scene)[0], nameFor: f.places.length === 1 ? nameFor : () => added.name })
     return null
   })
   /** In the editor, a new reading replaces the one being edited. */
@@ -394,7 +399,11 @@ export function App() {
           onForget={() => { if (here?.id === mine.id) gauge.disconnect(); gauge.forget(mine.id); back() }}>{tip}</GaugePage>
         : tab === 'faces' ? <FacesPage faces={faces} gauge={gauge} attempt={attempt} onOpen={openFace} onShow={show} only={start === 'look' ? FIRST : undefined} source={use}
           onNew={() => attempt(() => { addFace({ name: 'New face', scene: { ...defaultScene(), kind: 'custom', custom: emptyFace() } }); return null })}
-          onPick={(c, f) => { if (start === 'look') setStart('edit'); pickFace(c, f, start === 'look' ? use : undefined, start === 'look' ? 'My first face' : undefined) }}>{tip}</FacesPage>
+          onPick={(c, f) => {
+            if (start === 'look') { setStart('edit'); pickFace(c, f, [{ source: use }], 'My first face') }
+            else if (f.places.length) setPicking({ c, f })
+            else pickFace(c, f, ownShows(f))
+          }}>{tip}</FacesPage>
         : <GaugesPage gauge={gauge} faces={faces.list} onAdd={() => setConnecting({})} onConnect={(target) => setConnecting({ target })}
           onSettings={(g) => goInside({ kind: 'gauge', id: g.id })} onGuide={startAgain} onTerms={() => setReading(true)}>{tip}</GaugesPage>}
 
@@ -409,6 +418,8 @@ export function App() {
         {!busy && <button aria-label="Close message" onClick={() => setNote(null)}><Icon name="close" /></button>}
         {gauge.progress !== null && <progress value={gauge.progress} aria-label="Sent" />}
       </div>}
+      {picking && <PickReadings {...picking} picks={chosen} onPicks={setChosen} customs={customs} onClose={() => setPicking(null)}
+        onCustom={(made) => setMaking({ askFrom: false, made })} onUse={(shows) => { setPicking(null); pickFace(picking.c, picking.f, shows) }} />}
       {making && <CustomForm start={making.start} askFrom={making.askFrom && !making.start} onSave={saveCustom} onClose={() => setMaking(null)}
         usedBy={faces.list.filter((f) => customIn(f.scene).some((c) => c.id === making.start?.id)).map((f) => f.name)}
         onDelete={making.start && (() => deleteCustom(making.start!))} />}

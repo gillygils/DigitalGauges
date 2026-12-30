@@ -55,6 +55,12 @@ In the editor:
 
 Faces can be saved to a `.dgproj` file, one or all, and opened on another device.
 
+## Readings on gallery faces
+
+Tapping a gallery face first asks what it shows. Each face in `gallery.ts` and `gallery-more.ts` lists its `places`, with
+the reading each one comes with, and `build` lays the face out for any list of readings. `fit.ts` has the sizes, and
+`picks.ts` keeps choices between faces and stops a reading from showing twice. The tests try every reading in every place.
+
 ## Animated faces
 
 Ready-made animations that follow one reading through stages, such as cold, warming up and too hot. `animation.ts` has

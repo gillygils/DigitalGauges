@@ -38,6 +38,7 @@ export class PretendGauge {
   /** Called when anything on its screen changes. */
   onChange = () => {}
   private pipe: Pipe | null = null
+  private patience: ReturnType<typeof setTimeout> | undefined
 
   constructor(id: string, name: string) {
     this.id = id
@@ -57,6 +58,7 @@ export class PretendGauge {
   }
 
   hangUp() {
+    clearTimeout(this.patience)
     const p = this.pipe
     this.pipe = null
     this.code = null
@@ -114,6 +116,7 @@ export class PretendGauge {
       if (this.code) {
         if (line === `@CODE ${given}`) {
           this.code = null
+          clearTimeout(this.patience)
           this.onChange()
           say('@UNLOCKED')
         } else if (line.startsWith('@CODE ')) {
@@ -121,7 +124,7 @@ export class PretendGauge {
           setTimeout(() => { if (this.pipe === pipe) this.hangUp() }, 200)
         } else {
           if (line === '@HELLO') {
-            if (!asked) setTimeout(() => { if (this.pipe === pipe && this.code) this.hangUp() }, 60_000)
+            if (!asked) this.patience = setTimeout(() => { if (this.pipe === pipe && this.code) this.hangUp() }, 60_000)
             asked = true
             say('@LOCKED')
           }
