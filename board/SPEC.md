@@ -250,6 +250,13 @@ must see cabin light but not the screen's glow (so a hole or light guide in the 
 small board), and a board temperature sensor for dimming
 when hot. **[OPEN]** Parts not chosen.
 
+**Spare I2C socket on the main board:** a 4-pin socket (3.2 V, GND, SDA, SCL) near the edge. It
+costs little and needs no new ESP32 pins. It lets one board serve:
+
+- A light sensor on its own small board, placed where it can see the cabin.
+- **Idea, not decided:** a ring that turns around the screen to change faces, using magnets in the
+  ring and a TMAG5273A1 magnetic sensor. **[OPEN]** Untested, and the firmware would need support.
+
 ## 7. Parts list
 
 Prices and stock have not been checked.
