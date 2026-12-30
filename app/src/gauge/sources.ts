@@ -62,7 +62,7 @@ export const SOURCES: Source[] = [
   { id: 'battery', name: 'Battery voltage', label: 'BATTERY', warnHigh: 15, warnLow: 11.8,
     units: [{ id: 'v', label: 'VOLTS', scale: 1, offset: 0, decimals: 1, min: 8, max: 16, step: 1 }] },
   // "TANK", because fuel pressure is already called "FUEL" on a gauge.
-  { id: 'fuel_level', name: 'Fuel level', label: 'TANK', warnHigh: null, warnLow: 12,
+  { id: 'fuel_level', name: 'Fuel level', label: 'TANK', warnHigh: null, warnLow: 20,
     units: [{ id: 'percent', label: '%', scale: 1, offset: 0, decimals: 0, min: 0, max: 100, step: 20 }] },
 ]
 
