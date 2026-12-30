@@ -22,4 +22,4 @@ footer{background:#000;color:#fff;padding:44px var(--g) 60px;font-size:1.15rem;d
 @media(max-width:760px){body{font-size:1.3rem}nav{gap:12px}.links{display:none;position:absolute;left:0;right:0;top:100%;background:inherit;flex-direction:column;gap:0;padding:4px var(--g) 18px;box-shadow:0 14px 18px #0003}nav.open .links{display:flex}.links a{font:400 2rem/1 'Racing Sans One';padding:14px 0}.menu{display:block;font:600 1.2rem 'Barlow Condensed',sans-serif;color:inherit;background:none;border:2px solid;border-radius:4px;min-height:44px;padding:0 12px;cursor:pointer}nav .btn{padding:0 13px;font-size:1.15rem}.brand .gauges-small{display:none}.brand .gauges-tiny{display:block;height:44px}.maker{display:block;font-size:1.5rem;font-weight:600;margin-bottom:12px}.sub{display:grid;gap:22px;justify-items:start}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
 @media(max-width:385px){nav{gap:8px}.brand .gauges-tiny{height:36px}nav .btn,.menu{padding:0 10px}}
-@media(max-width:340px){:root{--g:14px}}
+@media(max-width:340px){:root{--g:12px}.brand .gauges-tiny{height:33px}}
