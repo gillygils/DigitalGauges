@@ -234,7 +234,8 @@ Prices and stock have not been checked.
 
 | Block | Dev board version | Custom PCB version |
 | --- | --- | --- |
-| Controller | Your N16R8 board | ESP32-S3-WROOM-1-N16R8 |
+| Controller | Your N16R8 board | ESP32-S3-WROOM-**1U**-N16R8 (external antenna connector) |
+| Antenna | On the dev board's module | 2.4 GHz antenna with a matching small coax plug **[OPEN]** |
 | Screen connection | NHD-FFC40 | 40-pin 0.5 mm connector, Molex 54104 series [1] |
 | 12 V protection | Fuse, SMBJ33CA, SS2H10 | Same, or LM74700-Q1 in place of SS2H10 **[OPEN]** |
 | 5 V | Automotive 12 V to 5 V module **[OPEN]** | LMR36015FSCQRNXRQ1 |
