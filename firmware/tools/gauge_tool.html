@@ -106,6 +106,8 @@
   <div class="scroll"><table><thead><tr><th>Code</th><th>Reading</th><th>Value</th></tr></thead><tbody id="pids"></tbody></table></div>
   <h2>Messages on the car's network</h2>
   <p>What the car sends by itself. Their meaning differs between cars. Watch which bytes move when you rev the engine.</p>
+  <p class="row"><button id="record">Record</button> <button id="mark" disabled>Mark this moment</button> <span id="recorded" role="status"></span></p>
+  <p>Saves what the gauge hears to a file. Press Mark when something changes, such as when you start to rev.</p>
   <div class="scroll"><table><thead><tr><th>ID</th><th>Data</th><th>Count</th></tr></thead><tbody id="messages"></tbody></table></div>
   <h2>Use a value from those messages</h2>
   <p>For readings OBD2 does not have, such as oil pressure. Value = number × scale + offset.</p>
@@ -216,6 +218,7 @@ function takeLine(line) {
   } else if (line.startsWith('@MSG ')) {
     const [, id, kind, data, count] = line.split(' ')
     if (count) seen.set(id + kind, { id, data, count })
+    if (recording) recording.lines.push(`${Date.now() - recording.start} ${line}`)
   } else if (line.startsWith('@PID ')) {
     const [, pid, data] = line.split(' ')
     if (data) pidData.set(parseInt(pid, 16), data.match(/../g).map((h) => parseInt(h, 16)))
@@ -618,6 +621,25 @@ for (const name of ['faces', 'sensors', 'car', 'screen', 'wifi']) $('tab-' + nam
   if (name === 'screen') run(drawScreen)
 }
 for (const b of document.querySelectorAll('.save')) b.onclick = saveSetup
+let recording = null, marks = 0
+$('record').onclick = () => {
+  if (!recording) {
+    marks = 0
+    recording = { start: Date.now(), lines: [`# speed ${live?.can.kbps ?? '?'} kbit/s, state ${live?.can.state ?? '?'}`, '# milliseconds, then the message: id, s or l, data, count'] }
+  } else {
+    const link = make('a', { href: URL.createObjectURL(new Blob([recording.lines.join('\n') + '\n'], { type: 'text/plain' })), download: 'can-recording.txt' })
+    link.click()
+    setTimeout(() => URL.revokeObjectURL(link.href), 10000)
+    recording = null
+  }
+  $('record').textContent = recording ? 'Stop and save' : 'Record'
+  $('mark').disabled = !recording
+  $('recorded').textContent = ''
+}
+$('mark').onclick = () => {
+  recording.lines.push(`${Date.now() - recording.start} # mark ${++marks}`)
+  $('recorded').textContent = `Mark ${marks} added.`
+}
 $('can-mode').onchange = (e) => { setup.can.mode = e.target.value }
 $('can-kbps').onchange = (e) => { setup.can.kbps = Number(e.target.value) }
 // 0-5 V for 10-20 AFR matched the owner's gauge within 0.2 AFR in the car. The top limit leaves
