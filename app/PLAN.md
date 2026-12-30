@@ -239,6 +239,17 @@ done and tested against the firmware's own link code. The firmware side is built
 - **Safety:** each new Bluetooth connection is locked until the user types the 6-digit code on the gauge's
   screen. `@HELLO` answers `@LOCKED`, and the app sends `@CODE <digits>`. The radio link itself is not encrypted.
 
+### Names, in firmware 1.2.0
+
+`@GAUGE` has `id`, which never changes for a board, and `name`. `@NAME <1 to 24 bytes>` renames it and answers
+`@DONE`, and the Bluetooth list then shows the new name. With older firmware, the app keeps the name itself and
+tells gauges apart by their default Bluetooth name, `Gauge-XXXX`.
+
+### Disclaimer
+
+The wording in `src/ui/Terms.tsx` is a draft. **A lawyer should review it before gauges are sold.** Raise `VERSION` there
+when it changes, so that everyone is asked again.
+
 ## Face file, draft 1
 
 One `.dgf` file: a 32-byte header, a JSON layout, then raw picture data. It does
@@ -357,6 +368,19 @@ it. Units are fixed so faces do not depend on particular sensors.
 | `fuel_pressure` | kPa, gauge pressure |
 | `oil_pressure` | kPa, gauge pressure |
 | `battery` | volts |
+| `fuel_level` | percent, firmware 1.3.0 |
+| `oil_temp`, `intake_temp` | °C, firmware 1.4.0 |
+| `x_` and up to 13 small letters or digits | the reading's own unit, firmware 1.4.0 |
+
+### Your own readings, in firmware 1.4.0
+
+The app makes the `x_` id at random. It stands for one reading in one unit, on every device:
+
+- **The name, unit, range and warnings** travel inside each face and each car setup that uses it, so a file from another
+  phone explains itself. The gauge only uses the id.
+- **Where it comes from** is in the car setup of each gauge: a sensor input, or a place in the car's own messages.
+- **Another unit makes a new id.** A face that still says °F then shows no data on a gauge that gives °C, never a wrong number.
+- **Older gauges:** the app compares a face or setup with `sources` and `extras` in `@GAUGE`, and says which version is needed.
 
 ### Memory
 

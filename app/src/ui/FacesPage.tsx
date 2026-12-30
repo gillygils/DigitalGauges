@@ -1,6 +1,7 @@
-import type { ReactNode } from 'react'
+import { useMemo, type ReactNode } from 'react'
 import { packDesigns, unpackDesigns, type Design } from '../gauge/design.ts'
 import { GALLERY, type Collection, type GalleryFace } from '../gauge/gallery.ts'
+import type { UsualId } from '../gauge/sources.ts'
 import { onGauge } from '../gauge/match.ts'
 import { FileButton, Section } from './fields.tsx'
 import { readTextFile, saveTextFile } from './files.ts'
@@ -12,7 +13,8 @@ import type { Faces } from './useFaces.ts'
 import type { Gauge } from './useGauge.ts'
 
 // Built once, so the small pictures are not drawn again on every change.
-const SHELF = GALLERY.map((c) => ({ c, faces: c.faces.map((f) => ({ f, scene: f.build('boost') })) }))
+const shelf = (source: UsualId) => GALLERY.map((c) => ({ c, faces: c.faces.map((f) => ({ f, scene: f.build(source) })) }))
+const SHELF = shelf('boost')
 
 function MyFace({ face, gauge, onOpen, onShow }: { face: Stored; gauge: Gauge; onOpen: () => void; onShow: () => void }) {
   const image = useImage(face.scene.image)
@@ -40,11 +42,16 @@ interface Props {
   onPick: (c: Collection, f: GalleryFace) => void
   /** Runs something that can fail with a message for the user. */
   attempt: (job: () => string | null | Promise<string | null>) => void
+  /** The first setup shows only the gallery, with one face to tap. */
+  only?: string
+  /** What its faces show there. */
+  source?: UsualId
   children?: ReactNode
 }
 
 /** The user's own faces first, then the gallery to add more from. */
-export function FacesPage({ faces, gauge, onOpen, onShow, onNew, onPick, attempt, children }: Props) {
+export function FacesPage({ faces, gauge, onOpen, onShow, onNew, onPick, attempt, only, source, children }: Props) {
+  const shown = useMemo(() => (only && source ? shelf(source) : SHELF), [only, source])
   const openFile = (file: File) => attempt(async () => {
     const { designs, skipped } = unpackDesigns(await readTextFile(file))
     // The list shows the newest first, so adding the last one first keeps the order.
@@ -55,7 +62,7 @@ export function FacesPage({ faces, gauge, onOpen, onShow, onNew, onPick, attempt
   return (
     <main className="page wide">
       {children}
-      <Section title="My Faces">
+      {!only && <Section title="My Faces">
         <ul className="face-grid">
           <li className="face">
             <button className="face-open" onClick={onNew}>
@@ -66,16 +73,16 @@ export function FacesPage({ faces, gauge, onOpen, onShow, onNew, onPick, attempt
           {faces.list.map((d) => <MyFace key={d.id} face={d} gauge={gauge} onOpen={() => onOpen(d)} onShow={() => onShow(d)} />)}
         </ul>
         <p className="hint">Tap a face to change it. {info ? 'Show puts it on the gauge. The first time takes longer, because it has to be sent.' : 'Show puts it on the gauge, and connects first if needed.'}</p>
-      </Section>
+      </Section>}
 
       <h2 className="shelf">Face Gallery</h2>
-      {SHELF.map(({ c, faces: shown }) => (
+      {shown.map(({ c, faces: row }) => (
         <section className="group" key={c.id} aria-label={c.name}>
           <h3>{c.name}</h3>
           <ul className="face-grid">
-            {shown.map(({ f, scene }) => (
-              <li className="face" key={f.id}>
-                <button className="face-open" aria-label={`${c.name}, ${f.name}`} onClick={() => onPick(c, f)}>
+            {row.map(({ f, scene }) => (
+              <li className="face" key={f.id} data-tour={`${c.id}/${f.id}`}>
+                <button data-pick={`${c.id}/${f.id}`} className="face-open" aria-label={`${c.name}, ${f.name}`} onClick={() => onPick(c, f)}>
                   <Thumb scene={scene} theme="day" image={null} />
                   <span>{f.name}</span>
                 </button>
@@ -85,7 +92,7 @@ export function FacesPage({ faces, gauge, onOpen, onShow, onNew, onPick, attempt
         </section>
       ))}
 
-      <Section title="Files">
+      {!only && <Section title="Files">
         <div className="buttons">
           <FileButton accept="" onFile={openFile}>Open a file</FileButton>
           <button className="btn" onClick={() => attempt(() => {
@@ -96,7 +103,7 @@ export function FacesPage({ faces, gauge, onOpen, onShow, onNew, onPick, attempt
         </div>
         <p className="hint">Faces are kept in this browser only. A file is your backup, and moves them to another device.</p>
         {import.meta.env.PROD && <p className="hint"><a href="licenses.txt" target="_blank" rel="noreferrer">Font and software licenses</a></p>}
-      </Section>
+      </Section>}
     </main>
   )
 }

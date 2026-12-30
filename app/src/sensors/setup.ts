@@ -1,14 +1,14 @@
 // What is wired to the gauge, and what each voltage means. It belongs to the
 // car, not to a design. The file format and rules are the gauge firmware's
 // (firmware/README.md, "Car setup"), with a few extra fields the gauge ignores.
-import { SOURCES, getSource, getUnit, type SourceId } from '../gauge/sources.ts'
+import { MAX_CUSTOM, readCustom, type CustomReading } from '../gauge/custom.ts'
+import { SOURCES, getUnit, isCustom, sourceOf, type CustomId, type Shows, type SourceId } from '../gauge/sources.ts'
 
 /** Volts at the sensor, and the value in the source's base unit (kPa, lambda, volts). */
 export type CurvePoint = [volts: number, value: number]
 export type CarMode = 'off' | 'listen' | 'obd'
 
-export interface Sensor {
-  source: SourceId
+export interface Sensor extends Shows {
   /** Place on the sensor board: chip * 4 + pin. */
   input: number
   /** How much the board divides the voltage by. */
@@ -30,28 +30,53 @@ export interface Sensor {
   ratiometric: boolean
 }
 
+/** Where a reading the user made up sits in one of the car's own messages. */
+export interface Message {
+  source: CustomId
+  custom: CustomReading
+  /** The message's number. */
+  id: number
+  /** Numbers come in a short and a long kind. */
+  extended: boolean
+  byte: number
+  bytes: number
+  /** Low byte first. */
+  little: boolean
+  signed: boolean
+  scale: number
+  offset: number
+  timeoutMs: number
+  /** True until the starting values are replaced. */
+  example: boolean
+}
+
 export interface CarSetup {
   sensors: Sensor[]
   car: CarMode
-  /** Values picked from the car's own messages by the firmware's tool, kept as they are. */
+  messages: Message[]
+  /** The usual readings picked from the car's own messages by the firmware's tool, kept as they are. */
   signals: Record<string, unknown>[]
 }
 
 export const OUTSIDE_AIR = 101.325
 const PSI = 6.894757
 export const MAX_POINTS = 16
+/** Values the gauge can pick from the car's messages. */
+const MAX_SIGNALS = 12
 const MAX_BYTES = 3900
 const FULL = 5 / 3
 
 /** Inputs on the draft sensor board, by the names in board/SPEC.md. B1 measures the 5 V supply. */
 export const SUPPLY_INPUT = 5
 export const BATTERY_INPUT = 4
+/** The first of the board's spare inputs, C0 to C3. */
+const SPARE = 8
 export const inputName = (input: number): string => 'ABC'[input >> 2] + (input & 3)
 const DIVIDER = (input: number) => (input === BATTERY_INPUT ? 5.7 : FULL)
 const USUAL: Partial<Record<SourceId, number>> = { boost: 0, lambda: 1, fuel_pressure: 2, oil_pressure: 3, battery: BATTERY_INPUT }
 
-/** Readings that come from an added sensor. Speed, RPM and coolant come from the car. */
-export const SENSOR_SOURCES: SourceId[] = ['boost', 'lambda', 'oil_pressure', 'fuel_pressure', 'battery']
+/** The usual readings that can come from an added sensor. Speed, RPM and coolant come from the car. */
+export const SENSOR_SOURCES: SourceId[] = ['boost', 'lambda', 'oil_pressure', 'fuel_pressure', 'battery', 'oil_temp', 'intake_temp', 'fuel_level']
 const PRESSURE: SourceId[] = ['boost', 'oil_pressure', 'fuel_pressure']
 export const isPressure = (id: SourceId): boolean => PRESSURE.includes(id)
 
@@ -93,8 +118,13 @@ export const PRESETS: Preset[] = [
 ]
 
 /** Starting points for an unknown sensor. They only show what to fill in. */
-const example = (source: SourceId): CurvePoint[] =>
-  source === 'lambda' ? [[0, 10 / 14.7], [5, 20 / 14.7]] : source === 'battery' ? [[0, 0], [20, 20]] : [[0.5, 0], [4.5, 100 * PSI]]
+function example(s: Shows): CurvePoint[] {
+  if (s.source === 'lambda') return [[0, 10 / 14.7], [5, 20 / 14.7]]
+  if (s.source === 'battery') return [[0, 0], [20, 20]]
+  if (isPressure(s.source)) return [[0.5, 0], [4.5, 100 * PSI]]
+  const u = sourceOf(s).units[0]
+  return [[0.5, (u.min - u.offset) / u.scale], [4.5, (u.max - u.offset) / u.scale]]
+}
 
 export const presetsFor = (source: SourceId): Preset[] => PRESETS.filter((p) => p.sources.includes(source))
 export const getPreset = (id: string): Preset | undefined => PRESETS.find((p) => p.id === id)
@@ -102,7 +132,7 @@ export const getPreset = (id: string): Preset | undefined => PRESETS.find((p) =>
 /** Changes to a known sensor, or to one the user describes. */
 export function withPreset(s: Sensor, id: string): Sensor {
   const p = getPreset(id)
-  if (!p) return { ...s, preset: 'own', points: example(s.source), example: true, absolute: false, zero: 0, ratiometric: false,
+  if (!p) return { ...s, preset: 'own', points: example(s), example: true, absolute: false, zero: 0, ratiometric: false,
     minVolts: s.source === 'battery' ? 5 : 0.2, maxVolts: s.source === 'battery' ? 18 : 4.8 }
   return { ...s, preset: p.id, points: structuredClone(p.points), example: false, absolute: !!p.absolute, zero: p.absolute ? OUTSIDE_AIR : 0,
     ratiometric: !!p.ratiometric, minVolts: p.minVolts, maxVolts: p.maxVolts }
@@ -119,14 +149,51 @@ export function freeInputs(setup: CarSetup, source: SourceId, except?: Sensor): 
   return Array.from({ length: 12 }, (_, i) => i).filter((i) => inputFits(source, i) && !taken.includes(i))
 }
 
-export function addSensor(setup: CarSetup, source: SourceId): CarSetup {
+export function addSensor(setup: CarSetup, source: SourceId, custom?: CustomReading): CarSetup {
   const free = freeInputs(setup, source)
-  if (!free.length || setup.sensors.some((s) => s.source === source)) return setup
+  if (!free.length || has(setup, source) || (custom && customFull(setup))) return setup
   const usual = USUAL[source]
-  const input = usual !== undefined && free.includes(usual) ? usual : free[0]
-  const blank: Sensor = { source, input, divider: DIVIDER(input), preset: 'own', unit: getSource(source).units[0].id, points: [], example: false,
+  const input = usual !== undefined && free.includes(usual) ? usual : usual === undefined ? free.find((i) => i >= SPARE) ?? free[0] : free[0]
+  const blank: Sensor = { source, ...(custom ? { custom } : {}), input, divider: DIVIDER(input), preset: 'own', unit: sourceOf({ source, custom }).units[0].id, points: [], example: false,
     absolute: false, zero: 0, minVolts: 0, maxVolts: 5, smoothMs: 50, ratiometric: false }
   return { ...setup, sensors: [...setup.sensors, withPreset(blank, presetsFor(source)[0]?.id ?? 'own')] }
+}
+
+const has = (setup: CarSetup, source: SourceId) => setup.sensors.some((s) => s.source === source) || setup.messages.some((m) => m.source === source)
+/** The readings a user made up that this gauge knows how to get. */
+export const customOn = (setup: CarSetup): CustomReading[] => [...setup.sensors, ...setup.messages].flatMap((s) => s.custom ?? [])
+/** Every reading a setup names. */
+export const setupReadings = (setup: CarSetup): Shows[] => [...setup.sensors, ...setup.messages,
+  ...SOURCES.filter((s) => setup.signals.some((x) => x.source === s.id)).map((s) => ({ source: s.id }))]
+export const customFull = (setup: CarSetup): boolean => customOn(setup).length >= MAX_CUSTOM
+export const messagesFull = (setup: CarSetup): boolean => setup.messages.length + setup.signals.length >= MAX_SIGNALS
+
+/** Starts a reading from the car's own messages. Listening is enough for those, and never sends anything. */
+export function addMessage(setup: CarSetup, custom: CustomReading): CarSetup {
+  if (has(setup, custom.id) || customFull(setup) || messagesFull(setup)) return setup
+  return { ...setup, car: setup.car === 'off' ? 'listen' : setup.car, messages: [...setup.messages,
+    { source: custom.id, custom, id: 0x100, extended: false, byte: 0, bytes: 1, little: false, signed: false, scale: 1, offset: 0, timeoutMs: 1000, example: true }] }
+}
+
+const usesMessages = (s: CarSetup) => s.messages.length + s.signals.length > 0
+
+/** Takes a reading off, wherever it comes from. */
+export function removeSource(setup: CarSetup, source: SourceId): CarSetup {
+  const next = { ...setup, sensors: setup.sensors.filter((s) => s.source !== source), messages: setup.messages.filter((m) => m.source !== source) }
+  // Nothing is left to listen for.
+  return setup.messages.length > next.messages.length && next.car === 'listen' && !usesMessages(next) ? { ...next, car: 'off' } : next
+}
+
+export const setObd = (setup: CarSetup, on: boolean): CarSetup => ({ ...setup, car: on ? 'obd' : usesMessages(setup) ? 'listen' : 'off' })
+
+/** Puts a changed reading into a setup. With another unit, its numbers have to be entered again. */
+export function replaceInSetup(setup: CarSetup, old: CustomReading, now: CustomReading): CarSetup {
+  if (!has(setup, old.id)) return setup
+  const swap = { source: now.id, custom: now }
+  const other = old.id !== now.id
+  return { ...setup,
+    sensors: setup.sensors.map((s) => (s.source !== old.id ? s : { ...s, ...swap, ...(other ? { points: example(swap), example: true, zero: 0 } : {}) })),
+    messages: setup.messages.map((m) => (m.source !== old.id ? m : { ...m, ...swap, ...(other ? { example: true } : {}) })) }
 }
 
 export const moveInput = (s: Sensor, input: number): Sensor => ({ ...s, input, divider: DIVIDER(input) })
@@ -153,7 +220,7 @@ export function voltsFor(points: CurvePoint[], value: number): number | null {
   return null
 }
 
-const unitOf = (s: Sensor) => getUnit(getSource(s.source), s.unit)
+const unitOf = (s: Sensor) => getUnit(sourceOf(s), s.unit)
 /** Between the base unit and the unit on screen. */
 export const toShown = (s: Sensor, value: number): number => value * unitOf(s).scale + unitOf(s).offset
 export const toBase = (s: Sensor, shown: number): number => (shown - unitOf(s).offset) / unitOf(s).scale
@@ -163,6 +230,26 @@ export function pointsError(points: CurvePoint[]): string | null {
   if (points.length > MAX_POINTS) return `The gauge can use ${MAX_POINTS} points at most.`
   if (points.some((p) => !p.every(Number.isFinite) || p[0] < -1 || p[0] > 100 || Math.abs(p[1]) > 1e6)) return 'Enter a number the gauge can use.'
   if (points.some((p, i) => i > 0 && p[0] < points[i - 1][0] + 0.002)) return 'The volts must go up from one point to the next.'
+  return null
+}
+
+/** The value in a message of up to 8 bytes, or null if it is too short. Same sum as the firmware. */
+export function messageValue(m: Message, data: number[]): number | null {
+  if (m.byte + m.bytes > data.length) return null
+  const part = data.slice(m.byte, m.byte + m.bytes)
+  if (m.little) part.reverse()
+  let v = part.reduce((n, b) => n * 256 + b, 0)
+  if (m.signed && v >= 2 ** (8 * m.bytes - 1)) v -= 2 ** (8 * m.bytes)
+  return v * m.scale + m.offset
+}
+
+export const MAX_ID = (extended: boolean): number => (extended ? 0x1fffffff : 0x7ff)
+
+/** Why the gauge would refuse a message, or null. */
+export function messageError(m: Message): string | null {
+  if (!Number.isInteger(m.id) || m.id < 0 || m.id > MAX_ID(m.extended)) return m.extended ? 'A long message number goes up to 1FFFFFFF.' : 'A short message number goes up to 7FF. For a longer one, turn on Long message number.'
+  if (m.byte + m.bytes > 8) return 'A message has 8 bytes, so the value would not fit. Start earlier or use fewer bytes.'
+  if (![m.scale, m.offset].every((v) => Number.isFinite(v) && Math.abs(v) <= 1e6)) return 'Enter a number the gauge can use.'
   return null
 }
 
@@ -180,10 +267,13 @@ export function zeroFrom(s: Sensor, volts: number): { sensor: Sensor } | { error
   return { sensor: { ...s, zero } }
 }
 
+export const messageProblems = (m: Message): string[] => m.example
+  ? [`${m.custom.name}: these are starting values. Enter the ones for your exact car. A wrong one can look like a real reading.`] : []
+
 /** Things to sort out before trusting a sensor. */
 export function sensorProblems(s: Sensor): string[] {
   const out: string[] = []
-  const name = getSource(s.source).name
+  const name = sourceOf(s).name
   if (s.example) out.push(`${name}: these are example values. Enter the ones from your sensor's listing, or ones you measured.`)
   const [first, last] = [s.points[0], s.points.at(-1)!]
   if (first[1] === last[1]) out.push(`${name}: every voltage gives the same value.`)
@@ -199,18 +289,29 @@ export function packSetup(setup: CarSetup): string {
   const inputs: object[] = setup.sensors.map((s) => ({
     chip: s.input >> 2, pin: s.input & 3, source: s.source, divider: tidy(s.divider), points: s.points.map((p) => p.map(tidy)), zero: tidy(s.zero),
     minVolts: s.minVolts, maxVolts: s.maxVolts, smoothMs: s.smoothMs, ratiometric: s.ratiometric,
-    app: { preset: s.preset, unit: s.unit, absolute: s.absolute, example: s.example },
+    app: { preset: s.preset, unit: s.unit, absolute: s.absolute, example: s.example, ...(s.custom ? { custom: s.custom } : {}) },
   }))
   // Correcting for the supply needs the supply measured too.
   if (usesSupply(setup)) inputs.push({ chip: SUPPLY_INPUT >> 2, pin: SUPPLY_INPUT & 3, source: 'supply', divider: tidy(FULL), points: [[0, 0], [5, 5]], zero: 0,
     minVolts: 4, maxVolts: 6, smoothMs: 50, ratiometric: false })
-  return JSON.stringify({ version: 1, demo: !setup.sensors.length && setup.car === 'off', inputs, can: { mode: setup.car, signals: setup.signals } })
+  return JSON.stringify({ version: 1, demo: !setup.sensors.length && setup.car === 'off', inputs, can: { mode: setup.car,
+    signals: [...setup.signals, ...setup.messages.map(({ custom, example, ...m }) => ({ ...m, scale: tidy(m.scale), offset: tidy(m.offset), app: { example, custom } }))] } })
 }
 
 /** Whether two setups make the gauge do the same. */
 export const sameSetup = (a: CarSetup, b: CarSetup): boolean => packSetup(a) === packSetup(b)
 
 export const setupTooBig = (setup: CarSetup): boolean => new TextEncoder().encode(packSetup(setup)).length > MAX_BYTES
+
+/** The reading a user made up that an entry is for, or null for a usual one. */
+function customFrom(entry: any): CustomReading | null {
+  if (typeof entry?.source !== 'string' || !isCustom(entry.source)) return null
+  // Without its name it still works, so it only gets a plain one.
+  const plain = { name: entry.source.slice(2).toUpperCase(), unit: '', min: 0, max: 100, decimals: 1, warnHigh: null, warnLow: null }
+  const c = readCustom(entry.app?.custom, entry.source) ?? readCustom(plain, entry.source)
+  if (!c) throw new Error('That setup file is damaged.')
+  return c
+}
 
 /** Reads a setup made here or by the firmware's own tool. Throws a message for the user. */
 export function unpackSetup(text: string): CarSetup {
@@ -223,10 +324,11 @@ export function unpackSetup(text: string): CarSetup {
     return v
   }
   const sensors = (raw.inputs ?? []).filter((i: any) => i?.source !== 'supply').map((i: any): Sensor => {
-    const source = SOURCES.find((s) => s.id === i?.source)
+    const custom = customFrom(i)
+    const source = custom ? sourceOf({ source: custom.id, custom }) : SOURCES.find((s) => s.id === i?.source)
     if (!source || !Array.isArray(i.points) || !i.points.every((p: unknown) => Array.isArray(p) && p.length === 2) || pointsError(i.points)) throw new Error('That setup file is damaged.')
     const s: Sensor = {
-      source: source.id, input: number(i.chip, 0, 2) * 4 + number(i.pin, 0, 3), divider: number(i.divider, 1, 100),
+      source: source.id, ...(custom ? { custom } : {}), input: number(i.chip, 0, 2) * 4 + number(i.pin, 0, 3), divider: number(i.divider, 1, 100),
       preset: getPreset(i.app?.preset)?.sources.includes(source.id) ? i.app.preset : 'own',
       unit: getUnit(source, i.app?.unit).id, points: i.points, example: i.app?.example === true,
       // The firmware's tool has no such field, but only absolute sensors rest near outside air pressure.
@@ -241,17 +343,31 @@ export function unpackSetup(text: string): CarSetup {
     if (new Set(sensors.map((s: Sensor) => s[key])).size < sensors.length) throw new Error('That setup file uses the same reading or input twice.')
   const mode = raw.can?.mode ?? 'off'
   if (!['off', 'listen', 'obd'].includes(mode)) throw new Error('That setup file is damaged.')
-  return { sensors, car: mode, signals: Array.isArray(raw.can?.signals) ? raw.can.signals : [] }
+  const signals: any[] = Array.isArray(raw.can?.signals) ? raw.can.signals : []
+  const messages = signals.flatMap((s): Message[] => {
+    const custom = customFrom(s)
+    if (!custom) return []
+    const m: Message = { source: custom.id, custom, id: number(s.id, 0, MAX_ID(true)), extended: s.extended === true, byte: number(s.byte, 0, 7), bytes: number(s.bytes, 1, 4),
+      little: s.little === true, signed: s.signed === true, scale: number(s.scale, -1e6, 1e6), offset: number(s.offset ?? 0, -1e6, 1e6), timeoutMs: number(s.timeoutMs ?? 1000, 50, 60000),
+      example: s.app?.example === true }
+    if (![m.byte, m.bytes].every(Number.isInteger) || messageError(m)) throw new Error('That setup file is damaged.')
+    return [m]
+  })
+  const own = [...sensors, ...messages].filter((s) => s.custom).map((s) => s.source)
+  if (new Set(own).size < own.length) throw new Error('That setup file uses the same reading or input twice.')
+  return { sensors, car: mode, messages, signals: signals.filter((s) => !isCustom(String(s?.source))) }
 }
 
-export const emptySetup = (): CarSetup => ({ sensors: [], car: 'off', signals: [] })
+export const emptySetup = (): CarSetup => ({ sensors: [], car: 'off', messages: [], signals: [] })
 
 /** Where each reading will come from. A sensor wins over the car. */
 export function whereFrom(setup: CarSetup, source: SourceId): string {
   const s = setup.sensors.find((x) => x.source === source)
   if (s) return `Sensor on ${inputName(s.input)}`
-  if (setup.signals.some((x) => x.source === source) && setup.car !== 'off') return "The car's own messages"
+  if ([...setup.signals, ...setup.messages].some((x) => x.source === source) && setup.car !== 'off') return "The car's own messages"
+  if (isCustom(source)) return 'Nothing yet'
   if (setup.car !== 'obd') return 'Nothing yet'
   if (source === 'oil_pressure') return 'Needs a sensor'
+  if (source === 'oil_temp' || source === 'fuel_level') return 'OBD2, on some cars'
   return source === 'lambda' || source === 'fuel_pressure' ? 'OBD2, on few cars' : source === 'boost' ? 'OBD2, up to about 22 psi' : 'OBD2, on most cars'
 }

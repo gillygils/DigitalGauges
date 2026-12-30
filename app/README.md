@@ -19,16 +19,27 @@ the finished files in `dist/`.
 
 ## Working now
 
-Three tabs, laid out like the Apple Watch app:
+The first time, a guided setup walks through switching the gauge on, a disclaimer that must be accepted, connecting,
+naming the gauge, choosing what it shows, designing and uploading a first face, and setting up its sensor or OBD2. Its pictures are placeholders
+until there are 3D files of the real gauge and board. The Gauges tab can show it again.
 
-- **Faces:** My Faces, with one tap to show any of them on the gauge, and a gallery of ready-made faces to
-  add. The gauge keeps up to 8 faces, so showing one it already has takes a moment. A changed face is sent again
-- **Sensors:** what is wired to the gauge and what each voltage means, with ready-made sensors, your own points or
-  formula, a simulated voltage, and which readings come from OBD2
-- **Gauge:** what is on the gauge, its program's version and what is new, demo readings, night colors and the sensor setup it has
+Two tabs, laid out like the Apple Watch app:
 
-Connect by Bluetooth, with the code on the gauge's screen, or by USB. The app says when the gauge does not have
-the newest sensor setup, and when it is showing made-up readings.
+- **Faces:** My Faces, with one tap to show any of them on the gauge, and a gallery of ready-made faces. Tapping one
+  opens it in the editor, and it stays in My Faces once it is changed or uploaded. The gauge keeps up to 8 faces,
+  so showing one it already has takes a moment
+- **Gauges:** every gauge you have, with its last face, and Connect or Settings. The settings have its name, what is on
+  it, night colors, demo readings, its sensors, and its program's version and what is new
+
+Each gauge has its own sensors: what is wired to it and what each voltage means, with ready-made sensors, your own
+points or formula, a simulated voltage, values from the car's own messages, and which readings come from OBD2.
+
+Connect by Bluetooth, with the code on the gauge's screen, or by USB. The app says when a gauge does not have
+its newest sensor setup, and when it is showing made-up readings.
+
+**Your own readings:** give one a name, unit, range, decimals and warnings, then say where each gauge gets it: a 0-5 V sensor
+with its voltage points, or bytes in the car's own messages. Up to 8 a gauge. They need gauge program 1.4.0, and the app says so
+if a gauge has an older one. Two-wire temperature sensors do not work yet, because their matching resistor is still open.
 
 In the editor:
 
@@ -44,6 +55,12 @@ In the editor:
 
 Faces can be saved to a `.dgproj` file, one or all, and opened on another device.
 
+## Demo
+
+<https://gillygils.github.io/DigitalGauges/?demo> is the whole app with two pretend gauges, starting as a new user. Nothing in it
+is kept, and it never touches real faces or gauges. `src/demo/pretend.ts` answers the app's messages like the firmware
+does, so change it when the messages change.
+
 ## Not built yet
 
 - Reading live voltages from the gauge
@@ -55,6 +72,7 @@ Faces can be saved to a `.dgproj` file, one or all, and opened on another device
 | --- | --- |
 | `src/gauge` | The gallery, readings, scene settings, parts, design files, layout, drawing and checks. No interface code |
 | `src/sensors` | Sensor setup: ready-made sensors, volts to values, the setup file |
+| `src/demo` | The pretend gauges |
 | `src/link` | Talking to the gauge over Bluetooth and USB |
 | `src/ui` | The editor screens |
 | `test` | Tests for `src/gauge` and for saving |

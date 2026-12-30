@@ -5,7 +5,7 @@ import { getFont, textWidth, wordsFont, type FontId } from './fonts.ts'
 import { reach, type Range } from './bands.ts'
 import type { Item, ItemOf, OwnColor } from './items.ts'
 import { activeReadings, type BarStyle, type Palette, type Reading, type Scene, type Style, type WarnStyle } from './scene.ts'
-import { getSource, getUnit } from './sources.ts'
+import { sourceOf, getUnit } from './sources.ts'
 
 export const SIZE = 480
 export const C = SIZE / 2
@@ -95,7 +95,7 @@ const strip = (s: Reading, at: (v: number) => number, center: Point, r0: number,
 
 /** Largest text size up to `max` that keeps wording inside a width. */
 const fitText = (text: string, font: FontId, max: number, width: number): number =>
-  Math.max(12, Math.min(max, Math.floor(width / (Math.max(1, text.length) * getFont(font).capital))))
+  Math.max(10, Math.min(max, Math.floor(width / (Math.max(1, text.length) * getFont(font).capital))))
 
 type Parts = { statics: StaticPart[]; live: LivePart[] }
 
@@ -131,7 +131,7 @@ function dialParts(it: ItemOf<'dial'>, s: Reading): Parts {
       width: isMajor ? between(r, 4, 6) : 2, color: color(v) })
   }
   if (it.labelEvery) {
-    const divide = getUnit(getSource(s.source), s.unit).divideLabels ?? 1
+    const divide = getUnit(sourceOf(s), s.unit).divideLabels ?? 1
     const text = (v: number) => String(Number((v / divide).toFixed(3)))
     const size = it.labelSize
     const longest = Math.max(...majors.map((v) => text(v).length)) * size * getFont(font).digit
@@ -180,7 +180,7 @@ function barParts(it: ItemOf<'bar'>, s: Reading): Parts {
 export function wordsText(it: ItemOf<'words'>, readings: Reading[], items: Item[]): string {
   if (it.show === 'own') return it.text.trim()
   const s = readings[it.reading]
-  const unit = getUnit(getSource(s.source), s.unit)
+  const unit = getUnit(sourceOf(s), s.unit)
   if (it.show === 'name') return s.label.trim()
   if (it.show === 'min' || it.show === 'max') return String(s[it.show])
   if (it.show === 'both') return [s.label.trim(), unit.divideLabels ? '' : unit.label].filter(Boolean).join(' ')
@@ -239,7 +239,7 @@ type Text = 'name' | 'unit' | 'both' | 'min' | 'max'
 
 /** A small dial for one quarter. A combo swaps the dial labels for a number. */
 function smallDial(s: Reading, reading: number, style: Style): Item[] {
-  const unit = getUnit(getSource(s.source), s.unit)
+  const unit = getUnit(sourceOf(s), s.unit)
   const x = C + (reading % 2 ? 1 : -1) * DIAL_OFFSET
   const y = C + (reading < 2 ? -1 : 1) * DIAL_OFFSET
   const font = wordsFont(s.font)
@@ -256,8 +256,12 @@ function smallDial(s: Reading, reading: number, style: Style): Item[] {
       { ...part, type: 'number', y: y + 64, size: fitNumber(s, 100, 60) },
       { ...part, type: 'alert', y: y + 27, size: Math.min(26, Math.round(13.5 / capital)), lost: '', lostSize: 20 }]
   }
+  // HIGH fits between the dial labels beside it.
+  const word = Math.min(24, Math.round(12.5 / capital))
+  const room = Math.min(...dialParts(dial as ItemOf<'dial'>, s).statics.map((p) => p.type === 'text' && Math.abs(p.y - (y - 20)) < (word + p.size) * 0.4
+    ? Math.abs(p.x - x) - textWidth(p.text, p.size, font) / 2 : 100))
   return [dial, words('name', 78, fitText(s.label.trim(), font, 24, 84)), words('unit', 56, fitText(unit.label, font, 18, 46)),
-    { ...part, type: 'alert', y: y - 20, size: Math.min(24, Math.round(12.5 / capital)), lost: '--', lostSize: Math.min(32, Math.round(15 / minus)) }]
+    { ...part, type: 'alert', y: y - 20, size: Math.max(12, Math.min(word, Math.floor((room * 2) / (4 * getFont(font).digit)))), lost: '--', lostSize: Math.min(32, Math.round(15 / minus)) }]
 }
 
 /**
@@ -273,7 +277,7 @@ function quadItems({ quad, quadStyles }: Scene): Item[] {
   quad.forEach((s, reading) => {
     if (quadStyles[reading] !== 'digital') return items.push(...smallDial(s, reading, quadStyles[reading]))
     const font = wordsFont(s.font)
-    const unit = getUnit(getSource(s.source), s.unit)
+    const unit = getUnit(sourceOf(s), s.unit)
     const [start, sweep] = bars[reading]
     const sx = reading % 2 ? 1 : -1
     const sy = reading < 2 ? -1 : 1
@@ -290,7 +294,7 @@ function quadItems({ quad, quadStyles }: Scene): Item[] {
 function singleItems({ single: s, style }: Scene): Item[] {
   const font = wordsFont(s.font)
   const { digit, capital } = getFont(font)
-  const unit = getUnit(getSource(s.source), s.unit)
+  const unit = getUnit(sourceOf(s), s.unit)
   const part = { ...base, reading: 0, x: C, y: C, font: s.font }
   const words = (show: Text, x: number, y: number, size: number): Item => ({ ...part, type: 'words', show, text: '', x, y, size })
   const nameSize = (max: number, width: number) => fitText(s.label, font, max, width)

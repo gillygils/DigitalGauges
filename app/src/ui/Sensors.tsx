@@ -1,11 +1,14 @@
-import { useState, type Dispatch, type ReactNode, type SetStateAction } from 'react'
+import { useState, type ReactNode } from 'react'
 import { formatValue } from '../gauge/layout.ts'
-import { SOURCES, getSource, getUnit, type SourceId } from '../gauge/sources.ts'
+import { MAX_CUSTOM, type CustomReading } from '../gauge/custom.ts'
+import { SOURCES, getUnit, isCustom, sourceOf, type SourceId } from '../gauge/sources.ts'
 import {
-  MAX_POINTS, OUTSIDE_AIR, SENSOR_SOURCES, addSensor, curveAt, freeInputs, getPreset, inputName, isPressure, moveInput, packSetup, pointsError, presetsFor, readingAt,
+  MAX_POINTS, OUTSIDE_AIR, SENSOR_SOURCES, addMessage, addSensor, curveAt, customFull, messagesFull, removeSource, setObd, freeInputs, getPreset, inputName, isPressure, moveInput, packSetup, pointsError, presetsFor, readingAt,
   sensorProblems, setupTooBig, toBase, toShown, unpackSetup, voltsFor, whereFrom, withPreset, zeroFrom, type CarSetup, type CurvePoint, type Sensor,
 } from '../sensors/setup.ts'
 import { Curve } from './Curve.tsx'
+import type { From } from './CustomForm.tsx'
+import { MessageEditor } from './MessageEditor.tsx'
 import { Choice, FileButton, NumberField, Range, Section, SelectField, Switch } from './fields.tsx'
 import { readTextFile, saveTextFile } from './files.ts'
 
@@ -16,25 +19,51 @@ const tidy = (v: number, digits = 3) => Number(v.toFixed(digits)) + 0
 function shownText(s: Sensor, volts: number): string {
   const v = readingAt(s, volts)
   if (v === null) return 'No data'
-  const u = getUnit(getSource(s.source), s.unit)
+  const u = getUnit(sourceOf(s), s.unit)
   return `${formatValue(toShown(s, v), Math.max(1, u.decimals))} ${u.id === 'afr' ? 'AFR' : u.label}`
 }
 
-export function Sensors({ setup, setSetup, saved, children }: { setup: CarSetup; setSetup: Dispatch<SetStateAction<CarSetup>>; saved: boolean; children?: ReactNode }) {
-  const [open, setOpen] = useState<SourceId | null>(setup.sensors[0]?.source ?? null)
+export function Sensors({ name, setup, setSetup, saved, focus, onTry, customs, onCustom, tooOld, children }: {
+  name: string; setup: CarSetup; setSetup: (make: (s: CarSetup) => CarSetup) => void; saved: boolean
+  /** The sensor to open first. */
+  focus?: SourceId
+  /** Hears where the simulated voltage is, from 0 to 1. */
+  onTry?: (share: number) => void; children?: ReactNode
+  /** The readings the user made up. */
+  customs: CustomReading[]
+  /** Changes one, or makes a new one and hears where it comes from. */
+  onCustom: (c?: CustomReading, made?: (c: CustomReading, from: From) => void) => void
+  /** Why the connected gauge cannot take this setup. */
+  tooOld: string | null
+}) {
+  const [open, setOpen] = useState<SourceId | null>((setup.sensors.find((s) => s.source === focus) ?? setup.sensors[0])?.source ?? null)
   const [removed, setRemoved] = useState<CarSetup | null>(null)
   const [note, setNote] = useState<{ text: string; bad: boolean } | null>(null)
   const sensor = setup.sensors.find((s) => s.source === open) ?? null
+  const message = setup.messages.find((m) => m.source === open) ?? null
   const missing = SENSOR_SOURCES.filter((id) => !setup.sensors.some((s) => s.source === id))
   const change = (next: Sensor) => {
     setRemoved(null)
     setSetup((all) => ({ ...all, sensors: all.sensors.map((s) => (s.source === next.source ? next : s)) }))
   }
+  const addCustom = (c: CustomReading, from: From) => {
+    setRemoved(null)
+    setNote(null)
+    setSetup((all) => (from === 'sensor' ? addSensor(all, c.id, c) : addMessage(all, c)))
+    setOpen(c.id)
+  }
+  const removeOpen = () => {
+    if (!open) return
+    setRemoved(setup)
+    const next = removeSource(setup, open)
+    setSetup((all) => removeSource(all, open))
+    setOpen(next.sensors[0]?.source ?? next.messages[0]?.source ?? null)
+  }
   const openFile = async (file: File) => {
     try {
       const next = unpackSetup(await readTextFile(file))
       setRemoved(setup)
-      setSetup(next)
+      setSetup(() => next)
       setOpen(next.sensors[0]?.source ?? null)
       setNote({ text: 'Opened the setup from the file.', bad: false })
     } catch (e) {
@@ -43,57 +72,77 @@ export function Sensors({ setup, setSetup, saved, children }: { setup: CarSetup;
   }
 
   return (
-    <main className="page">
+    <main className="page with-bar">
       {children}
-      <Section title="Added sensors">
-        <p className="hint">Tell the gauge what is wired to it, and what each voltage means. This belongs to your car, so changing faces never changes it.</p>
+      <Section title="Added sensors" tour="sensor-list">
+        <p className="hint">What is wired to {name}, and what each voltage means. Every gauge has its own, and changing faces never changes it.</p>
         {!saved && <p className="error" role="alert">This setup could not be saved in the browser. Save it to a file below.</p>}
         {setup.sensors.length > 0 && <div className="buttons" role="group" aria-label="Sensor to edit">
-          {setup.sensors.map((s) => <button key={s.source} className="btn" aria-pressed={s.source === open} onClick={() => setOpen(s.source)}>{getSource(s.source).name}</button>)}
+          {setup.sensors.map((s) => <button key={s.source} className="btn" aria-pressed={s.source === open} onClick={() => setOpen(s.source)}>{sourceOf(s).name}</button>)}
         </div>}
         {missing.length > 0 && <>
           <h3>Add a sensor</h3>
           <div className="buttons">
             {missing.map((id) => <button key={id} className="btn" disabled={!freeInputs(setup, id).length}
-              onClick={() => { setRemoved(null); setNote(null); setSetup((all) => addSensor(all, id)); setOpen(id) }}>{getSource(id).name}</button>)}
+              onClick={() => { setRemoved(null); setNote(null); setSetup((all) => addSensor(all, id)); setOpen(id) }}>{sourceOf({ source: id }).name}</button>)}
           </div>
         </>}
         {removed && <div className="buttons">
-          <button className="btn" onClick={() => { setSetup(removed); setRemoved(null); setNote(null) }}>Undo that change</button>
+          <button className="btn" onClick={() => { setSetup(() => removed); setRemoved(null); setNote(null) }}>Undo that change</button>
         </div>}
+        {missing.length > 0 && <p className="hint">Temperature and fuel level sensors must have a 0-5 V output. Ones with two wires need a matching resistor that the gauge does not have yet.</p>}
+        {tooOld && <p className="error" role="alert">{tooOld}</p>}
       </Section>
 
-      {sensor && <SensorEditor key={`${sensor.source}`} s={sensor} setup={setup} change={change}
-        remove={() => {
-          setRemoved(setup)
-          const rest = setup.sensors.filter((s) => s !== sensor)
-          setSetup({ ...setup, sensors: rest })
-          setOpen(rest[0]?.source ?? null)
-        }} />}
+      <Section title="Your own readings">
+        <p className="hint">Show anything else you have a sensor or a car message for. You choose its name, unit and range.</p>
+        {customs.length > 0 && <ul className="on-gauge">
+          {customs.map((c) => {
+            const from = whereFrom(setup, c.id), isSet = from !== 'Nothing yet'
+            return <li key={c.id}>
+              <span>{c.name}{c.unit && `, ${c.unit}`}<small>{isSet ? from : 'Not on this gauge yet. Add it from:'}</small></span>
+              <div className="buttons">
+                {isSet ? <button className="btn" aria-pressed={open === c.id} aria-label={`Set up ${c.name}`} onClick={() => setOpen(c.id)}>Set up</button> : <>
+                  <button className="btn" aria-label={`${c.name} from a sensor`} disabled={customFull(setup) || !freeInputs(setup, c.id).length} onClick={() => addCustom(c, 'sensor')}>A sensor</button>
+                  <button className="btn" aria-label={`${c.name} from the car`} disabled={customFull(setup) || messagesFull(setup)} onClick={() => addCustom(c, 'message')}>The car</button>
+                </>}
+                <button className="btn" aria-label={`Change ${c.name}`} onClick={() => onCustom(c)}>Change</button>
+              </div>
+            </li>
+          })}
+        </ul>}
+        {customFull(setup) && <p className="hint">This gauge has all {MAX_CUSTOM} of your own readings it can take.</p>}
+        <div className="buttons"><button className="btn main" onClick={() => onCustom(undefined, addCustom)}>Make your own reading</button></div>
+      </Section>
 
-      <Section title="Readings from the car">
-        <Switch label="Use the car's OBD2 port" checked={setup.car === 'obd'} onChange={(on) => setSetup((all) => ({ ...all, car: on ? 'obd' : 'off' }))} />
+      {sensor && <SensorEditor key={`${sensor.source}`} s={sensor} setup={setup} change={change} onTry={onTry}
+        remove={removeOpen} />}
+      {message && <MessageEditor key={message.source} m={message} remove={removeOpen}
+        change={(next) => { setRemoved(null); setSetup((all) => ({ ...all, messages: all.messages.map((m) => (m.source === next.source ? next : m)) })) }} />}
+
+      <Section title="Readings from the car" tour="car">
+        <div data-pick="obd"><Switch label="Use the car's OBD2 port" checked={setup.car === 'obd'} onChange={(on) => setSetup((all) => setObd(all, on))} /></div>
         <p className="hint">The gauge asks the car which readings it offers, and only ever reads. A sensor you added wins over the car. Works on most US cars from 2008 on.</p>
         <dl className="from">
-          {SOURCES.map((s) => <div key={s.id}><dt>{s.name}</dt><dd>{whereFrom(setup, s.id)}</dd></div>)}
+          {[...SOURCES, ...customs.map((c) => sourceOf({ source: c.id, custom: c }))].map((s) => <div key={s.id}><dt>{s.name}</dt><dd>{whereFrom(setup, s.id)}</dd></div>)}
         </dl>
       </Section>
 
-      <Section title="Setup file">
+      <Section title="Setup file" tour="rest">
         <div className="buttons">
           <button className="btn" onClick={() => { saveTextFile(FILE, packSetup(setup)); setNote({ text: `Saved as ${FILE}. Look in your downloads.`, bad: false }) }}>Save to a file</button>
           <FileButton accept="" onFile={openFile}>Open a file</FileButton>
         </div>
         {note && <p className={note.bad ? 'error' : 'hint'} role={note.bad ? 'alert' : 'status'}>{note.text}</p>}
-        {setupTooBig(setup) && <p className="error" role="alert">This setup is too big for the gauge. Use fewer points.</p>}
-        <p className="hint">A backup, and a way to move the setup to another device.</p>
+        {setupTooBig(setup) && <p className="error" role="alert">This setup is too big for the gauge. Use fewer points or fewer readings.</p>}
+        <p className="hint">A backup, and a way to copy the setup to another gauge or device.</p>
       </Section>
     </main>
   )
 }
 
-function SensorEditor({ s, setup, change, remove }: { s: Sensor; setup: CarSetup; change: (s: Sensor) => void; remove: () => void }) {
-  const source = getSource(s.source)
+function SensorEditor({ s, setup, change, remove, onTry }: { onTry?: (share: number) => void; s: Sensor; setup: CarSetup; change: (s: Sensor) => void; remove: () => void }) {
+  const source = sourceOf(s)
   const preset = getPreset(s.preset)
   const top = s.source === 'battery' ? 20 : 5
   const [volts, setVolts] = useState(s.source === 'battery' ? 12.6 : 2.5)
@@ -103,9 +152,9 @@ function SensorEditor({ s, setup, change, remove }: { s: Sensor; setup: CarSetup
   const rest = voltsFor(s.points, s.zero)
 
   return <>
-    <Section title={source.name}>
+    <Section title={source.name} tour="sensor-kind">
       <div>
-        <SelectField label="Sensor" value={s.preset} onChange={(id) => change(withPreset(s, id))}
+        <SelectField pick="sensor-pick" label="Sensor" value={s.preset} onChange={(id) => change(withPreset(s, id))}
           options={[...presetsFor(s.source).map((p) => ({ value: p.id, label: p.name })), { value: 'own', label: 'My own sensor' }]} />
         <SelectField label="Wired to input" value={String(s.input)} onChange={(v) => change(moveInput(s, Number(v)))}
           options={[...new Set([s.input, ...freeInputs(setup, s.source, s)])].sort((a, b) => a - b).map((i) => ({ value: String(i), label: inputName(i) }))} />
@@ -116,14 +165,14 @@ function SensorEditor({ s, setup, change, remove }: { s: Sensor; setup: CarSetup
       {problems.length > 0 && <ul className="warnings">{problems.map((p) => <li key={p}>{p}</li>)}</ul>}
     </Section>
 
-    <Section title="Try it">
+    <Section title="Try it" tour="try">
       <p className="hint">A preview in the app only. It does not move the real gauge.</p>
       <div className="try">
         <div className="sim-head">
           <label htmlFor="volts">Simulated voltage</label>
           <output htmlFor="volts">{volts.toFixed(2)} V</output>
         </div>
-        <Range id="volts" min={0} max={top} step={0.01} value={volts} onChange={(e) => setVolts(e.target.valueAsNumber)} />
+        <Range id="volts" data-pick="volts" min={0} max={top} step={0.01} value={volts} onChange={(e) => { setVolts(e.target.valueAsNumber); onTry?.(e.target.valueAsNumber / top) }} />
         <p className="reads" role="status"><span>The gauge would show</span> <strong>{shownText(s, volts)}</strong></p>
         <Curve sensor={s} volts={volts} top={top} onVolts={setVolts} />
         <p className="hint">{volts < s.minVolts || volts > s.maxVolts ? 'This voltage is outside the healthy range, so the gauge would treat the sensor as failed.'
@@ -131,14 +180,14 @@ function SensorEditor({ s, setup, change, remove }: { s: Sensor; setup: CarSetup
       </div>
     </Section>
 
-    <Section title="What the volts mean">
+    <Section title="What the volts mean" tour="rest">
       <Points s={s} unitName={unitName} locked={!!preset} change={change} />
       {s.source === 'boost' && !preset && <Switch label="Counts from full vacuum" checked={s.absolute}
         onChange={(absolute) => change({ ...s, absolute, zero: absolute ? OUTSIDE_AIR : 0 })} />}
       {s.source === 'boost' && !preset && <p className="hint">Also called an absolute or MAP sensor. With the engine off it reads about 14.7 psi, not 0. The gauge takes that off.</p>}
     </Section>
 
-    <Section title="Fine tuning">
+    <Section title="Fine tuning" tour="rest">
       <div>
         {isPressure(s.source) && rest !== null && <NumberField label="Engine-off volts" value={tidy(rest, 3)} step={0.01} onCommit={(v) => {
           const r = zeroFrom(s, v)
@@ -159,7 +208,7 @@ function SensorEditor({ s, setup, change, remove }: { s: Sensor; setup: CarSetup
         <Choice label="Response" value={s.smoothMs <= 20 ? 'quick' : s.smoothMs >= 200 ? 'steady' : 'normal'}
           onChange={(v) => change({ ...s, smoothMs: { quick: 20, normal: 50, steady: 200 }[v] })}
           options={[{ value: 'quick', label: 'Quick' }, { value: 'normal', label: 'Normal' }, { value: 'steady', label: 'Steady' }]} />
-        {isPressure(s.source) && !preset && <Switch label="Output follows the 5 V supply" checked={s.ratiometric} onChange={(ratiometric) => change({ ...s, ratiometric })} />}
+        {(isPressure(s.source) || isCustom(s.source)) && !preset && <Switch label="Output follows the 5 V supply" checked={s.ratiometric} onChange={(ratiometric) => change({ ...s, ratiometric })} />}
       </div>
       <p className="hint">{isPressure(s.source) ? `Measure the sensor's voltage with the engine off and no pressure, and enter it above. It corrects a small offset. ` : ''}Below the lowest or above the highest volts, the gauge shows no data instead of a wrong number.</p>
       <div className="buttons"><button className="btn" onClick={remove}>Remove this sensor</button></div>

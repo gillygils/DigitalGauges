@@ -1,4 +1,5 @@
 // The gauge on a USB cable, in Chrome or Edge on a computer.
+import { demo } from '../demo/demo.ts'
 import type { Pipe } from './link.ts'
 
 const BAUD = 921600
@@ -13,7 +14,7 @@ interface Port {
 type Serial = { requestPort(): Promise<Port> }
 
 const serial = (): Serial | undefined => (navigator as unknown as { serial?: Serial }).serial
-export const hasUsb = (): boolean => !!serial()
+export const hasUsb = (): boolean => !demo && !!serial()
 
 export async function openUsb(): Promise<Pipe> {
   const port = await serial()!.requestPort()
@@ -26,7 +27,7 @@ export async function openUsb(): Promise<Pipe> {
   const writer = port.writable.getWriter()
   const reader = port.readable.getReader()
   const pipe: Pipe = {
-    onData: () => {}, onClose: () => {},
+    onData: () => {}, onClose: () => {}, key: 'usb',
     write: (b) => writer.write(b),
     async close() {
       await reader.cancel().catch(() => {})

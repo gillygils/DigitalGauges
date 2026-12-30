@@ -4,7 +4,8 @@ import {
   BARS, PRESETS, WARN_STYLES, activeReadings, defaultReading, editReading, limitError, rangeError, withUnit,
   type Palette, type Reading, type Scene, type SceneKind, type Style, type Theme, type WarnStyle,
 } from '../gauge/scene.ts'
-import { SOURCES, getSource, getUnit, nameInText, roundTo, type SourceId } from '../gauge/sources.ts'
+import type { CustomReading } from '../gauge/custom.ts'
+import { SOURCES, isCustom, sourceOf, getUnit, nameInText, roundTo, type SourceId } from '../gauge/sources.ts'
 import type { Item } from '../gauge/items.ts'
 import { MAX_READINGS } from '../gauge/items.ts'
 import { addReading, emptyFace, removeReading, unlock } from '../gauge/edit.ts'
@@ -35,10 +36,14 @@ interface Props {
   part: Item | null
   onPart: PickPart
   warnings: string[]
+  /** The readings the user made up. */
+  customs: CustomReading[]
+  /** Makes a reading, or changes the given one. */
+  onCustom: (c?: CustomReading) => void
   children?: ReactNode
 }
 
-export const Settings = memo(function Settings({ scene, image, theme, edit, selected, onSelect, part, onPart, warnings, children }: Props) {
+export const Settings = memo(function Settings({ scene, image, theme, edit, selected, onSelect, part, onPart, warnings, customs, onCustom, children }: Props) {
   const [imageError, setImageError] = useState<string | null>(null)
   const [allFour, setAllFour] = useState(true)
   const quad = scene.kind === 'quad'
@@ -66,8 +71,10 @@ export const Settings = memo(function Settings({ scene, image, theme, edit, sele
   const mine = buildLayout(scene).live.filter((p) => p.reading === selected)
   const shows = { bar: mine.some((p) => p.type === 'arc'), needle: mine.some((p) => p.type === 'needle'), number: mine.some((p) => p.type === 'number') }
   const rangesOnBar = !!reading.bands?.list.length && reading.bands.bar !== 'off'
-  const source = getSource(reading.source)
+  const source = sourceOf(reading)
   const unit = getUnit(source, reading.unit)
+  // An undone change can bring back one that is no longer in the list.
+  const choices = reading.custom && !customs.some((c) => c.id === reading.source) ? [...customs, reading.custom] : customs
   const set = (patch: Partial<Scene>, tag?: string) => edit((s) => ({ ...s, ...patch }), tag)
   const change = (make: (r: Reading) => Reading, tag?: string) => edit((s) => editReading(s, selected, make), tag)
   const setReading = (patch: Partial<Reading>, tag?: string) => change((r) => ({ ...r, ...patch }), tag)
@@ -111,7 +118,7 @@ export const Settings = memo(function Settings({ scene, image, theme, edit, sele
 
   return (
     <div className="settings">
-      <Section title="Scene">
+      <Section title="Scene" tour="scene">
         <div className="styles">
           {KINDS.map((o) => (
             <button key={o.value} aria-pressed={scene.kind === o.value} onClick={() => scene.kind !== o.value && edit((s) => withKind(s, o.value))}>
@@ -135,9 +142,9 @@ export const Settings = memo(function Settings({ scene, image, theme, edit, sele
       {!custom && <Section title="Style">
         {quad && <Choice label="Change" value={allFour ? 'all' : 'one'} onChange={(v) => setAllFour(v === 'all')}
           options={[{ value: 'all', label: 'All four' }, { value: 'one', label: `Only ${PLACES[selected].toLowerCase()}` }]} />}
-        <div className="styles">
+        <div className="styles" data-tour="style">
           {STYLES.map((o) => (
-            <button key={o.value} aria-pressed={uses(o.value)} onClick={() => !uses(o.value) && edit((s) => withStyle(s, o.value))}>
+            <button data-pick={o.value} key={o.value} aria-pressed={uses(o.value)} onClick={() => !uses(o.value) && edit((s) => withStyle(s, o.value))}>
               <Thumb scene={withStyle(scene, o.value)} theme={theme} image={image} />
               {o.label}
             </button>
@@ -145,11 +152,11 @@ export const Settings = memo(function Settings({ scene, image, theme, edit, sele
         </div>
         {quad && scene.quadStyles.some((s) => s !== 'digital') &&
           <p className="hint">Each small dial is only about 21 mm across. Digital gives the largest numbers.</p>}
-        {showBars && <>
+        {showBars && <div className="block" data-tour="bar">
           <h3>Bar</h3>
           <div className="styles">
             {BARS.map((o) => (
-              <button key={o.id} aria-pressed={has((r) => r.bar === o.id)} onClick={() => !has((r) => r.bar === o.id) && edit((s) => withLook(s, { bar: o.id }))}>
+              <button data-pick={o.id} key={o.id} aria-pressed={has((r) => r.bar === o.id)} onClick={() => !has((r) => r.bar === o.id) && edit((s) => withLook(s, { bar: o.id }))}>
                 <Thumb scene={withLook(scene, { bar: o.id })} theme={theme} image={image} />
                 {o.name}
               </button>
@@ -157,23 +164,25 @@ export const Settings = memo(function Settings({ scene, image, theme, edit, sele
           </div>
           {rangesOnBar ? <p className="hint">This bar uses the color ranges below.</p> : <SelectField label="In a warning" value={reading.warnBar} options={WARN_STYLES.map((w) => ({ value: w.id, label: w.name }))}
             onChange={(v) => edit((s) => withLook(s, { warnBar: v as WarnStyle }))} />}
-        </>}
+        </div>}
+        <div className="block" data-tour="lettering">
         <h3>Lettering</h3>
         <div className="fonts">
           {FONTS.map((o) => (
-            <button key={o.id} aria-pressed={has((r) => r.font === o.id)} onClick={() => !has((r) => r.font === o.id) && edit((s) => withLook(s, { font: o.id }))}>
+            <button data-pick={o.id} key={o.id} aria-pressed={has((r) => r.font === o.id)} onClick={() => !has((r) => r.font === o.id) && edit((s) => withLook(s, { font: o.id }))}>
               <span style={{ fontFamily: `"${o.id}"`, fontWeight: o.weight, fontSize: Math.round(20 / o.height) }} aria-hidden="true">128</span>
               {o.name}
             </button>
           ))}
         </div>
+        </div>
       </Section>}
 
-      <Section title={quad ? `${PLACES[selected]} reading` : custom ? 'Readings' : 'Reading'}>
+      <Section tour="reading" title={quad ? `${PLACES[selected]} reading` : custom ? 'Readings' : 'Reading'}>
         {custom && <>
           <div className="buttons" role="group" aria-label="Reading to edit">
             {custom.readings.map((r, i) => (
-              <button key={i} className="btn" aria-pressed={i === selected} onClick={() => onSelect(i)}>{getSource(r.source).name}</button>
+              <button key={i} className="btn" aria-pressed={i === selected} onClick={() => onSelect(i)}>{sourceOf(r).name}</button>
             ))}
             {custom.readings.length < MAX_READINGS && <button className="btn" onClick={() => {
               onSelect(custom.readings.length)
@@ -183,11 +192,15 @@ export const Settings = memo(function Settings({ scene, image, theme, edit, sele
           <p className="hint">The range and warnings below belong to the chosen reading. Up to {MAX_READINGS} fit on one face.</p>
         </>}
         <div>
-          <SelectField label="Show" value={reading.source} options={SOURCES.map((s) => ({ value: s.id, label: s.name }))}
-            onChange={(v) => change((r) => ({ ...defaultReading(v as SourceId), font: r.font, bar: r.bar, warnBar: r.warnBar, fixedNumber: r.fixedNumber }))} />
-          <SelectField label="Unit" value={unit.id}
+          <SelectField label="Show" value={reading.source} options={[...SOURCES, ...choices.map((c) => sourceOf({ source: c.id, custom: c }))].map((s) => ({ value: s.id, label: s.name }))}
+            onChange={(v) => change((r) => ({ ...defaultReading(v as SourceId, choices.find((c) => c.id === v)), font: r.font, bar: r.bar, warnBar: r.warnBar, fixedNumber: r.fixedNumber }))} />
+          {!isCustom(reading.source) && <SelectField label="Unit" value={unit.id}
             options={source.units.map((u) => ({ value: u.id, label: u.divideLabels ? 'rpm' : u.id === 'afr' ? 'AFR (gasoline)' : u.id === 'lambda' ? 'Lambda' : u.label }))}
-            onChange={(v) => change((r) => withUnit(r, v))} />
+            onChange={(v) => change((r) => withUnit(r, v))} />}
+        </div>
+        <div className="buttons">
+          {reading.custom && <button className="btn" onClick={() => onCustom(customs.find((c) => c.id === reading.source) ?? reading.custom)}>Change this reading</button>}
+          <button className="btn" onClick={() => onCustom()}>Make your own reading</button>
         </div>
         <div className="field">
           <label htmlFor="name">Name on the gauge</label>
@@ -201,7 +214,7 @@ export const Settings = memo(function Settings({ scene, image, theme, edit, sele
         </div>}
       </Section>
 
-      <Section title="Range" key={`range-${scene.kind}-${selected}`}>
+      <Section title="Range" tour="range" key={`range-${scene.kind}-${selected}`}>
         <div>
           <NumberField label="Lowest" value={reading.min} step={reading.step} onCommit={(v) => setRange({ min: v })} />
           <NumberField label="Highest" value={reading.max} step={reading.step} onCommit={(v) => setRange({ max: v })} />
@@ -211,7 +224,7 @@ export const Settings = memo(function Settings({ scene, image, theme, edit, sele
         </div>
       </Section>
 
-      <Section title="Warnings" key={`warn-${scene.kind}-${selected}`}>
+      <Section title="Warnings" tour="warnings" key={`warn-${scene.kind}-${selected}`}>
         <div>
           {(['warnLow', 'warnHigh'] as const).map((key) => {
             const name = key === 'warnLow' ? 'low' : 'high'
@@ -233,11 +246,11 @@ export const Settings = memo(function Settings({ scene, image, theme, edit, sele
         onChange={(bands, tag) => setReading({ bands }, tag)} onPatch={setReading} />
 
       <Section title="Look">
-        <div className="presets" role="group" aria-label="Color sets">
+        <div className="presets" data-tour="look" role="group" aria-label="Color sets">
           {PRESETS.map((p) => {
             const c = p.colors[theme]
             return (
-              <button key={p.id} aria-pressed={JSON.stringify(p.colors) === JSON.stringify(scene.colors)}
+              <button data-pick={p.id} key={p.id} aria-pressed={JSON.stringify(p.colors) === JSON.stringify(scene.colors)}
                 onClick={() => set({ colors: structuredClone(p.colors) })}>
                 <span className="swatch" style={{ background: c.face, borderColor: c.marks }}><i style={{ background: c.live }} /></span>
                 {p.name}
@@ -245,6 +258,7 @@ export const Settings = memo(function Settings({ scene, image, theme, edit, sele
             )
           })}
         </div>
+        <div className="block" data-tour="colors">
         <h3>{theme === 'day' ? 'Day colors' : 'Night colors'}</h3>
         <div className="colors">
           <ColorField label="Face" value={scene.colors[theme].face} onChange={(v) => setColor('face', v)} />
@@ -253,9 +267,10 @@ export const Settings = memo(function Settings({ scene, image, theme, edit, sele
           {(custom || (quad ? scene.quadStyles.some((s) => s !== 'analog') : style !== 'analog')) && <ColorField label={quad || custom ? 'Numbers' : 'Number'} value={scene.colors[theme].number} onChange={(v) => setColor('number', v)} />}
           <ColorField label="Warning" value={scene.colors[theme].warn} onChange={(v) => setColor('warn', v)} />
         </div>
+        </div>
       </Section>
 
-      <Section title="Face picture">
+      <Section title="Face picture" tour="picture">
         <div className="buttons">
           <FileButton onFile={addImage}>{scene.image ? 'Change picture' : 'Add a picture'}</FileButton>
           {scene.image && <button className="btn" onClick={() => set({ image: null })}>Remove</button>}
@@ -271,7 +286,7 @@ export const Settings = memo(function Settings({ scene, image, theme, edit, sele
         <p className="hint">The picture is cropped to a centered square and stays on this device.</p>
       </Section>
 
-      <Section title="Readability">
+      <Section title="Readability" tour="rest">
         {warnings.length ? <ul className="warnings">{warnings.map((w) => <li key={w}>{w}</li>)}</ul>
           : <p className="hint">No problems found in the day or night colors. Sunlight still needs checking on the real screen.</p>}
       </Section>

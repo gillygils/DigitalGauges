@@ -7,7 +7,7 @@ import { charWidth, fontSpec, type FontId } from './fonts.ts'
 import { SIZE, buildLayout } from './layout.ts'
 import { digitHeight, drawFace, drawStatics, newCanvas } from './render.ts'
 import { activeReadings, type Palette, type Scene, type Theme } from './scene.ts'
-import { getSource, getUnit, nameInText } from './sources.ts'
+import { sourceOf, getUnit, nameInText } from './sources.ts'
 
 /** Limits the gauge's own reader checks (firmware/gauge/face.h). */
 const MAX_BYTES = 0x140000
@@ -64,13 +64,13 @@ export function faceName(name: string): string {
 export function faceProblem(scene: Scene): string | null {
   const { live } = buildLayout(scene)
   const readings = activeReadings(scene)
-  const nameOf = (i: number) => getSource(readings[i].source).name
+  const nameOf = (i: number) => sourceOf(readings[i]).name
   if (!live.length) return 'This design shows no readings yet. Add a number, dial or bar.'
   if (live.length > MAX_PARTS) return `This design has ${live.length} moving parts, and the gauge can draw ${MAX_PARTS}. A warning word counts once for HIGH, once for LOW and once for NO DATA.`
   for (const p of live) {
     // A failed sensor must never pass for a real zero.
     if (!live.some((q) => q.reading === p.reading && (q.type === 'number' || q.type === 'nodata')))
-      return `If the ${nameInText(getSource(readings[p.reading].source))} sensor fails, this design would not say so. Add a number, or a warning word that shows NO DATA.`
+      return `If the ${nameInText(sourceOf(readings[p.reading]))} sensor fails, this design would not say so. Add a number, or a warning word that shows NO DATA.`
     if (p.type === 'number' && [...CHARS].reduce((w, ch) => w + charWidth(ch, p.size, p.font), 0) > MAX_PICTURE_WIDTH)
       return `The ${nameOf(p.reading)} number is too large for the gauge. Make it smaller.`
   }
@@ -201,8 +201,10 @@ export function exportFace(name: string, scene: Scene, image: CanvasImageSource 
     screen: { w: SIZE, h: SIZE },
     background: { day: 'bgDay', night: 'bgNight' },
     channels: Object.fromEntries(readings.map((r, i) => {
-      const unit = getUnit(getSource(r.source), r.unit)
-      return [channel(i), { source: r.source, scale: unit.scale, offset: unit.offset }]
+      const unit = getUnit(sourceOf(r), r.unit)
+      return [channel(i), { source: r.source, scale: unit.scale, offset: unit.offset,
+        // The gauge cannot know a range for made-up readings of this one.
+        ...(r.custom ? { demo: [r.min, r.max] } : {}) }]
     })),
     elements,
     assets,

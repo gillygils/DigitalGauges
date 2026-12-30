@@ -19,7 +19,7 @@ interface Props {
 export function ThisFace({ face, image, onRename, onCopy, onDelete, onKept, attempt }: Props) {
   const [deleting, setDeleting] = useState(false)
   return (
-    <Section title="This face">
+    <Section title="This face" tour="rest">
       <div className="field">
         <label htmlFor="face-name">Name</label>
         <input id="face-name" value={face.name} maxLength={MAX_NAME} autoComplete="off"

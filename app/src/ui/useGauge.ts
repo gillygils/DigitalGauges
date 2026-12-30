@@ -1,14 +1,36 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { openBluetooth } from '../link/bluetooth.ts'
-import { GaugeLink, LockedError, type GaugeInfo } from '../link/link.ts'
+import { GaugeLink, LockedError, gaugeName, type GaugeInfo } from '../link/link.ts'
 import { openUsb } from '../link/usb.ts'
 import { exportFace, faceName, faceProblem, olderGauge } from '../gauge/face.ts'
 import { onGauge, sentMark } from '../gauge/match.ts'
 import { decodeImage } from './decode.ts'
-import { readSent, writeSent } from './sent.ts'
+import { firstSetup, meet, readOwned, writeOwned, type Owned } from '../link/owned.ts'
+import { emptySetup, packSetup, setupReadings, unpackSetup, whereFrom, type CarSetup } from '../sensors/setup.ts'
+import { activeReadings } from '../gauge/scene.ts'
+import { sourceOf } from '../gauge/sources.ts'
+import { tooOldFor } from '../link/version.ts'
+import { demo } from '../demo/demo.ts'
 import type { Stored } from './store.ts'
 
 const LOST = 'The connection to the gauge was lost. Connect again to continue.'
+
+const KEY = 'gauge-studio.gauges'
+/** Before each gauge had its own sensor setup, all of them shared this one. */
+const OLD_SETUP = 'gauge-studio.setup'
+/** Takes it out, so that only the first gauge to connect gets it. */
+function takeOldSetup(): CarSetup | null {
+  try {
+    const text = localStorage.getItem(OLD_SETUP)
+    localStorage.removeItem(OLD_SETUP)
+    return text ? unpackSetup(text) : null
+  } catch {
+    return null
+  }
+}
+const load = (): Owned[] => {
+  try { return readOwned(localStorage.getItem(KEY)) } catch { return [] }
+}
 
 export type Way = 'bluetooth' | 'usb'
 export interface Note { text: string; bad: boolean }
@@ -22,7 +44,19 @@ export function useGauge() {
   const [locked, setLocked] = useState(false)
   /** The sensor setup on the gauge, as it sent it. */
   const [setupText, setSetupText] = useState<string | null>(null)
-  const [sent, setSent] = useState(readSent)
+  /** Every gauge the user has connected to, and which of them is connected now. */
+  const [owned, setOwned] = useState(load)
+  const [listSaved, setListSaved] = useState(true)
+  const [hereId, setHereId] = useState<string | null>(null)
+  /** Just connected for the first time, so it could use a name. */
+  const [met, setMet] = useState(false)
+  const here = info ? owned.find((g) => g.id === hereId) ?? null : null
+  const ownedNow = useRef(owned)
+  ownedNow.current = owned
+  useEffect(() => {
+    try { localStorage.setItem(KEY, writeOwned(owned)); setListSaved(true) } catch { setListSaved(false) }
+  }, [owned])
+  const change = (id: string | null, patch: (g: Owned) => Partial<Owned>) => setOwned((all) => all.map((g) => (g.id === id ? { ...g, ...patch(g) } : g)))
   /** The face being sent or shown. */
   const [moving, setMoving] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -49,12 +83,27 @@ export function useGauge() {
 
   /** What to know about the gauge once it answers. */
   const greet = async (l: GaugeLink, found: GaugeInfo) => {
-    setSetupText(await l.readSetup().catch(() => null))
+    const met = meet(ownedNow.current, found, l.key ?? 'usb')
+    ownedNow.current = met.list
+    setOwned(met.list)
+    setHereId(met.id)
+    setMet(met.isNew)
+    const text = await l.readSetup().catch(() => null)
+    setSetupText(text)
+    if (!met.list.find((g) => g.id === met.id)!.setup) change(met.id, () => ({ setup: firstSetup(text, takeOldSetup()) }))
     setInfo(found)
   }
 
-  const connect = (way: Way) => run('Connecting...', async () => {
-    const next = new GaugeLink(await (way === 'usb' ? openUsb() : openBluetooth()))
+  /** Connects to any gauge, or to the one with `key` without choosing again if it can. Lets go of the one before. */
+  const connect = (way: Way, key?: string) => run('Connecting...', async () => {
+    const old = link.current
+    if (old) {
+      link.current = null
+      setInfo(null)
+      setLocked(false)
+      await old.close().catch(() => {})
+    }
+    const next = new GaugeLink(await (way === 'usb' ? openUsb() : openBluetooth(key)))
     const watch = (text: string) => {
       link.current = next
       next.onClose = () => {
@@ -127,13 +176,16 @@ export function useGauge() {
   const showFace = async (d: Stored) => {
     setMoving(d.id)
     await act('', async (l, i, progress) => {
-      const there = onGauge(d, i, sent)
+      const there = onGauge(d, i, here?.sent ?? {})
       if (there.state === 'ready') {
         if (!there.showing) await l.show(there.slot)
+        change(hereId, () => ({ face: d.id }))
         return null
       }
       const problem = faceProblem(d.scene)
       if (problem) throw new Error(problem)
+      const old = tooOldFor(i, activeReadings(d.scene))
+      if (old) throw new Error(old)
       const older = olderGauge(d.scene, i.warnStyles)
       if (older === 'refuses') throw new Error('This face has more color ranges than the program on your gauge can take. Update the gauge program, or use fewer ranges.')
       // The gauge needs an empty place even to replace a face.
@@ -147,18 +199,45 @@ export function useGauge() {
         progress(share)
         if (share === 1) setNote({ text: 'Saving. The gauge goes dark for a few seconds.', bad: false })
       })
-      setSent((list) => writeSent(list, faceName(d.name), sentMark(d)))
-      return `"${d.name}" is on the gauge.${older === 'plain' ? ' Its program is older, so bars change color all at once. Update the gauge program to see them as in the app.' : ''}`
+      demo?.keep(faceName(d.name), { scene: d.scene, image })
+      change(hereId, (g) => ({ face: d.id, sent: { ...g.sent, [faceName(d.name)]: sentMark(d) } }))
+      const unset = activeReadings(d.scene).find((r) => r.custom && whereFrom(here?.setup ?? emptySetup(), r.source) === 'Nothing yet')
+      return `"${d.name}" is on the gauge.${unset ? ` It cannot read "${sourceOf(unset).name}" yet. Say where it comes from in this gauge's sensors.` : ''}${older === 'plain' ? ' Its program is older, so bars change color all at once. Update the gauge program to see them as in the app.' : ''}`
     })
     setMoving(null)
   }
 
-  const sendSetup = (text: string) => act('Sending the sensor setup...', async (l, _i, progress) => {
+  /** Names a gauge. The board keeps the name too when its firmware can. */
+  const rename = async (id: string, text: string) => {
+    const name = gaugeName(text)
+    if (!name) return
+    if (id !== hereId || !info) return change(id, () => ({ name }))
+    if (info.name === undefined) {
+      change(id, () => ({ name }))
+      return
+    }
+    await act('', async (l) => {
+      await l.rename(name)
+      change(id, () => ({ name }))
+      return null
+    })
+  }
+  /** Changes every gauge's sensors, here in the app. */
+  const setAllSetups = (make: (s: CarSetup) => CarSetup) => setOwned((all) => all.map((g) => (g.setup ? { ...g, setup: make(g.setup) } : g)))
+  const forget = (id: string) => setOwned((all) => all.filter((g) => g.id !== id))
+
+  const setSetup = (id: string, make: (s: CarSetup) => CarSetup) => change(id, (g) => ({ setup: make(g.setup ?? emptySetup()) }))
+  /** Puts the connected gauge's own setup on it. */
+  const sendSetup = () => act('Saving the sensors. The gauge goes dark for a moment.', async (l, i, progress) => {
+    const setup = here?.setup ?? emptySetup()
+    const old = tooOldFor(i, setupReadings(setup))
+    if (old) throw new Error(old)
+    const text = packSetup(setup)
     await l.sendSetup(text, progress)
     setSetupText(text)
-    return 'The gauge has your sensor setup.'
+    return `Saved the sensors on "${here?.name}".`
   })
 
-  return { sent, moving, setupText, showFace, sendSetup, info, locked, unlock, busy, progress, note, setNote, connect, disconnect, act }
+  return { listSaved, setSetup, setAllSetups, met, greeted: () => setMet(false), owned, here, sent: here?.sent ?? {}, rename, forget, moving, setupText, showFace, sendSetup, info, locked, unlock, busy, progress, note, setNote, connect, disconnect, act }
 }
 export type Gauge = ReturnType<typeof useGauge>

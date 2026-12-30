@@ -9,7 +9,7 @@ import type { SourceId } from '../src/gauge/sources.ts'
 const one = (source: SourceId, preset: string): Sensor => withPreset(addSensor(emptySetup(), source).sensors[0], preset)
 const shown = (s: Sensor, volts: number) => toShown(s, readingAt(s, volts)!)
 const near = (a: number, b: number, by: number) => assert.ok(Math.abs(a - b) <= by, `${a} is not near ${b}`)
-const all = (): CarSetup => ({ ...SENSOR_SOURCES.reduce(addSensor, emptySetup()), car: 'obd' })
+const all = (): CarSetup => ({ ...SENSOR_SOURCES.reduce((s, id) => addSensor(s, id), emptySetup()), car: 'obd' })
 
 test('ready-made sensors read what their makers publish', () => {
   near(shown(one('boost', 'aem-50psia'), 0.5), -14.7, 0.01)
@@ -63,7 +63,7 @@ test('points must be usable by the gauge', () => {
 
 test('sensors get their own inputs, and only the battery gets the battery input', () => {
   const s = all()
-  assert.equal(new Set(s.sensors.map((x) => x.input)).size, 5)
+  assert.equal(new Set(s.sensors.map((x) => x.input)).size, SENSOR_SOURCES.length)
   assert.equal(s.sensors.find((x) => x.source === 'battery')!.divider, 5.7)
   assert.ok(!freeInputs(emptySetup(), 'boost').some((i) => i === 4 || i === 5))
   assert.deepEqual(freeInputs(emptySetup(), 'battery'), [4])

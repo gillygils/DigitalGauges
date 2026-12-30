@@ -3,7 +3,7 @@ import { FONTS, type FontId } from '../gauge/fonts.ts'
 import { LIMITS, MAX_ITEMS, MAX_SWEEP, MIN_SWEEP, type Item, type ItemType, type Words } from '../gauge/items.ts'
 import { C } from '../gauge/layout.ts'
 import { BARS, WARN_STYLES, editReading, type Custom, type Palette, type Theme, type WarnStyle } from '../gauge/scene.ts'
-import { getSource, nameInText } from '../gauge/sources.ts'
+import { sourceOf, nameInText } from '../gauge/sources.ts'
 import { ColorField, LimitedField, Section, SelectField, Switch } from './fields.tsx'
 import { NumberColor } from './NumberColor.tsx'
 import { editItem, pickItem, type PickPart } from './PartEditor.tsx'
@@ -48,7 +48,7 @@ export function PartPanel({ face, part, onPart, edit, selected, theme, colors }:
 
   return (
     <>
-      <Section title="Part">
+      <Section title="Part" tour="rest">
         {face.items.length > 0 && <SelectField label="Selected" value={String(part?.id ?? '')}
           options={[{ value: '', label: 'None' }, ...itemNames(face).map((n) => ({ value: String(n.id), label: n.name }))]}
           onChange={(v) => pickItem(onPart, face, v ? Number(v) : null)} />}
@@ -67,7 +67,7 @@ export function PartPanel({ face, part, onPart, edit, selected, theme, colors }:
         <div className="buttons">
           {ADD.map((a) => <button key={a.type} className="btn" disabled={full} onClick={() => grow((f) => addItem(f, a.type, selected, lettering()))}>{a.label}</button>)}
         </div>
-        <p className="hint">{full ? `A face can have up to ${MAX_ITEMS} parts.` : `New parts show ${nameInText(getSource(face.readings[selected].source))}. Choose another reading under Readings first to change that.`}</p>
+        <p className="hint">{full ? `A face can have up to ${MAX_ITEMS} parts.` : `New parts show ${nameInText(sourceOf(face.readings[selected]))}. Choose another reading under Readings first to change that.`}</p>
       </Section>
     </>
   )
@@ -87,7 +87,7 @@ function PartFields({ it, face, edit, onPart, theme, colors }: { it: Item; face:
   return (
     <div>
       {shows && face.readings.length > 1 && <SelectField label="Reading" value={String(it.reading)}
-        options={face.readings.map((r, i) => ({ value: String(i), label: getSource(r.source).name }))}
+        options={face.readings.map((r, i) => ({ value: String(i), label: sourceOf(r).name }))}
         onChange={(v) => { set({ reading: Number(v) }); onPart(it.id, Number(v)) }} />}
 
       {it.type === 'words' && <>

@@ -117,6 +117,16 @@ await status('Saved to the gauge')
 assert.equal(await page.inputValue('#can-mode'), 'obd')
 assert.equal(await page.getByLabel('Message ID').inputValue(), '1F0')
 await page.waitForTimeout(600)
+
+// A reading made up in the app keeps its name and its place, and shows its value
+await page.evaluate(() => {
+  const custom = { id: 'x_trans1', name: 'Trans temp', unit: '°F', min: 100, max: 300, decimals: 0 }
+  setup.inputs.push({ chip: 2, pin: 0, source: 'x_trans1', divider: 1.666667, points: [[0.5, 100], [4.5, 300]], minVolts: 0.2, maxVolts: 4.8, app: { custom } })
+})
+await page.locator('#car-panel .save').first().click()
+await status('Saved to the gauge')
+await page.locator('#values tr', { hasText: 'Trans temp' }).locator('td', { hasText: '187 °F' }).waitFor()
+assert.equal(await page.evaluate(() => setup.inputs.at(-1).app.custom.name), 'Trans temp')
 if (process.argv[3]) await page.screenshot({ path: process.argv[3].replace('.png', '-car.png'), fullPage: true })
 
 // A name
