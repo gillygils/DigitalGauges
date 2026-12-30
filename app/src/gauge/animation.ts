@@ -92,9 +92,10 @@ export const isThere = (s: Show | undefined, v: number | null, on: boolean): boo
   return v !== null && v >= (s.from ?? -Infinity) - gap && v <= (s.to ?? Infinity) + gap
 }
 
-/** The upper stage starts a gap above the end of the lower one, as the firmware asks. */
+/** The upper stage starts a gap above the end of the lower one, as the firmware asks, and a hair
+ * higher. Both ends count, so without the hair two stages would show at exactly a start. */
 export const stageShow = (starts: number[], gap: number, first: number, last = first): Show => ({
-  ...(first > 0 ? { from: Number((starts[first - 1] + gap).toFixed(4)) } : {}), ...(last < starts.length ? { to: starts[last] } : {}), gap,
+  ...(first > 0 ? { from: Number((starts[first - 1] + gap + 0.001).toFixed(4)) } : {}), ...(last < starts.length ? { to: starts[last] } : {}), gap,
 })
 
 /** Why these starts cannot work, or null. */

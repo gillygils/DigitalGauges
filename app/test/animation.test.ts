@@ -11,7 +11,7 @@ test('one stage hands over to the next without both or neither, up and down', ()
   const starts = [100, 130], gap = 2
   const shows = [0, 1, 2].map((i) => stageShow(starts, gap, i))
   let on = [false, false, false]
-  const path = [...Array.from({ length: 1000 }, (_, i) => 60.03 + i / 10), ...Array.from({ length: 1000 }, (_, i) => 159.97 - i / 10), 101, 100.5, 102.5, 100.1, 131, 129]
+  const path = [...Array.from({ length: 1000 }, (_, i) => 60 + i / 10), ...Array.from({ length: 1000 }, (_, i) => 160 - i / 10), 101, 100, 102, 100, 100.5, 102.5, 130, 132, 130, 100, 100.1, 131, 129]
   for (const v of path) {
     on = shows.map((s, i) => isThere(s, v, on[i]))
     assert.equal(on.filter(Boolean).length, 1, `at ${v}: ${on}`)
