@@ -119,6 +119,13 @@ assert.equal(await page.getByLabel('Message ID').inputValue(), '1F0')
 await page.waitForTimeout(600)
 if (process.argv[3]) await page.screenshot({ path: process.argv[3].replace('.png', '-car.png'), fullPage: true })
 
+// A name
+await page.click('#tab-faces')
+await page.fill('#name', 'Left pod')
+await page.click('#rename')
+await status('Renamed')
+assert.equal(await page.inputValue('#name'), 'Left pod')
+
 // Screen tuning
 await page.click('#tab-screen')
 await page.waitForFunction(() => document.getElementById('mhz').value === '16' && document.getElementById('edge').value === '1' && !document.getElementById('gauge').inert)
@@ -173,13 +180,14 @@ airGauge.kill()
 
 // Bluetooth: locked until the code is sent, and faces arrive packed in small pieces
 const ble = spawn(process.argv[2], ['locked'])
-let heard = ''
+let heard = '', lastLine = ''
 ble.stdout.on('data', (d) => { heard += d })
 const hear = async (text) => {
   for (let i = 0; !heard.includes(text); i++) {
     assert.ok(i < 500, `expected ${text}, got ${heard.slice(-200)}`)
     await new Promise((done) => setTimeout(done, 10))
   }
+  lastLine = heard.slice(0, heard.indexOf(text))
   heard = heard.slice(heard.indexOf(text) + text.length)
 }
 const write = (b) => ble.stdin.write(b)
@@ -189,13 +197,27 @@ write('@CODE 12345\n')
 await hear('@ERROR that is not the code')  // it was not shown yet
 write('@HELLO\n')
 await hear('@LOCKED')
-write('@SEND 5000 0\n@DELETE 0\n@CODE 999999\n')
+write('@SEND 5000 0\n@DELETE 0\n@NAME Mine\n@CODE 999999\n')
 await hear('@ERROR that is not the code')
 assert.ok(!heard.includes('@READY') && !heard.includes('@DONE'))
 write('@CODE 012345\n')
 await hear('@UNLOCKED')
 write('@HELLO\n')
 await hear('"deflate":true')
+for (const good of ['Boost', '  Left pod ', 'Say "hi" \\', 'Öldruck ⛽', 'x'.repeat(24)]) {
+  write(`@NAME ${good}\n@HELLO\n`)
+  await hear('@DONE')
+  await hear('@GAUGE ')
+  await hear('\n')
+  const line = lastLine
+  assert.equal(JSON.parse(line).name, good.trim())
+  assert.equal(JSON.parse(line).id, 'A1B2C3D4E5F6')
+}
+for (const bad of ['', '   ', 'x'.repeat(25), 'é'.repeat(13), 'tab\there', Buffer.from([0xff, 0x41]), Buffer.from([0xc0, 0x80]),
+  Buffer.from([0xe2, 0x9b]), Buffer.from([0xc2, 0x85]), Buffer.from([0xed, 0xa0, 0x80])]) {
+  write(Buffer.concat([Buffer.from('@NAME '), Buffer.from(bad), Buffer.from('\n')]))
+  await hear('@ERROR a name needs')
+}
 
 async function sendPacked(packed, unpackedSize) {
   write(`@SENDZ ${packed.length} ${crc32(packed).toString(16)} ${unpackedSize}\n`)

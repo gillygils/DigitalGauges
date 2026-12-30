@@ -63,8 +63,39 @@ The gauge reads format 1 as drafted in [app/PLAN.md](../app/PLAN.md), JSON inclu
     color ranges, such as rich, good and lean AFR. Values between zones keep the bar's normal color.
   Numbers and needles always take the color of the first zone their reading is in, at once. `@GAUGE` lists what the gauge knows in
   `warnStyles`.
-- **Limits:** 1.25 MB a file, 8 channels, 20 moving parts, 8 zones a part, 16 characters a font. Fonts need all
+- **Limits:** 1.25 MB a file, 8 channels, 24 moving parts, 8 zones a part, 16 characters a font. Fonts need all
   ten digits and `-`.
+
+### Animated faces
+
+Added in firmware 1.3.0. `@GAUGE` lists `parts`, `sources` and `extras`, so check those before sending such a face. An older
+gauge refuses it.
+
+- **`i4` pictures:** 4 bits a pixel, left pixel in the high half, each row rounded up to a whole byte. `"colors": { "day": [...],
+  "night": [...] }` has 1 to 16 colors, `null` for clear (in `day`), and `night` is optional. `"frames"` (up to 64) are stacked
+  below each other, and `h` is the height of one.
+- **`show`** on any part: `{ "from", "to", "gap" }`. It is there while the reading is in the range, and once there it stays until
+  the reading is `gap` outside. Leave out `from` or `to` for no limit. With no data it is not there. To hand over from one part to
+  another without both or neither, use the same `gap`, and start the upper one `gap` above the end of the lower one: `to` 4 and
+  `from` 4.5 with `gap` 0.5.
+- **`backgrounds`** at the top level: `[{ "channel", "image", "show" }]`, up to 4. The first that is there replaces the usual
+  background. The picture is a 480x480 `i4` with no clear color.
+- **`sprite`:** `channel`, `image`, `x`, `y` (top left), `scale` 1, 2 or 4, and `fps` up to 30. Instead of `fps`,
+  `"frameBy": { "from", "to" }` picks the frame by the reading, for things like melting. `"travel": { "x", "y", "seconds" }` moves it
+  there from `x`, `y`, over and over.
+- **`fill`:** a liquid across the screen. `min`, `max`, `top`, `bottom` (heights at `max` and `min`), `wave` (0 to 20 pixels), `color`,
+  `zones`, and `bubbles` (how many, up to 24). The rear wave and bubbles take their colors from it. One a face.
+- **`particles`:** `motion` is `"fall"` (snow) or `"burst"` (sparks, from `cx`, `cy`), with `count` up to 24 and `color`. At most 3
+  groups a face, counting a fill's bubbles.
+- **`flash`** on an alert, sprite or other part: times a second, at most 2. Numbers, needles and bars ignore it.
+- **`outline`:** `{ "font" or "image", "pad", "color" }` on a number, alert or nodata. Its picture has the same shapes drawn thicker,
+  and is `pad` larger on every side. In an outline font each digit is `2 * pad` wider.
+- A channel still needs a `nodata`, or a `number` without `show`.
+
+A large sprite or background changes over a few frames, a strip at a time, so the number stays quick. Parts are drawn in list
+order. `tools/make_animated_test.mjs` builds two working examples, `faces/test_coolant.dgf` and `faces/test_fuel.dgf`.
+
+**Not measured on the hardware:** how a full-screen sprite affects the frame rate.
 
 A part with an empty or missing `zones` list always keeps its own color. That is how a number, needle or bar is given a
 fixed color.
@@ -95,6 +126,7 @@ the same as the app's preview.
 | AFR (`lambda`) | A wideband gauge's 0-5 V output | Only if the car has a wideband sensor and reports it |
 | Speed, RPM, coolant, battery | Battery through its own divider | Yes, if the car offers it |
 | Fuel pressure | 0-5 V sensor | Few cars |
+| Fuel level (`fuel_level`, percent) | 0-5 V sensor | Many cars. Smoothed over about 10 seconds |
 | Oil pressure | 0-5 V sensor | No standard reading. It may be in the car's own messages |
 
 - A sensor wins over the car's own messages, which win over OBD2.
@@ -171,7 +203,13 @@ sketch is too big, set Tools > Partition Scheme to **Custom**. The gauge's own `
 - Nobody can connect while the car is moving, if the gauge has a speed reading, so a stranger cannot cover the face.
 - **The radio link itself is not encrypted.** Someone nearby with the right equipment could listen in while a face is sent.
 
+- **Names:** `@NAME` sets what phones see in the Bluetooth list. The gauge starts using it once nobody is connected, so
+  renaming never cuts anyone off. Without one it is `Gauge-XXXX`. `id` in `@GAUGE` comes from the chip and never changes.
+- A gauge with no faces stays findable until it has one, instead of stopping after 3 minutes. The code is still needed.
+
 ### Wi-Fi
+
+The network name does not follow the gauge's name, so phones that already know the network keep working.
 
 1. Join the network `Gauge-XXXX` with the password from the Wireless tab. Each gauge makes its own random one.
 2. Open `http://192.168.4.1`. The gauge serves its own copy of `gauge_tool.html`, so phones need no app.
@@ -196,7 +234,7 @@ Lines of text ending in a newline, at 921600 baud over USB. The gauge's messages
 
 | To the gauge | Answer |
 | --- | --- |
-| `@HELLO` | `@GAUGE {...}` with `version`, `link`, `format`, `screen`, `maxBytes`, `slots`, `current`, `night`, `demo`, `deflate`, `warnStyles`, `faces` |
+| `@HELLO` | `@GAUGE {...}` with `id`, `name`, `version`, `link`, `format`, `screen`, `maxBytes`, `slots`, `current`, `night`, `demo`, `deflate`, `warnStyles`, `faces` |
 | `@SEND <bytes> <crc32 in hex>` | `@READY <block size>`, then see below |
 | `@SENDZ <packed bytes> <crc32 of packed, in hex> <unpacked bytes>` | Like `@SEND`, for a face packed with raw deflate |
 | `@CODE <digits>`, for Bluetooth | `@UNLOCKED` |
@@ -206,11 +244,12 @@ Lines of text ending in a newline, at 921600 baud over USB. The gauge's messages
 | `@SETUP <bytes> <crc32 in hex>` | Like `@SEND`, for a car setup. Ends with `@SAVED 0` |
 | `@LIVE 1`, repeat at least every 5 seconds | `@LIVE {...}` about 6 times a second |
 | `@WATCH 1`, repeat at least every 5 seconds | `@MSG` and `@PID` lines as they change |
+| `@NAME <text>`, 1 to 24 bytes of UTF-8 | `@DONE`. Kept after a restart or a new program |
 | `@DEMO 0` or `1`, made-up readings until a restart | `@DONE` |
 | `@GETSCREEN` | `@SCREEN {...}` with `edge`, `mhz`, `drive` |
 | `@SETSCREEN <edge 0 or 1> <MHz 8 to 18> <drive 0 to 3>` | `@DONE`. Kept after a restart |
 | `@PATTERN 1`, repeat at least every 5 seconds | Nothing. Shows the test ramps |
-| `@GETRADIO` (USB only) | `@RADIO {...}` with `mode`, `running`, `failed`, `name`, `password`, `address`, `phones` |
+| `@GETRADIO` (USB only) | `@RADIO {...}` with `mode`, `running`, `failed`, `network`, `password`, `address`, `phones` |
 | `@SETRADIO off`, `wifi` or `bluetooth`, and `@NEWPASSWORD` (USB only) | `@DONE`. The change takes a few seconds |
 | `@LOST 0` or `1`, pretends the sensors are gone | `@DONE` |
 
@@ -219,7 +258,7 @@ for `@OK <block>` before sending the next, or send the same block again after `@
 again after 3 seconds of silence. After the last block it answers `@SAVING`, then `@SAVED <slot>`.
 
 `@LIVE` has `demo`, `values` and `from` (in the order speed, rpm, coolant_temp, boost, lambda, fuel_pressure, oil_pressure,
-battery), `volts` at each of the 12 ADC pins before the divider is undone, and `can` with `state`, `kbps`, `frames` and
+battery, fuel_level), `volts` at each of the 12 ADC pins before the divider is undone, and `can` with `state`, `kbps`, `frames` and
 `pids`, the OBD2 readings the car offers. `null` means no data. `from` is `demo`, `sensor`, `can`, `obd` or empty.
 
 `@MSG <id in hex> <s or l> <data in hex> <count>` is a message from the car, with a short or long id.

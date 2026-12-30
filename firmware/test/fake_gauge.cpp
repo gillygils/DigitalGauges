@@ -18,8 +18,8 @@ struct Host : LinkHost {
   bool isNight = false;
   void send(const char *t) override { printf("%s\n", t); }
   void describe() override {
-    printf("@GAUGE {\"version\":\"%s\",\"link\":6,\"deflate\":true,\"warnStyles\":[\"whole\",\"past\",\"fade\",\"bands\"],\"format\":1,\"screen\":[480,480],\"maxBytes\":%u,\"slots\":8,\"current\":%d,\"night\":%s,\"faces\":[",
-           FIRMWARE_VERSION, MAX_FACE_BYTES, current, isNight ? "true" : "false");
+    printf("@GAUGE {\"id\":\"A1B2C3D4E5F6\",\"name\":\"%s\",\"version\":\"%s\",\"link\":6,\"deflate\":true,\"warnStyles\":[\"whole\",\"past\",\"fade\",\"bands\"],\"parts\":[\"needle\",\"arc\",\"number\",\"alert\",\"nodata\",\"sprite\",\"fill\",\"particles\"],\"sources\":[\"speed\",\"rpm\",\"coolant_temp\",\"boost\",\"lambda\",\"fuel_pressure\",\"oil_pressure\",\"battery\",\"fuel_level\"],\"extras\":[\"i4\",\"show\",\"backgrounds\",\"flash\",\"outline\"],\"format\":1,\"screen\":[480,480],\"maxBytes\":%u,\"slots\":8,\"current\":%d,\"night\":%s,\"faces\":[",
+           escaped(name).c_str(), FIRMWARE_VERSION, MAX_FACE_BYTES, current, isNight ? "true" : "false");
     const char *comma = "";
     for (auto &f : faces) {
       printf("%s{\"slot\":%d,\"name\":\"%s\"}", comma, f.first, f.second.c_str());
@@ -47,7 +47,7 @@ struct Host : LinkHost {
   void watch(bool on) override { isWatching = on; }
   void report() {
     if (isLive)
-      printf("@LIVE {\"demo\":false,\"values\":[88,1726,90,null,1,null,null,14.1],\"from\":[\"obd\",\"obd\",\"obd\",\"\",\"sensor\",\"\",\"\",\"obd\"],"
+      printf("@LIVE {\"demo\":false,\"values\":[88,1726,90,null,1,null,null,14.1,62],\"from\":[\"obd\",\"obd\",\"obd\",\"\",\"sensor\",\"\",\"\",\"obd\",\"obd\"],"
              "\"volts\":[0.6,1.41,0.5,0.5,null,null,null,null,null,null,null,null],"
              "\"can\":{\"state\":\"connected\",\"kbps\":500,\"frames\":1234,\"pids\":[5,12,13,51,66,99]}}\n");
     if (isWatching) printf("@MSG 1F0 s 0102FF3810270708 55\n@MSG 3E9 s 00112233 7\n@PID 0C 1AF8\n@PID 05 82\n@PID 63 0190\n");
@@ -79,6 +79,19 @@ struct Host : LinkHost {
   }
   void lost(bool) override { done(true); }
   void demo(bool) override { done(true); }
+  std::string name = "Gauge-1A2B";
+  static std::string escaped(const std::string &s) {
+    std::string out;
+    for (char c : s) {
+      if (c == '"' || c == '\\') out += '\\';
+      out += c;
+    }
+    return out;
+  }
+  void rename(const char *n) override {
+    name = n;
+    done(true);
+  }
   int tuned[3] = {1, 16, 2};
   void sendScreen() override { printf("@SCREEN {\"edge\":%d,\"mhz\":%d,\"drive\":%d}\n", tuned[0], tuned[1], tuned[2]); }
   void screen(int e, int m, int d) override {
@@ -91,7 +104,7 @@ struct Host : LinkHost {
   std::string mode = "off";
   bool isLocked = false, shown = false;
   void sendRadio() override {
-    printf("@RADIO {\"mode\":\"%s\",\"running\":%s,\"failed\":false,\"name\":\"Gauge-1A2B\",\"password\":\"k7mq2wxe9t\",\"address\":\"http://192.168.4.1\",\"phones\":0}\n",
+    printf("@RADIO {\"mode\":\"%s\",\"running\":%s,\"failed\":false,\"network\":\"Gauge-1A2B\",\"password\":\"k7mq2wxe9t\",\"address\":\"http://192.168.4.1\",\"phones\":0}\n",
            mode.c_str(), mode == "off" ? "false" : "true");
   }
   void radio(const char *m) override {

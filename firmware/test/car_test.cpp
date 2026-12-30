@@ -11,7 +11,7 @@ static bool near(float a, float b, float by = 0.01f) { return fabsf(a - b) <= by
 struct FakeCar : CanPort {
   int rate = 500;         // 0 means nothing is connected
   bool extended = false, chatty = true, answers = true, odd = false;
-  std::vector<uint8_t> pids = {0x05, 0x0A, 0x0B, 0x0C, 0x0D, 0x20, 0x24, 0x33, 0x40, 0x42};
+  std::vector<uint8_t> pids = {0x05, 0x0A, 0x0B, 0x0C, 0x0D, 0x20, 0x24, 0x2F, 0x33, 0x40, 0x42};
   int now = 0, listening = 0, startedAt = 0;
   bool on = false;
   uint32_t sent = 0, sentWrongRate = 0, errs = 0;
@@ -60,6 +60,7 @@ struct FakeCar : CanPort {
     else if (pid == 0x0C) reply(engine, pid, {0x1A, 0xF8});
     else if (pid == 0x0D) reply(engine, pid, {88});
     else if (pid == 0x24) reply(engine, pid, {0x66, 0x66, 0x80, 0});
+    else if (pid == 0x2F) reply(engine, pid, {153});
     else if (pid == 0x33) reply(engine, pid, {90});
     else if (pid == 0x42) reply(engine, pid, {0x37, 0x14});
     return true;
@@ -109,7 +110,7 @@ static void connects(int rate, bool extended, bool chatty) {
   fake.chatty = chatty;
   static Car car(fake);
   car.configure(parse(R"({"version":1,"can":{"mode":"obd"}})"), 0);
-  car.want(0xFF);
+  car.want(0x1FF);
   run(fake, car, 6000);
   printf("  %d kbit/s, %s ids, %s: %s\n", rate, extended ? "long" : "short", chatty ? "busy" : "silent", CAR_STATE_NAMES[car.status()]);
   CHECK(car.status() == CAR_CONNECTED);
@@ -122,6 +123,7 @@ static void connects(int rate, bool extended, bool chatty) {
   CHECK(near(get(car, fake, "lambda"), 0.8f));
   CHECK(near(get(car, fake, "fuel_pressure"), 300));
   CHECK(near(get(car, fake, "battery"), 14.1f));
+  CHECK(near(get(car, fake, "fuel_level"), 60));
   CHECK(isnan(get(car, fake, "oil_pressure")));  // no standard reading exists
   // Losing the car must clear the values, not freeze them, and it must come back.
   fake.answers = false;
