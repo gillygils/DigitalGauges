@@ -2,7 +2,8 @@
 // messages the car sends by itself. Uses no ESP32 code, so it can be tested on a PC.
 //
 // It never sends anything until it knows the bus is safe to talk on:
-//   1. Listen silently at 500 and 250 kbit/s for the car's own messages.
+//   1. Listen silently for the car's own messages, at 500 and 250 kbit/s, or at every
+//      common speed in listen mode.
 //   2. If there is traffic it cannot understand, stay silent.
 //   3. Otherwise ask the engine computer which readings it has. This is the
 //      standard OBD2 way to connect, and only ever asks to read (service 01).
@@ -42,6 +43,7 @@ class Car {
   void configure(const Setup &s, uint32_t now) {
     port.stop();
     mode = s.canMode;
+    fixedRate = s.canKbps;
     signalCount = s.signalCount;
     memcpy(signals, s.signals, sizeof signals);
     for (Stamped &v : obd) v = {NAN, 0, 0};
@@ -146,6 +148,7 @@ class Car {
   CarState state = CAR_OFF;
   Phase phase = WAIT;
   bool working = false, canAsk = false, watching = false, rateKnown = false, strange = false;
+  int fixedRate = 0, listenStep = 0;
   int rate = 0, attempt = 0, tries = 0, misses = 0;
   uint32_t since = 0, askedAt = 0, total = 0, wanted = 0, turn = 0;
 
@@ -170,7 +173,8 @@ class Car {
   void search(uint32_t now) {
     if (state != CAR_NO_ANSWER && state != CAR_FAULT && state != CAR_UNKNOWN_BUS) state = CAR_SEARCHING;
     strange = rateKnown = canAsk = false;
-    begin(500, true, HEAR, now);
+    listenStep = 0;
+    begin(fixedRate ? fixedRate : CAN_SPEEDS[0], true, HEAR, now);
   }
 
   bool begin(int kbps, bool listenOnly, Phase next, uint32_t now) {
@@ -194,13 +198,20 @@ class Car {
       }
       rateKnown = true;
       attempt = rate == 500 ? 0 : 2;
+      if (rate != 500 && rate != 250) {
+        // Not a speed OBD2 uses, so do not send there.
+        phase = ONLY_LISTEN;
+        state = CAR_LISTENING;
+        return;
+      }
       startProbe(now);
       return;
     }
     if (now - since < 700) return;
     if (port.errors() > 5) strange = true;
-    if (rate == 500) {
-      begin(250, true, HEAR, now);
+    int speeds = fixedRate ? 1 : mode == CAN_LISTEN ? CAN_SPEED_COUNT : 2;
+    if (++listenStep < speeds) {
+      begin(CAN_SPEEDS[listenStep], true, HEAR, now);
       return;
     }
     if (strange || mode == CAN_LISTEN) {
@@ -217,6 +228,11 @@ class Car {
 
   // Attempts: 500 kbit/s with short ids, then long ids, then the same at 250.
   void startProbe(uint32_t now) {
+    if (fixedRate && !rateKnown) {
+      rateKnown = true;
+      rate = fixedRate;
+      attempt = rate == 500 ? 0 : rate == 250 ? 2 : 4;
+    }
     if (attempt >= 4 || (rateKnown && attempt / 2 != (rate == 500 ? 0 : 1))) {
       port.stop();
       state = CAR_NO_ANSWER;
@@ -384,7 +400,8 @@ class Car {
   static float pick(const CanSignal &s, const CanFrame &f) {
     uint32_t v = 0;
     for (int i = 0; i < s.bytes; i++) v = v << 8 | f.data[s.little ? s.byte + s.bytes - 1 - i : s.byte + i];
-    int spare = 32 - 8 * s.bytes;
+    int spare = 32 - s.bits;
+    v = v >> s.shift << spare >> spare;
     double raw = s.isSigned ? (double)((int32_t)(v << spare) >> spare) : (double)v;
     return (float)(raw * s.scale + s.offset);
   }

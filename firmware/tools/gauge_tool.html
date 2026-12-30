@@ -91,6 +91,12 @@
       <option value="listen">Listen only, never send</option>
       <option value="obd">Ask the car for standard readings (OBD2)</option>
     </select></label>
+    <label>Network speed
+    <select id="can-kbps">
+      <option value="0">Find it</option><option value="500">500 kbit/s</option><option value="250">250 kbit/s</option>
+      <option value="125">125 kbit/s</option><option value="100">100 kbit/s</option><option value="1000">1000 kbit/s</option>
+      <option value="83">83.3 kbit/s</option><option value="50">50 kbit/s</option><option value="33">33.3 kbit/s</option>
+    </select></label>
     <button class="main save">Save to the gauge</button></p>
   <p id="can-state"></p>
   <h2>Readings now</h2>
@@ -519,7 +525,9 @@ function signalCard(s) {
   return make('div', { className: 'card' },
     make('div', { className: 'row' }, labeled('Reading', picker(known().map((x) => [x.id, x.name]), src.id, (v) => { setSource(s, v) })),
       labeled('Message ID', id), labeled('First byte (0-7)', numberBox(s.byte, (v) => { s.byte = v }, { min: 0, max: 7 })),
-      labeled('Bytes', numberBox(s.bytes, (v) => { s.bytes = v }, { min: 1, max: 4 }))),
+      labeled('Bytes', numberBox(s.bytes, (v) => { s.bytes = v; delete s.bits }, { min: 1, max: 4 })),
+      labeled('Skip low bits', numberBox(s.shift ?? 0, (v) => { s.shift = v }, { min: 0, max: 31 })),
+      labeled('Bits to use', numberBox(s.bits ?? 8 * s.bytes - (s.shift ?? 0), (v) => { s.bits = v }, { min: 1, max: 32 }))),
     make('div', { className: 'row' }, labeled(`Scale, to ${base}`, numberBox(s.scale, (v) => { s.scale = v })),
       labeled('Offset', numberBox(s.offset, (v) => { s.offset = v }))),
     tick('extended', 'Long (29-bit) ID'), tick('little', 'Low byte first'), tick('signed', 'Can be negative'), make('p', {}, remove))
@@ -529,6 +537,7 @@ function drawSetup() {
   $('inputs').replaceChildren(...setup.inputs.map(inputCard))
   $('signals').replaceChildren(...setup.can.signals.map(signalCard))
   $('can-mode').value = setup.can.mode
+  $('can-kbps').value = setup.can.kbps ?? 0
   $('add-afr').disabled = setup.inputs.some((i) => i.source === 'lambda')
   $('add-boost').disabled = setup.inputs.some((i) => i.source === 'boost')
 }
@@ -610,6 +619,7 @@ for (const name of ['faces', 'sensors', 'car', 'screen', 'wifi']) $('tab-' + nam
 }
 for (const b of document.querySelectorAll('.save')) b.onclick = saveSetup
 $('can-mode').onchange = (e) => { setup.can.mode = e.target.value }
+$('can-kbps').onchange = (e) => { setup.can.kbps = Number(e.target.value) }
 // 0-5 V for 10-20 AFR matched the owner's gauge within 0.2 AFR in the car. The top limit leaves
 // room for resistor error, so a full 20 AFR is not taken for a fault. A loose wire reads 0 V.
 $('add-afr').onclick = () => {

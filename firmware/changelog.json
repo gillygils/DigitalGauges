@@ -1,5 +1,13 @@
 [
   {
+    "version": "1.6.0",
+    "date": "2026-12-30",
+    "notes": [
+      "Listening on the car's own network finds more speeds, so it works on more networks than the OBD2 one.",
+      "A value from the car's messages can be a few bits, not only whole bytes. Many cars pack fuel level that way."
+    ]
+  },
+  {
     "version": "1.5.0",
     "date": "2026-12-30",
     "notes": [

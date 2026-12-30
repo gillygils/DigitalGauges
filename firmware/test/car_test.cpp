@@ -168,6 +168,40 @@ int main() {
     run(fake, car, 1500);
     CHECK(isnan(get(car, fake, "oil_pressure")));
   }
+  for (int rate : CAN_SPEEDS) {  // listening finds every common speed, and still never sends
+    static FakeCar fake;
+    fake = FakeCar();
+    fake.rate = rate;
+    static Car car(fake);
+    car.configure(parse(R"({"version":1,"can":{"mode":"listen","signals":[
+      {"source":"fuel_level","id":496,"byte":3,"bytes":1,"shift":3,"bits":4,"scale":10}]}})"), 0);
+    run(fake, car, 8000);
+    CHECK(car.status() == CAR_LISTENING && car.kbps() == rate && fake.sent == 0);
+    CHECK(near(get(car, fake, "fuel_level"), 70));  // 0x38 is 0 0111 000
+    car.configure(parse(R"({"version":1,"can":{"mode":"obd"}})"), fake.now);
+    run(fake, car, 8000);
+    if (rate != 500 && rate != 250) CHECK(fake.sent == 0);
+  }
+  {  // a speed set by hand is the only one tried
+    static FakeCar fake;
+    fake.rate = 100;
+    static Car car(fake);
+    car.configure(parse(R"({"version":1,"can":{"mode":"obd","kbps":100}})"), 0);
+    run(fake, car, 5000);
+    CHECK(car.status() == CAR_LISTENING && car.kbps() == 100 && fake.sent == 0);
+    fake.chatty = false;
+    car.configure(parse(R"({"version":1,"can":{"mode":"obd","kbps":100}})"), fake.now);
+    run(fake, car, 9000);
+    CHECK(fake.sent == 0);
+  }
+  {  // seven bits, with a warning lamp in the eighth
+    static FakeCar fake;
+    static Car car(fake);
+    car.configure(parse(R"({"version":1,"can":{"mode":"listen","signals":[{"source":"fuel_level","id":800,"byte":2,"bytes":1,"bits":7,"scale":1.818}]}})"), 0);
+    bool own;
+    car.receive({800, false, 8, {0, 0, 0x80 | 33, 0, 0, 0, 0, 0}}, 5);
+    CHECK(near(car.value(8, 6, own), 60));
+  }
   {  // watching reports every reading the car has
     static FakeCar fake;
     static Car car(fake);
@@ -256,6 +290,8 @@ int main() {
     }
   }
   for (const char *bad : {"x_", "x_A", "x_a-b", "x_12345678901234", "y_a", "x"}) CHECK(!isCustomId(bad));
+  CHECK(errorOf(R"({"version":1,"can":{"kbps":300}})"));
+  CHECK(errorOf(R"({"version":1,"can":{"signals":[{"source":"rpm","id":1,"byte":0,"bytes":1,"shift":4,"bits":5,"scale":1}]}})"));
   CHECK(errorOf(R"({"version":1,"can":{"signals":[{"source":"x_Bad","id":1,"byte":0,"bytes":1,"scale":1}]}})"));
   CHECK(errorOf("{"));
   CHECK(errorOf(R"({"version":2})"));

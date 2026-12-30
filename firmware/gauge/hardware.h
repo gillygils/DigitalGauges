@@ -75,9 +75,16 @@ struct TwaiPort : CanPort {
     twai_general_config_t g = TWAI_GENERAL_CONFIG_DEFAULT((gpio_num_t)PIN_CAN_TX, (gpio_num_t)PIN_CAN_RX,
                                                           listenOnly ? TWAI_MODE_LISTEN_ONLY : TWAI_MODE_NORMAL);
     g.rx_queue_len = 64;
-    twai_timing_config_t fast = TWAI_TIMING_CONFIG_500KBITS(), slow = TWAI_TIMING_CONFIG_250KBITS();
+    // 20 steps a bit, read at 80 percent. Every speed here divides evenly.
+    twai_timing_config_t timing = TWAI_TIMING_CONFIG_500KBITS();
+    timing.quanta_resolution_hz = 0;
+    timing.tseg_1 = 15;
+    timing.tseg_2 = 4;
+    timing.sjw = 3;
+    timing.triple_sampling = false;
+    timing.brp = kbps == 83 ? 48 : kbps == 33 ? 120 : 80000 / 20 / kbps;
     twai_filter_config_t all = TWAI_FILTER_CONFIG_ACCEPT_ALL();
-    if (twai_driver_install(&g, kbps == 500 ? &fast : &slow, &all) != ESP_OK) return false;
+    if (twai_driver_install(&g, &timing, &all) != ESP_OK) return false;
     installed = true;
     if (twai_start() == ESP_OK) return true;
     stop();

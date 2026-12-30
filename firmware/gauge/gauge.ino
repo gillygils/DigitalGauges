@@ -265,8 +265,8 @@ struct Host : LinkHost {
     // So the app never sends a face this program would refuse.
     printList("parts", PART_NAMES, PART_COUNT);
     printList("sources", SOURCE_NAMES, SOURCE_COUNT);
-    static const char *const EXTRAS[] = {"i4", "show", "backgrounds", "flash", "outline", "custom", "looks", "reveal", "i4background"};
-    printList("extras", EXTRAS, 9);
+    static const char *const EXTRAS[] = {"i4", "show", "backgrounds", "flash", "outline", "custom", "looks", "reveal", "i4background", "canbits", "canspeeds"};
+    printList("extras", EXTRAS, 11);
     printList("motions", MOTION_NAMES, MOTION_COUNT);
     out->print("\"faces\":[");
     bool first = true;

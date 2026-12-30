@@ -193,7 +193,25 @@ An owner's own reading (`x_...`) is in its own unit. The app keeps its name, uni
   divider. `points` are 2 to 16 pairs of volts and value, with rising volts. `zero` is taken off the value.
 - **Absolute pressure sensors** need `zero` set to the engine-off reading, which the tool's zero button does.
 - **`"source": "supply"`** measures the sensors' 5 V. Sensors marked `ratiometric` are corrected with it.
-- **CAN:** `mode` is `off`, `listen` or `obd`.
+- **CAN:** `mode` is `off`, `listen` or `obd`. `kbps` (1.6.0) sets the speed: 500, 250, 125, 100, 1000, 83 (83.3), 50 or 33 (33.3). Left
+  out, or 0, the gauge finds it. It only ever sends at 500 and 250, the OBD2 speeds.
+- **Bits** (1.6.0): a signal can use part of its bytes. `shift` skips that many low bits, and `bits` is how many to use after them. Together
+  with `byte`, `bytes` and `little` that covers most published signal lists (DBC files).
+
+### Listening to a car's own network
+
+For values that never reach the OBD2 port, connect to the network's two wires where they run, usually behind the instrument
+cluster or radio, and use `listen` mode. The gauge then never sends, and does not even acknowledge messages.
+
+- The network needs two other devices awake on it, so switch the ignition on.
+- Connect **no** 120 ohm resistor. Keep the tap wires short and twisted.
+- High-speed networks (usually 500 kbit/s) work with the SN65HVD230. Some slower comfort networks use different voltages
+  (fault-tolerant or single-wire CAN) and need another transceiver, whatever the speed setting.
+- Cars before about 2008 often have no CAN at the OBD2 port at all, even with CAN inside. The gauge does not speak the older
+  K-line protocols.
+
+`@WATCH` streams what it hears. The newest data of up to 160 messages is kept, and changed ones are sent about 6 times a
+second, up to 24 at a time.
 
 ## Colored dots on pictures
 

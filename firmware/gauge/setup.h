@@ -27,10 +27,15 @@ struct CanSignal {
   uint32_t id;
   bool extended;
   int byte, bytes;
+  int shift, bits;  // which bits of those bytes, counted from the lowest
   bool little, isSigned;
   float scale, offset;
   uint32_t timeoutMs;
 };
+
+// Network speeds in kbit/s, in the order to try them. 83 and 33 are 83.3 and 33.3.
+static const int CAN_SPEEDS[] = {500, 250, 125, 100, 1000, 83, 50, 33};
+static const int CAN_SPEED_COUNT = 8;
 
 enum CanMode : uint8_t { CAN_OFF, CAN_LISTEN, CAN_OBD };
 
@@ -39,6 +44,7 @@ struct Setup {
   SensorInput inputs[ADC_INPUTS];
   int inputCount;
   CanMode canMode;
+  int canKbps;  // 0 to find it
   CanSignal signals[MAX_SIGNALS];
   int signalCount;
   char custom[MAX_CUSTOM][CUSTOM_ID];  // the owner's own readings, in the order the setup names them
@@ -75,6 +81,10 @@ class SetupReader {
     if (!strcmp(m, "listen")) out.canMode = CAN_LISTEN;
     else if (!strcmp(m, "obd")) out.canMode = CAN_OBD;
     else if (strcmp(m, "off")) fail("unknown CAN mode", m);
+    out.canKbps = (int)num(can, "kbps", 0, 1000, 0);
+    bool known = !out.canKbps;
+    for (int k : CAN_SPEEDS) known |= k == out.canKbps;
+    if (!known) fail("unknown CAN speed");
     cJSON_ArrayForEach(o, get(can, "signals")) {
       if (out.signalCount >= MAX_SIGNALS) {
         fail("too many CAN values");
@@ -165,6 +175,9 @@ class SetupReader {
     s.byte = (int)num(o, "byte", 0, 7);
     s.bytes = (int)num(o, "bytes", 1, 4);
     if (s.byte + s.bytes > 8) fail("the CAN value is outside the message");
+    s.shift = (int)num(o, "shift", 0, 31, 0);
+    s.bits = (int)num(o, "bits", 1, 32, 8 * s.bytes - s.shift > 0 ? 8 * s.bytes - s.shift : 1);
+    if (s.shift + s.bits > 8 * s.bytes) fail("the bits are outside the CAN value");
     s.little = flag(o, "little");
     s.isSigned = flag(o, "signed");
     s.scale = num(o, "scale", -1e6, 1e6);
