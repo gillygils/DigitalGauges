@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { startsError } from '../gauge/animation.ts'
+import { buildLayout } from '../gauge/layout.ts'
 import { FONTS } from '../gauge/fonts.ts'
 import { getAnimation } from '../gauge/gallery-animated.ts'
 import { animatedUnit, limitError, stageGap, type Reading, type Scene, type Theme } from '../gauge/scene.ts'
@@ -77,7 +78,7 @@ export function AnimatedSettings({ scene, theme, edit, warnings, children }: { s
         <p className="hint">{theme === 'day' ? 'Lighter and darker shades follow by themselves, and so do the night colors you have not chosen.' : 'These follow your day colors until you choose one here.'}</p>
         <div className="colors">
           <ColorField label="Number" value={scene.colors[theme].number} onChange={(v) => setColor('number', v)} />
-          <ColorField label="Background" value={scene.colors[theme].face} onChange={(v) => setColor('face', v)} />
+          {buildLayout(scene).plainBase && <ColorField label="Background" value={scene.colors[theme].face} onChange={(v) => setColor('face', v)} />}
           {Object.entries(made.tints).map(([id, t]) => <ColorField key={id} label={t.name} value={tintOf(made, a.tints, id)[theme === 'day' ? 0 : 1]}
             onChange={(v) => edit((s) => ({ ...s, animated: setTint(s.animated!, id, theme, v) }), `tint-${id}-${theme}`)} />)}
         </div>

@@ -67,6 +67,8 @@ export interface Layout {
   backdrops?: (Picture & { show: Show })[]
   /** The picture behind everything, in animated faces. */
   base?: Picture
+  /** Whether that is only the face color. */
+  plainBase?: boolean
 }
 
 export const valueToAngle = (v: number, min: number, max: number, start = START, sweep = SWEEP): number =>
@@ -318,7 +320,7 @@ function animatedLayout({ animated, colors }: Scene): Layout {
   })
   const behind = parts.find((p) => p.type === 'base')
   return { statics: [], live, backdrops: parts.flatMap((p) => (p.type === 'backdrop' ? [{ ...looksOf(p), show: p.show }] : [])),
-    base: behind ? looksOf(behind) : { art: { ...FLAT, colors: [[colors.day.face, colors.night.face]], base: FLAT }, looks: [] } }
+    plainBase: !behind, base: behind ? looksOf(behind) : { art: { ...FLAT, colors: [[colors.day.face, colors.night.face]], base: FLAT }, looks: [] } }
 }
 
 /** Small text gets a thinner edge, or it would fill up. The drawing leaves the last pixel free. */
