@@ -106,7 +106,8 @@ const thaw: Animation = {
   id: 'thaw', name: 'Snow to Fire', about: 'A snowflake melts into a campfire as the engine warms up, and the screen burns when it is too hot.',
   source: 'coolant_temp', font: 'Barlow Condensed', still: 95, gap: 1.2, range: [5, 135],
   colors: { day: palette('#000000', '#FFFFFF', '#FF3B30'), night: palette('#000000', '#E0A080', '#FF5A1E') },
-  stages: [{ name: 'Cold' }, { name: 'Melting', from: 41 }, { name: 'Small flame', from: 77 }, { name: 'Ready', from: 86 }, { name: 'Too hot', from: 111 }],
+  // The fire is there just before HIGH, which starts at 230 °F, so READY never shows with it.
+  stages: [{ name: 'Cold' }, { name: 'Melting', from: 41 }, { name: 'Small flame', from: 77 }, { name: 'Ready', from: 86 }, { name: 'Too hot', from: 108.5 }],
   build: ({ stage, start }) => [
     { type: 'backdrop', art: cold, show: stage(0) },
     { type: 'particles', motion: 'fall', count: 16, color: ['#BFE6FF', '#5A7A98'], show: stage(0) },
