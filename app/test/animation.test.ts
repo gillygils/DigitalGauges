@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { dotsAt, isThere, scatter, stageShow, startsError } from '../src/gauge/animation.ts'
+import { dotsAt, hold, isThere, scatter, stageShow, startsError } from '../src/gauge/animation.ts'
 import { faceProblem, tooNew } from '../src/gauge/face.ts'
 import { ANIMATIONS } from '../src/gauge/gallery-animated.ts'
 import { buildLayout } from '../src/gauge/layout.ts'
@@ -9,24 +9,30 @@ import { getSource } from '../src/gauge/sources.ts'
 
 const starts = [100, 130], gap = 2
 const shows = [0, 1, 2].map((i) => stageShow(starts, gap, i))
+const thereAt = (held: number | null) => shows.map((s) => isThere(s, held)).indexOf(true)
+/** The stage after each reading, with exactly one there every time. */
 const follow = (path: number[]) => {
-  let on = [false, false, false]
-  for (const v of path) {
-    on = shows.map((s, i) => isThere(s, v, on[i]))
-    assert.equal(on.filter(Boolean).length, 1, `at ${v}: ${on}`)
-  }
+  let held: number | null = null
+  return path.map((v) => {
+    held = hold(held, v, gap)
+    assert.equal(shows.filter((s) => isThere(s, held)).length, 1, `at ${v}`)
+    return thereAt(held)
+  })
 }
 
-test('one stage hands over to the next without both or neither, up and down', () => {
+test('exactly one stage is there, from any start and after any jump', () => {
   follow([...Array.from({ length: 1000 }, (_, i) => 60 + i / 10), ...Array.from({ length: 1000 }, (_, i) => 160 - i / 10)])
-  // Exactly on a start, from both sides.
-  follow([99, 100, 102, 103, 100, 101, 103, 101, 100, 125, 130, 132, 133, 130, 100])
-  assert.equal(isThere(shows[0], null, true), false)
+  for (let a = 95; a < 136; a += 0.5) for (let b = 95; b < 136; b += 0.5) follow([a, b, a])
+  assert.deepEqual(follow([99, 101.9, 102, 100, 99.9, 101]), [0, 0, 1, 1, 0, 0])
+  assert.deepEqual([...follow([101]), ...follow([90, 131])], [1, 0, 1])
+  assert.deepEqual([hold(120, null, gap), isThere(shows[0], null)], [null, false])
 })
 
-test('a stage shows when the first reading is just above its start', { todo: 'the gauge draws none here either, until its program holds the reading instead of each part' }, () => {
-  follow([101])
-  follow([90, 131])
+test('a sign behind the number is never on it', () => {
+  // The number gets its next digit at 99.5, and the sign must have moved by then.
+  let held: number | null = null
+  for (const v of [90, 99.4, 99.5]) held = hold(held, v, gap)
+  assert.ok(held! >= 99.5 - gap)
 })
 
 test('every animation is within what the gauge takes', () => {
@@ -62,12 +68,21 @@ test('damaged animated faces are refused, and older gauges are noticed', () => {
   for (const p of [{ id: 'x' }, { id: 'constructor' }, { starts: [1] }, { starts: [200, 150, 210, 240] }, { reading: { ...s.animated!.reading, source: 'boost' } }]) assert.equal(bad(p), null, JSON.stringify(p))
   assert.equal(parseScene(JSON.stringify({ ...s, animated: null })), null)
   assert.match(tooNew(s, {})!, /cannot show animated faces/)
-  const known = { warnStyles: ['bands'], parts: ['number', 'alert', 'nodata', 'sprite', 'fill', 'particles'], sources: ['coolant_temp', 'fuel_level'], extras: ['i4', 'show', 'backgrounds', 'flash', 'outline'] }
+  const known = { version: '1.4.1', warnStyles: ['bands'], parts: ['number', 'alert', 'nodata', 'sprite', 'fill', 'particles'], sources: ['coolant_temp', 'fuel_level'], extras: ['i4', 'show', 'backgrounds', 'flash', 'outline'] }
   assert.equal(tooNew(s, known), null)
   assert.equal(tooNew(animatedScene('tank'), known), null)
+  assert.match(tooNew(s, { ...known, version: '1.4.0' })!, /1\.4\.1/)
 })
 
 test('particles are the same every time, and stay in range', () => {
   for (let i = 0; i < 24; i++) for (let k = 1; k < 5; k++) assert.ok(scatter(i, k) >= 0 && scatter(i, k) < 1)
   assert.deepEqual(dotsAt('burst', 24, 12.3, 240, 240), dotsAt('burst', 24, 12.3, 240, 240))
+})
+
+test('no part is left with a backwards range, wherever the stages begin', () => {
+  const s = animatedScene('tank')
+  for (let start = 1; start < 100; start++) {
+    const { live, backdrops = [] } = buildLayout({ ...s, animated: { ...s.animated!, starts: [start] } })
+    for (const { show } of [...live, ...backdrops]) assert.ok(!show || (show.from ?? -Infinity) < (show.to ?? Infinity), `${start}`)
+  }
 })

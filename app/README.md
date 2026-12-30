@@ -66,7 +66,7 @@ the reading each one comes with, and `build` lays the face out for any list of r
 Ready-made animations that follow one reading through stages, such as cold, warming up and too hot. `animation.ts` has
 the types and the timing, which match `firmware/gauge/draw.h`. The pictures are drawing code in `gallery-animated.ts`, so
 a saved face holds only the animation's name and settings, and there are no picture files. They need gauge firmware
-1.3.0, and the app says so before sending. The editor changes the unit, where the stages begin, the warnings and the lettering.
+1.4.1, and the app says so before sending. The editor changes the unit, where the stages begin, the warnings and the lettering.
 
 ## Demo
 

@@ -26,7 +26,7 @@ export interface Art {
   draw: (ctx: CanvasRenderingContext2D, frame: number) => void
 }
 
-/** When a part is there: from `from` to `to`, and `gap` further once it is. */
+/** When a part is there: from `from`, up to but not including `to`. See `hold` for `gap`, which is the same all over a face. */
 export interface Show { from?: number; to?: number; gap: number }
 
 interface Common { show?: Show; /** Times a second, at most 2. */ flash?: number }
@@ -55,6 +55,8 @@ export interface AnimationTools {
   stage: (first: number, last?: number) => Show
   /** Where a stage begins, in the unit on screen. */
   start: (stage: number) => number
+  /** The face's gap, for a `show` written by hand. Going up, everything changes this much later. */
+  gap: number
   /** A value of the reading's base unit (such as °C) in the unit on screen. */
   value: (base: number) => number
 }
@@ -85,17 +87,17 @@ export interface AnimatedFace {
   starts: number[]
 }
 
-/** `on` is whether it was there before. */
-export const isThere = (s: Show | undefined, v: number | null, on: boolean): boolean => {
-  if (!s) return true
-  const gap = on ? s.gap : 0
-  return v !== null && v >= (s.from ?? -Infinity) - gap && v <= (s.to ?? Infinity) + gap
-}
+/** The reading that decides what is there. It rises only once the real one is `gap` above it, and falls
+ * with it at once. So a small wobble changes nothing, and neighbors always look at the same number. */
+export const hold = (held: number | null, v: number | null, gap: number): number | null =>
+  v === null || held === null ? v : Math.min(Math.max(held, v - gap), v)
 
-/** The upper stage starts a gap above the end of the lower one, as the firmware asks, and a hair
- * higher. Both ends count, so without the hair two stages would show at exactly a start. */
+/** Neighbors share a number: it is the end of one and the beginning of the other. */
+export const isThere = (s: Show | undefined, held: number | null): boolean =>
+  !s || (held !== null && held >= (s.from ?? -Infinity) && held < (s.to ?? Infinity))
+
 export const stageShow = (starts: number[], gap: number, first: number, last = first): Show => ({
-  ...(first > 0 ? { from: Number((starts[first - 1] + gap + 0.001).toFixed(4)) } : {}), ...(last < starts.length ? { to: starts[last] } : {}), gap,
+  ...(first > 0 ? { from: starts[first - 1] } : {}), ...(last < starts.length ? { to: starts[last] } : {}), gap,
 })
 
 /** Why these starts cannot work, or null. */

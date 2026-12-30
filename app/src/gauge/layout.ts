@@ -237,9 +237,11 @@ function animatedLayout({ animated }: Scene): Layout {
   const gap = stageGap(animated)
   const parts: AnimatedPart[] = made.build({
     stage: (first, last) => stageShow(animated.starts, gap, first, last),
+    gap,
     start: (i) => (i ? animated.starts[i - 1] : s.min),
     value: (base) => base * unit.scale + unit.offset,
-  })
+    // Moving a stage can leave a part no room, and the gauge refuses a range that ends before it begins.
+  }).filter(({ show }) => !show || (show.from ?? -Infinity) < (show.to ?? Infinity))
   const font = s.font
   const live = parts.flatMap((p): LivePart[] => {
     const base = { reading: 0, show: p.show, flash: p.flash, ...('outline' in p ? { outline: p.outline } : {}) }

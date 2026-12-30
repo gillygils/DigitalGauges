@@ -2,6 +2,7 @@
 // From the firmware's tools/export_face.ts, with freely placed parts added.
 import type { Art } from './animation.ts'
 import { packArt } from './art.ts'
+import { compareVersions } from '../link/version.ts'
 import { reach } from './bands.ts'
 import { crc32 } from './crc.ts'
 import type { OwnColor } from './items.ts'
@@ -83,7 +84,7 @@ export function faceProblem(scene: Scene): string | null {
 }
 
 /** What the gauge says it knows. Older programs leave these out. */
-export interface Known { warnStyles?: string[]; parts?: string[]; extras?: string[] }
+export interface Known { version?: string; warnStyles?: string[]; parts?: string[]; extras?: string[] }
 const ANIMATED_EXTRAS = ['i4', 'show', 'backgrounds', 'flash', 'outline']
 
 /** Why a gauge with an older program cannot take this face at all, or null. */
@@ -91,8 +92,9 @@ export function tooNew(scene: Scene, known: Known): string | null {
   const update = 'Update the gauge program first.'
   const { live } = buildLayout(scene)
   const readings = activeReadings(scene)
-  if (scene.kind === 'animated' && !(live.every((p) => (known.parts ?? []).includes(p.type === 'label' ? 'alert' : p.type)) && ANIMATED_EXTRAS.every((x) => known.extras?.includes(x))))
-    return `The program on your gauge cannot show animated faces yet. ${update}`
+  // 1.3.0 and 1.4.0 have the parts too, but decide in another way what is there.
+  if (scene.kind === 'animated' && !(compareVersions(known.version ?? '0', '1.4.1') >= 0 && live.every((p) => (known.parts ?? []).includes(p.type === 'label' ? 'alert' : p.type)) && ANIMATED_EXTRAS.every((x) => known.extras?.includes(x))))
+    return `The program on your gauge cannot show animated faces yet. They need version 1.4.1 or newer. ${update}`
   // Programs that know "bands" also take 8 zones a part, and older ones 4.
   const zones = (p: (typeof live)[number]) => p.type === 'number' && p.fixed ? 0 : (p.ranges?.length ?? 0) + (readings[p.reading].warnHigh !== null ? 1 : 0) + (readings[p.reading].warnLow !== null ? 1 : 0)
   if (!known.warnStyles?.includes('bands') && live.some((p) => zones(p) > 4)) return `This face has more color ranges than the program on your gauge can take. ${update} Or use fewer ranges.`

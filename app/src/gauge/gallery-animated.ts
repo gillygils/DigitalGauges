@@ -11,11 +11,11 @@ const palette = (face: string, number: string, warn: string): Palette => ({ face
 const R = (i: number, k: number) => { const v = Math.sin(i * 127.1 + k * 311.7) * 43758.5; return v - Math.floor(v) }
 
 const TURN = Math.PI * 2
-/** A sign right behind the number, at one place for each count of digits. Both ends of a range count, so the upper one
-    starts a hair higher, or both would show at that exact value. */
-const sign = (text: string, y: number, size: number, outline: number, places: [x: number, from: number | undefined, to: number | undefined][]): AnimatedPart[] =>
+/** A sign right behind the number, at one place for each count of digits. The places change one gap below the value
+    where the number gets another digit, so a sign can be a little far from the number but never on it. */
+const sign = (gap: number, text: string, y: number, size: number, outline: number, places: [x: number, from: number | undefined, to: number | undefined][]): AnimatedPart[] =>
   places.map(([x, from, to]) => ({ type: 'label', text, x, y, size, color: ['#FFFFFF', '#E0A080'], outline,
-    show: { ...(from === undefined ? {} : { from }), ...(to === undefined ? {} : { to }), gap: 0.5 } }))
+    show: { ...(from === undefined ? {} : { from }), ...(to === undefined ? {} : { to }), gap } }))
 
 // ---- Coolant temperature ----
 
@@ -108,7 +108,7 @@ const thaw: Animation = {
   colors: { day: palette('#000000', '#FFFFFF', '#FF3B30'), night: palette('#000000', '#E0A080', '#FF5A1E') },
   // The fire is there just before HIGH, which starts at 230 °F, so READY never shows with it.
   stages: [{ name: 'Cold' }, { name: 'Melting', from: 41 }, { name: 'Small flame', from: 77 }, { name: 'Ready', from: 86 }, { name: 'Too hot', from: 108.5 }],
-  build: ({ stage, start }) => [
+  build: ({ stage, start, gap }) => [
     { type: 'backdrop', art: cold, show: stage(0) },
     { type: 'particles', motion: 'fall', count: 16, color: ['#BFE6FF', '#5A7A98'], show: stage(0) },
     { type: 'sprite', art: snowflake, x: 120, y: 70, fps: 6, show: stage(0) },
@@ -118,7 +118,7 @@ const thaw: Animation = {
     { type: 'sprite', art: blaze, x: 0, y: 0, fps: 10, show: stage(4) },
     { type: 'particles', motion: 'burst', count: 24, color: ['#FFC81E', '#A87C10'], show: stage(4) },
     { type: 'number', x: 234, y: 392, size: 112, outline: 10, show: stage(0, 4) },
-    ...sign('°', 392, 112, 10, [[306, undefined, 99], [332, 99.501, undefined]]),
+    ...sign(gap, '°', 392, 112, 10, [[306, undefined, 99.5 - gap], [332, 99.5 - gap, undefined]]),
     { type: 'label', text: 'COLD', x: 240, y: 452, size: 28, color: ['#9CC8E8', '#54708A'], show: stage(0) },
     { type: 'label', text: 'WARMING UP', x: 240, y: 452, size: 28, color: ['#9CC8E8', '#54708A'], show: stage(1, 2) },
     { type: 'label', text: 'READY', x: 240, y: 452, size: 28, color: ['#FFC81E', '#A87C10'], show: stage(3) },
@@ -220,19 +220,19 @@ const tank: Animation = {
   source: 'fuel_level', font: 'Barlow Condensed', still: 62, gap: 0.5, range: [0, 100],
   colors: { day: palette('#0A0A0C', '#FFFFFF', '#FF3B30'), night: palette('#0A0A0C', '#E0A080', '#FF5A1E') },
   stages: [{ name: 'Out of gas' }, { name: 'Tank', from: 10 }],
-  build: ({ stage, start }) => [
+  build: ({ stage, start, gap }) => [
     { type: 'backdrop', art: desert, show: stage(0) },
     { type: 'fill', top: 10, bottom: 470, wave: 9, bubbles: 14, color: ['#F09A10', '#8A5004'], warn: ['#D42A1C', '#8A1008'], show: stage(1) },
     { type: 'sprite', art: blinkers, x: 254, y: 319, fps: 2, show: stage(0) },
     { type: 'sprite', art: running, x: -10, y: 256, fps: 12, travel: { x: 154, y: 256, seconds: 8 }, show: stage(0) },
     { type: 'number', x: 212, y: 240, size: 170, outline: 10, show: stage(1) },
-    ...sign('%', 240, 88, 8, [[324, stage(1).from, 99], [366, 99.501, undefined]]),
+    ...sign(gap, '%', 240, 88, 8, [[282, start(1), 9.5 - gap], [324, Math.max(start(1), 9.5 - gap), 99.5 - gap], [366, 99.5 - gap, undefined]]),
     { type: 'number', x: 222, y: 100, size: 118, outline: 9, show: stage(0) },
-    ...sign('%', 100, 72, 7, [[276, undefined, Math.min(9, start(1))], [303, 9.501, start(1)]]),
+    ...sign(gap, '%', 100, 72, 7, [[276, undefined, Math.min(9.5 - gap, start(1))], [303, 9.5 - gap, start(1)]]),
     { type: 'label', text: 'FUEL', x: 240, y: 128, size: 40, color: ['#FFFFFF', '#E0A080'], outline: 6, show: stage(1) },
     { type: 'warning', at: 'low', text: 'LOW', x: 240, y: 356, size: 56, color: ['#FFFFFF', '#FFD0C0'], outline: 7, flash: 2, show: stage(1) },
-    { type: 'label', text: 'LOW', x: 240, y: 184, size: 44, color: ['#FFFFFF', '#FFD0C0'], outline: 6, flash: 2, show: { from: 1.001, to: start(1), gap: 0.5 } },
-    { type: 'label', text: 'EMPTY', x: 240, y: 184, size: 44, color: ['#FFFFFF', '#FFD0C0'], outline: 6, flash: 2, show: { to: 0.5, gap: 0.5 } },
+    { type: 'label', text: 'LOW', x: 240, y: 184, size: 44, color: ['#FFFFFF', '#FFD0C0'], outline: 6, flash: 2, show: { from: 0.5, to: start(1), gap } },
+    { type: 'label', text: 'EMPTY', x: 240, y: 184, size: 44, color: ['#FFFFFF', '#FFD0C0'], outline: 6, flash: 2, show: { to: 0.5, gap } },
     { type: 'nodata', text: 'FUEL', x: 240, y: 180, size: 40, color: ['#F0B050', '#8A5A1C'] },
     { type: 'nodata', text: 'NO DATA', x: 240, y: 240, size: 72, color: ['#FF3B30', '#D04418'] },
   ],

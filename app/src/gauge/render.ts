@@ -1,5 +1,5 @@
 // Draws a scene the way the gauge will: a fixed picture, then the live parts.
-import { dotsAt, flashOn, frameAt, isThere, surfacesAt, type Dot } from './animation.ts'
+import { dotsAt, flashOn, frameAt, hold, isThere, surfacesAt, type Dot } from './animation.ts'
 import { artFrame } from './art.ts'
 import { rangeAt, reach } from './bands.ts'
 import { hexToRgb, toScreenColors } from './color.ts'
@@ -123,7 +123,7 @@ export function drawStatics(ctx: Ctx, layout: Layout, p: Palette, theme: Theme) 
 }
 
 /** What a moving face remembers between two drawings. */
-export interface Moving { time: number; there: boolean[]; backdrops: boolean[] }
+export interface Moving { time: number; held: (number | null)[] }
 
 const words = (ctx: Ctx, part: { font: FontId; text: string; x: number; y: number; size: number; outline?: number }, color: string) => {
   if (part.outline) edge(ctx, part.outline, () => label(ctx, part.font, part.text, part.x, part.y, part.size, true))
@@ -164,11 +164,10 @@ function drawLiquid(ctx: Ctx, level: number, wave: number, time: number, color: 
 /** `frames` has one entry per reading, in scene order. `moving` is only needed by animated faces. */
 export function drawLive(ctx: Ctx, layout: Layout, p: Palette, theme: Theme, frames: Frame[], moving?: Moving) {
   const time = moving?.time ?? 0
-  for (const [i, part] of layout.live.entries()) {
+  for (const part of layout.live) {
     const f = frames[part.reading]
     if (part.show || part.flash) {
-      const there = isThere(part.show, f.value, moving?.there[i] ?? false)
-      if (moving) moving.there[i] = there
+      const there = isThere(part.show, moving ? moving.held[part.reading] : f.value)
       if (!there || !flashOn(part.flash, time)) continue
     }
     const warn = f.alerts.high || f.alerts.low
@@ -277,7 +276,9 @@ export class GaugePainter {
   private readonly layout: Layout
   private readonly palette: Palette
   private readonly theme: Theme
-  private readonly moving: Moving = { time: 0, there: [], backdrops: [] }
+  private readonly moving: Moving = { time: 0, held: [] }
+  /** One for a reading, or two parts could change at different values. */
+  private readonly gap: number
 
   constructor(scene: Scene, theme: Theme, image: CanvasImageSource | null) {
     const [canvas, ctx] = newCanvas()
@@ -285,6 +286,7 @@ export class GaugePainter {
     this.layout = buildLayout(scene)
     this.palette = scene.colors[theme]
     this.theme = theme
+    this.gap = Math.max(0, ...[...this.layout.live, ...(this.layout.backdrops ?? [])].map((p) => p.show?.gap ?? 0))
     drawFace(ctx, scene, theme, image)
     drawStatics(ctx, this.layout, this.palette, theme)
   }
@@ -294,9 +296,9 @@ export class GaugePainter {
     const m = this.moving
     m.time = time
     ctx.drawImage(this.fixed, 0, 0)
-    const there = (this.layout.backdrops ?? []).map((b, i) => (m.backdrops[i] = isThere(b.show, frames[0].value, m.backdrops[i] ?? false)))
-    const at = there.indexOf(true)
-    if (at >= 0) ctx.drawImage(artFrame(this.layout.backdrops![at].art, 0, this.theme), 0, 0)
+    m.held = frames.map((f, i) => hold(m.held[i] ?? null, f.value, this.gap))
+    const backdrop = this.layout.backdrops?.find((b) => isThere(b.show, m.held[0]))
+    if (backdrop) ctx.drawImage(artFrame(backdrop.art, 0, this.theme), 0, 0)
     drawLive(ctx, this.layout, this.palette, this.theme, frames, m)
     const px = ctx.getImageData(0, 0, SIZE, SIZE)
     toScreenColors(px.data)

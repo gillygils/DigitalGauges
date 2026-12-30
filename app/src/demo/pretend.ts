@@ -12,7 +12,7 @@ const EMPTY_SETUP = '{"version":1,"demo":true,"inputs":[],"can":{"mode":"off","s
 
 /** What a gauge program says it can do. */
 export interface Program { version: string; parts?: string[]; sources?: string[]; extras?: string[] }
-const NEWEST: Program = { version: '1.4.0', parts: ['needle', 'arc', 'number', 'alert', 'nodata', 'sprite', 'fill', 'particles'], sources: SOURCES.map((s) => s.id), extras: ['i4', 'show', 'backgrounds', 'flash', 'outline', 'custom'] }
+const NEWEST: Program = { version: '1.4.1', parts: ['needle', 'arc', 'number', 'alert', 'nodata', 'sprite', 'fill', 'particles'], sources: SOURCES.map((s) => s.id), extras: ['i4', 'show', 'backgrounds', 'flash', 'outline', 'custom'] }
 /** From before gauges could show anything but the first eight readings. */
 export const OLD_PROGRAM: Program = { version: '1.2.0' }
 const FIRST_SOURCES = ['speed', 'rpm', 'coolant_temp', 'boost', 'lambda', 'fuel_pressure', 'oil_pressure', 'battery']
