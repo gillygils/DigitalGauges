@@ -6,7 +6,7 @@ import { exportFace, faceName, faceProblem, plainBars, plainNumbers, tooNew } fr
 import { onGauge, sentMark } from '../gauge/match.ts'
 import { decodeImage } from './decode.ts'
 import { firstSetup, meet, readOwned, writeOwned, type Owned } from '../link/owned.ts'
-import { emptySetup, packSetup, setupReadings, unpackSetup, whereFrom, type CarSetup } from '../sensors/setup.ts'
+import { emptySetup, needsBits, packSetup, setupReadings, unpackSetup, whereFrom, type CarSetup } from '../sensors/setup.ts'
 import { activeReadings } from '../gauge/scene.ts'
 import { sourceOf } from '../gauge/sources.ts'
 import { tooOldFor } from '../link/version.ts'
@@ -226,16 +226,32 @@ export function useGauge() {
 
   const setSetup = (id: string, make: (s: CarSetup) => CarSetup) => change(id, (g) => ({ setup: make(g.setup ?? emptySetup()) }))
   /** Puts the connected gauge's own setup on it. */
-  const sendSetup = () => act('Saving the sensors. The gauge goes dark for a moment.', async (l, i, progress) => {
-    const setup = here?.setup ?? emptySetup()
-    const old = tooOldFor(i, setupReadings(setup))
-    if (old) throw new Error(old)
-    const text = packSetup(setup)
-    await l.sendSetup(text, progress)
-    setSetupText(text)
-    return `Saved the sensors on "${here?.name}".`
-  })
+  const sendSetup = () => putSetup(here?.setup ?? emptySetup(), 'Saving the sensors. The gauge goes dark for a moment.', `Saved the sensors on "${here?.name}".`)
+  /** Puts any setup on it. The result says whether it worked. */
+  const putSetup = async (setup: CarSetup, start: string, done: string | null): Promise<boolean> => {
+    let ok = false
+    await act(start, async (l, i, progress) => {
+      const old = tooOldFor(i, setupReadings(setup)) ?? (needsBits(setup) && !i.extras?.includes('canbits') ? 'The program on your gauge is too old for a value of a few bits. It needs version 1.6.0 or newer. Update the gauge program.' : null)
+      if (old) throw new Error(old)
+      const text = packSetup(setup)
+      await l.sendSetup(text, progress)
+      setSetupText(text)
+      ok = true
+      return done
+    })
+    return ok
+  }
+  /** Hears the car's messages until the returned function is called. `live` says whether to ask for the state too. */
+  const hear = useCallback((onLine: (line: string) => void, live: () => boolean) => {
+    const l = link.current
+    if (!l) return () => {}
+    l.onReport = onLine
+    const ask = () => { l.hear(true, live()).catch(() => {}) }
+    ask()
+    const again = setInterval(ask, 2000)
+    return () => { clearInterval(again); l.onReport = () => {}; l.hear(false, false).catch(() => {}) }
+  }, [])
 
-  return { listSaved, setSetup, setAllSetups, met, greeted: () => setMet(false), owned, here, sent: here?.sent ?? {}, rename, forget, moving, setupText, showFace, sendSetup, info, locked, unlock, busy, progress, note, setNote, connect, disconnect, act }
+  return { listSaved, setSetup, setAllSetups, met, greeted: () => setMet(false), owned, here, sent: here?.sent ?? {}, rename, forget, putSetup, hear, moving, setupText, showFace, sendSetup, info, locked, unlock, busy, progress, note, setNote, connect, disconnect, act }
 }
 export type Gauge = ReturnType<typeof useGauge>

@@ -2,7 +2,7 @@
 // car, not to a design. The file format and rules are the gauge firmware's
 // (firmware/README.md, "Car setup"), with a few extra fields the gauge ignores.
 import { MAX_CUSTOM, readCustom, type CustomReading } from '../gauge/custom.ts'
-import { SOURCES, getUnit, isCustom, sourceOf, type CustomId, type Shows, type SourceId } from '../gauge/sources.ts'
+import { SOURCES, getUnit, isCustom, sourceOf, type Shows, type SourceId } from '../gauge/sources.ts'
 
 /** Volts at the sensor, and the value in the source's base unit (kPa, lambda, volts). */
 export type CurvePoint = [volts: number, value: number]
@@ -30,19 +30,23 @@ export interface Sensor extends Shows {
   ratiometric: boolean
 }
 
-/** Where a reading the user made up sits in one of the car's own messages. */
-export interface Message {
-  source: CustomId
-  custom: CustomReading
+/** Where a number sits in one of the car's own messages. */
+export interface Place {
   /** The message's number. */
   id: number
   /** Numbers come in a short and a long kind. */
   extended: boolean
   byte: number
   bytes: number
+  /** How many low bits to skip, and how many to use after them. */
+  shift: number
+  bits: number
   /** Low byte first. */
   little: boolean
   signed: boolean
+}
+/** A reading that comes from the car's own messages. */
+export interface Message extends Shows, Place {
   scale: number
   offset: number
   timeoutMs: number
@@ -54,7 +58,7 @@ export interface CarSetup {
   sensors: Sensor[]
   car: CarMode
   messages: Message[]
-  /** The usual readings picked from the car's own messages by the firmware's tool, kept as they are. */
+  /** Those picked from the car's own messages by the firmware's tool, kept as they are. */
   signals: Record<string, unknown>[]
 }
 
@@ -172,8 +176,20 @@ export const messagesFull = (setup: CarSetup): boolean => setup.messages.length 
 export function addMessage(setup: CarSetup, custom: CustomReading): CarSetup {
   if (has(setup, custom.id) || customFull(setup) || messagesFull(setup)) return setup
   return { ...setup, car: setup.car === 'off' ? 'listen' : setup.car, messages: [...setup.messages,
-    { source: custom.id, custom, id: 0x100, extended: false, byte: 0, bytes: 1, little: false, signed: false, scale: 1, offset: 0, timeoutMs: 1000, example: true }] }
+    { source: custom.id, custom, id: 0x100, extended: false, byte: 0, bytes: 1, shift: 0, bits: 8, little: false, signed: false, scale: 1, offset: 0, timeoutMs: 1000, example: true }] }
 }
+
+/** Uses a place that was found. It takes over from wherever the reading came from before. */
+export function putMessage(setup: CarSetup, shows: Shows, place: Place, scale: number, offset: number): CarSetup {
+  const rest = { ...setup, sensors: setup.sensors.filter((s) => s.source !== shows.source), messages: setup.messages.filter((m) => m.source !== shows.source), signals: setup.signals.filter((s) => s.source !== shows.source) }
+  return { ...rest, car: setup.car === 'off' ? 'listen' : setup.car, messages: [...rest.messages, { source: shows.source, ...(shows.custom ? { custom: shows.custom } : {}), ...place, scale, offset, timeoutMs: 2000, example: false }] }
+}
+/** Whether there is room for one more, or it is there already. */
+export const roomFor = (setup: CarSetup, shows: Shows): boolean =>
+  (has(setup, shows.source) || !shows.custom || !customFull(setup)) && (!messagesFull(setup) || setup.messages.some((m) => m.source === shows.source))
+
+/** Older programs would read whole bytes, and show a wrong number. */
+export const needsBits = (setup: CarSetup): boolean => setup.messages.some((m) => m.shift !== 0 || m.bits !== 8 * m.bytes)
 
 const usesMessages = (s: CarSetup) => s.messages.length + s.signals.length > 0
 
@@ -238,8 +254,8 @@ export function messageValue(m: Message, data: number[]): number | null {
   if (m.byte + m.bytes > data.length) return null
   const part = data.slice(m.byte, m.byte + m.bytes)
   if (m.little) part.reverse()
-  let v = part.reduce((n, b) => n * 256 + b, 0)
-  if (m.signed && v >= 2 ** (8 * m.bytes - 1)) v -= 2 ** (8 * m.bytes)
+  let v = Math.floor(part.reduce((n, b) => n * 256 + b, 0) / 2 ** m.shift) % 2 ** m.bits
+  if (m.signed && v >= 2 ** (m.bits - 1)) v -= 2 ** m.bits
   return v * m.scale + m.offset
 }
 
@@ -249,6 +265,7 @@ export const MAX_ID = (extended: boolean): number => (extended ? 0x1fffffff : 0x
 export function messageError(m: Message): string | null {
   if (!Number.isInteger(m.id) || m.id < 0 || m.id > MAX_ID(m.extended)) return m.extended ? 'A long message number goes up to 1FFFFFFF.' : 'A short message number goes up to 7FF. For a longer one, turn on Long message number.'
   if (m.byte + m.bytes > 8) return 'A message has 8 bytes, so the value would not fit. Start earlier or use fewer bytes.'
+  if (m.shift < 0 || m.bits < 1 || m.shift + m.bits > 8 * m.bytes) return 'The value has more bits than its bytes.'
   if (![m.scale, m.offset].every((v) => Number.isFinite(v) && Math.abs(v) <= 1e6)) return 'Enter a number the gauge can use.'
   return null
 }
@@ -268,7 +285,7 @@ export function zeroFrom(s: Sensor, volts: number): { sensor: Sensor } | { error
 }
 
 export const messageProblems = (m: Message): string[] => m.example
-  ? [`${m.custom.name}: these are starting values. Enter the ones for your exact car. A wrong one can look like a real reading.`] : []
+  ? [`${sourceOf(m).name}: these are starting values. Enter the ones for your exact car. A wrong one can look like a real reading.`] : []
 
 /** Things to sort out before trusting a sensor. */
 export function sensorProblems(s: Sensor): string[] {
@@ -295,7 +312,8 @@ export function packSetup(setup: CarSetup): string {
   if (usesSupply(setup)) inputs.push({ chip: SUPPLY_INPUT >> 2, pin: SUPPLY_INPUT & 3, source: 'supply', divider: tidy(FULL), points: [[0, 0], [5, 5]], zero: 0,
     minVolts: 4, maxVolts: 6, smoothMs: 50, ratiometric: false })
   return JSON.stringify({ version: 1, demo: !setup.sensors.length && setup.car === 'off', inputs, can: { mode: setup.car,
-    signals: [...setup.signals, ...setup.messages.map(({ custom, example, ...m }) => ({ ...m, scale: tidy(m.scale), offset: tidy(m.offset), app: { example, custom } }))] } })
+    signals: [...setup.signals, ...setup.messages.map(({ custom, example, shift, bits, ...m }) => ({ ...m, ...(shift || bits !== 8 * m.bytes ? { shift, bits } : {}), scale: tidy(m.scale), offset: tidy(m.offset),
+      app: { example, ...(custom ? { custom } : { found: true }) } }))] } })
 }
 
 /** Whether two setups make the gauge do the same. */
@@ -312,6 +330,9 @@ function customFrom(entry: any): CustomReading | null {
   if (!c) throw new Error('That setup file is damaged.')
   return c
 }
+
+/** Whether this app put a usual reading there, and not the firmware's tool. */
+const ours = (signal: any): boolean => signal?.app?.found === true
 
 /** Reads a setup made here or by the firmware's own tool. Throws a message for the user. */
 export function unpackSetup(text: string): CarSetup {
@@ -346,16 +367,17 @@ export function unpackSetup(text: string): CarSetup {
   const signals: any[] = Array.isArray(raw.can?.signals) ? raw.can.signals : []
   const messages = signals.flatMap((s): Message[] => {
     const custom = customFrom(s)
-    if (!custom) return []
-    const m: Message = { source: custom.id, custom, id: number(s.id, 0, MAX_ID(true)), extended: s.extended === true, byte: number(s.byte, 0, 7), bytes: number(s.bytes, 1, 4),
+    if (!custom && !(ours(s) && SOURCES.some((x) => x.id === s.source))) return []
+    const bytes = number(s.bytes, 1, 4), shift = number(s.shift ?? 0, 0, 31)
+    const m: Message = { ...(custom ? { source: custom.id, custom } : { source: s.source }), id: number(s.id, 0, MAX_ID(true)), extended: s.extended === true, byte: number(s.byte, 0, 7), bytes, shift, bits: number(s.bits ?? 8 * bytes - shift, 1, 32),
       little: s.little === true, signed: s.signed === true, scale: number(s.scale, -1e6, 1e6), offset: number(s.offset ?? 0, -1e6, 1e6), timeoutMs: number(s.timeoutMs ?? 1000, 50, 60000),
       example: s.app?.example === true }
-    if (![m.byte, m.bytes].every(Number.isInteger) || messageError(m)) throw new Error('That setup file is damaged.')
+    if (![m.byte, m.bytes, m.shift, m.bits].every(Number.isInteger) || messageError(m)) throw new Error('That setup file is damaged.')
     return [m]
   })
-  const own = [...sensors, ...messages].filter((s) => s.custom).map((s) => s.source)
+  const own = [...sensors, ...messages].map((s) => s.source)
   if (new Set(own).size < own.length) throw new Error('That setup file uses the same reading or input twice.')
-  return { sensors, car: mode, messages, signals: signals.filter((s) => !isCustom(String(s?.source))) }
+  return { sensors, car: mode, messages, signals: signals.filter((s) => !isCustom(String(s?.source)) && !ours(s)) }
 }
 
 export const emptySetup = (): CarSetup => ({ sensors: [], car: 'off', messages: [], signals: [] })

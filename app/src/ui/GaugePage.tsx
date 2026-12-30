@@ -74,7 +74,7 @@ function SensorsRow({ setup, onOpen }: { setup: CarSetup | null; onOpen: () => v
     <Section title="Sensors">
       {list.length || (setup && setup.car !== 'off') ? <dl className="from">
         {list.map((s) => <div key={s.source}><dt>{sourceOf(s).name}</dt><dd>{getPreset(s.preset)?.name ?? 'My own sensor'}, input {inputName(s.input)}</dd></div>)}
-        {setup?.messages.map((m) => <div key={m.source}><dt>{m.custom.name}</dt><dd>The car's own messages</dd></div>)}
+        {setup?.messages.map((m) => <div key={m.source}><dt>{sourceOf(m).name}</dt><dd>The car's own messages</dd></div>)}
         {setup?.car === 'obd' && <div><dt>Car's OBD2 port</dt><dd>On</dd></div>}
         {setup?.car === 'listen' && !setup.messages.length && <div><dt>The car's own messages</dt><dd>On</dd></div>}
       </dl> : <p className="hint">Nothing set up yet, so this gauge has no real readings to show.</p>}

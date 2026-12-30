@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { formatValue } from '../gauge/layout.ts'
 import { MAX_CUSTOM, type CustomReading } from '../gauge/custom.ts'
-import { SOURCES, getUnit, isCustom, sourceOf, type SourceId } from '../gauge/sources.ts'
+import { SOURCES, getUnit, isCustom, sourceOf, type Shows, type SourceId } from '../gauge/sources.ts'
 import {
   MAX_POINTS, OUTSIDE_AIR, SENSOR_SOURCES, addMessage, addSensor, curveAt, customFull, messagesFull, removeSource, setObd, freeInputs, getPreset, inputName, isPressure, moveInput, packSetup, pointsError, presetsFor, readingAt,
   sensorProblems, setupTooBig, toBase, toShown, unpackSetup, voltsFor, whereFrom, withPreset, zeroFrom, type CarSetup, type CurvePoint, type Sensor,
@@ -23,7 +23,7 @@ function shownText(s: Sensor, volts: number): string {
   return `${formatValue(toShown(s, v), Math.max(1, u.decimals))} ${u.id === 'afr' ? 'AFR' : u.label}`
 }
 
-export function Sensors({ name, setup, setSetup, saved, focus, onTry, customs, onCustom, tooOld, children }: {
+export function Sensors({ name, setup, setSetup, saved, focus, onTry, customs, onCustom, onFind, tooOld, children }: {
   name: string; setup: CarSetup; setSetup: (make: (s: CarSetup) => CarSetup) => void; saved: boolean
   /** The sensor to open first. */
   focus?: SourceId
@@ -33,6 +33,8 @@ export function Sensors({ name, setup, setSetup, saved, focus, onTry, customs, o
   customs: CustomReading[]
   /** Changes one, or makes a new one and hears where it comes from. */
   onCustom: (c?: CustomReading, made?: (c: CustomReading, from: From) => void) => void
+  /** Opens the search in the car's messages. */
+  onFind: (what?: Shows) => void
   /** Why the connected gauge cannot take this setup. */
   tooOld: string | null
 }) {
@@ -41,7 +43,7 @@ export function Sensors({ name, setup, setSetup, saved, focus, onTry, customs, o
   const [note, setNote] = useState<{ text: string; bad: boolean } | null>(null)
   const sensor = setup.sensors.find((s) => s.source === open) ?? null
   const message = setup.messages.find((m) => m.source === open) ?? null
-  const missing = SENSOR_SOURCES.filter((id) => !setup.sensors.some((s) => s.source === id))
+  const missing = SENSOR_SOURCES.filter((id) => ![...setup.sensors, ...setup.messages].some((s) => s.source === id))
   const change = (next: Sensor) => {
     setRemoved(null)
     setSetup((all) => ({ ...all, sensors: all.sensors.map((s) => (s.source === next.source ? next : s)) }))
@@ -117,12 +119,17 @@ export function Sensors({ name, setup, setSetup, saved, focus, onTry, customs, o
 
       {sensor && <SensorEditor key={`${sensor.source}`} s={sensor} setup={setup} change={change} onTry={onTry}
         remove={removeOpen} />}
-      {message && <MessageEditor key={message.source} m={message} remove={removeOpen}
+      {message && <MessageEditor key={`${message.source}/${message.id}/${message.byte}`} m={message} remove={removeOpen} onFind={() => onFind({ source: message.source, custom: message.custom })}
         change={(next) => { setRemoved(null); setSetup((all) => ({ ...all, messages: all.messages.map((m) => (m.source === next.source ? next : m)) })) }} />}
 
       <Section title="Readings from the car" tour="car">
         <div data-pick="obd"><Switch label="Use the car's OBD2 port" checked={setup.car === 'obd'} onChange={(on) => setSetup((all) => setObd(all, on))} /></div>
         <p className="hint">The gauge asks the car which readings it offers, and only ever reads. A sensor you added wins over the car. Works on most US cars from 2008 on.</p>
+        <div className="buttons"><button className="btn main" onClick={() => onFind()}>Find a reading in your car</button></div>
+        <p className="hint">For readings that never reach the OBD2 port, such as fuel level in many older cars. The app helps you search the car's own messages.</p>
+        {setup.messages.some((m) => !m.custom) && <div className="buttons" role="group" aria-label="Found in the car">
+          {setup.messages.filter((m) => !m.custom).map((m) => <button key={m.source} className="btn" aria-pressed={open === m.source} onClick={() => setOpen(m.source)}>{sourceOf(m).name}, found</button>)}
+        </div>}
         <dl className="from">
           {[...SOURCES, ...customs.map((c) => sourceOf({ source: c.id, custom: c }))].map((s) => <div key={s.id}><dt>{s.name}</dt><dd>{whereFrom(setup, s.id)}</dd></div>)}
         </dl>

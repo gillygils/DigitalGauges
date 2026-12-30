@@ -94,12 +94,12 @@ test('a gauge takes only so many', () => {
 })
 
 test('a value is picked out of a message like the gauge does it', () => {
-  const m: Message = { ...addMessage(emptySetup(), gear).messages[0], byte: 2, bytes: 2, signed: true, scale: 0.5, offset: 10 }
+  const m: Message = { ...addMessage(emptySetup(), gear).messages[0], byte: 2, bytes: 2, bits: 16, signed: true, scale: 0.5, offset: 10 }
   // The same message and answers as in firmware/test/car_test.cpp.
   const data = [0, 0, 0xff, 0x38, 0x10, 0x27, 0, 0]
   assert.equal(messageValue(m, data), -90)
   assert.equal(messageValue({ ...m, byte: 4, little: true, signed: false, scale: 0.05, offset: 0 }, data), 500.05 - 0.05)
-  assert.equal(messageValue({ ...m, byte: 0, bytes: 4, signed: false, scale: 1, offset: 0 }, [0xff, 0xff, 0xff, 0xff]), 4294967295)
+  assert.equal(messageValue({ ...m, byte: 0, bytes: 4, bits: 32, signed: false, scale: 1, offset: 0 }, [0xff, 0xff, 0xff, 0xff]), 4294967295)
   assert.equal(messageValue(m, [1, 2, 3]), null)
   assert.match(messageError({ ...m, byte: 7 })!, /8 bytes/)
   assert.match(messageError({ ...m, id: 0x800 })!, /7FF/)

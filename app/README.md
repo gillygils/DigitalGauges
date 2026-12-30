@@ -91,6 +91,13 @@ An animation lists its colors in `tints`, each with a name and a default for day
 they follow, and `tints.ts` works out the shades, so a saved face holds only the colors the user changed. An outline is one
 setting for a whole face (`Scene.outline`). Gauges before firmware 1.3.0 show the live number without it.
 
+## Finding readings in the car's messages
+
+`Finder.tsx` guides a search for readings that never reach the OBD2 port. The gauge listens (`@WATCH`) while the user says what
+the dash shows at a few moments. `finder.ts` compares that with every place in every message, and shows the best three live.
+`cars.ts` has places from published lists, to try first. A fuel recording waits in the browser until after the fill-up. The
+gauge never sends to the car meanwhile, and gets its old setup back if nothing is saved. Needs gauge firmware 1.6.0.
+
 ## Demo
 
 <https://gillygils.github.io/DigitalGauges/?demo> is the whole app with two pretend gauges, starting as a new user. Nothing in it

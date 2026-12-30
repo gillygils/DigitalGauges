@@ -13,6 +13,7 @@ import { SENSOR_SOURCES, addSensor, emptySetup, removeSource, replaceInSetup, sa
 import { AnimatedSettings } from './AnimatedSettings.tsx'
 import { ConnectSheet } from './Connect.tsx'
 import { CustomForm, type From } from './CustomForm.tsx'
+import { Finder } from './Finder.tsx'
 import { FacesPage } from './FacesPage.tsx'
 import { GaugePage, type SetupState } from './GaugePage.tsx'
 import { GaugesPage } from './GaugesPage.tsx'
@@ -61,6 +62,8 @@ export function App() {
   /** The gallery face whose readings are being chosen, and what was chosen so far. */
   const [picking, setPicking] = useState<{ c: Collection; f: GalleryFace } | null>(null)
   const [chosen, setChosen] = useState<Picks>([])
+  /** The search in the car's messages, and what for. */
+  const [finding, setFinding] = useState<{ what?: Shows } | null>(null)
   const [tab, setTab] = useState<Tab>('faces')
   const [inside, setInside] = useState<Inside | null>(null)
   const [connecting, setConnecting] = useState<{ target?: Owned } | null>(null)
@@ -395,7 +398,7 @@ export function App() {
         : inside?.kind === 'sensors' && mine ? <>
           <Sensors key={mine.id} name={mine.name} setup={mine.setup ?? emptySetup()} setSetup={(make: (s: CarSetup) => CarSetup) => gauge.setSetup(mine.id, make)} saved={gauge.listSaved}
             focus={start === 'sensors' ? use : undefined} onTry={start === 'sensors' ? sweep : undefined}
-            customs={customs} onCustom={(c, made) => setMaking({ start: c, made: made ?? (() => {}), askFrom: true })}
+            onFind={(what) => setFinding({ what })} customs={customs} onCustom={(c, made) => setMaking({ start: c, made: made ?? (() => {}), askFrom: true })}
             tooOld={info && here?.id === mine.id ? tooOldFor(info, setupReadings(mine.setup ?? emptySetup())) : null} />
           <SaveBar here={here?.id === mine.id} name={mine.name} saved={setupState.same} busy={busy} sending={busy && here?.id === mine.id} blocked={setupTooBig(mine.setup ?? emptySetup())} onSave={() => saveSensors(mine)} />
           {start === 'sensors' && <Tour steps={needsSensor(use) ? SENSOR_STEPS : OBD_STEPS} view={view} canLeave={again} resetSweep={() => setSwept(null)}
@@ -426,6 +429,9 @@ export function App() {
       </div>}
       {picking && <PickReadings {...picking} picks={chosen} onPicks={setChosen} customs={customs} onClose={() => setPicking(null)}
         onCustom={(made) => setMaking({ askFrom: false, made })} onUse={(shows) => { setPicking(null); pickFace(picking.c, picking.f, shows) }} />}
+      {finding && mine && <Finder key={mine.id} gauge={gauge} mine={mine} customs={customs} first={finding.what} setSetup={(make) => gauge.setSetup(mine.id, make)}
+        onNewCustom={(c) => setCustoms((all) => mergeCustom(all, [c]))} onMakeCustom={(made) => setMaking({ askFrom: false, made })}
+        onConnect={() => setConnecting({ target: mine })} onClose={() => setFinding(null)} />}
       {making && <CustomForm start={making.start} askFrom={making.askFrom && !making.start} onSave={saveCustom} onClose={() => setMaking(null)}
         usedBy={faces.list.filter((f) => customIn(f.scene).some((c) => c.id === making.start?.id)).map((f) => f.name)}
         onDelete={making.start && (() => deleteCustom(making.start!))} />}
