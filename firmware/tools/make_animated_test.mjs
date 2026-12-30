@@ -273,7 +273,48 @@ const faces = await page.evaluate(() => {
     kit.after()
     kit.part('alert', { ...kit.words('HIGH', 54, 110, 196, 6), color: pair('#FF5A48'), above: 230, clearBelow: 228, flash: 2 })
   })
-  return { test_coolant: coolant, test_fuel: fuel, test_umbrella_side: side, test_umbrella_above: above, test_umbrella_turning: turning }
+  // The heaviest face people can make in the app: every pixel of a full-screen animation
+  // moves, with the dial as a second full-screen picture on top.
+  const heavy = face('Test full screen', 'rpm', 1, 0, ({ assets, part, digits }) => {
+    assets.bg = { ...flat(480, 480, ['#000000'], (g) => g.fillRect(0, 0, 480, 480), true), colors: lists(['#101018']) }
+    const shades = ['#1B2A6B', '#2E4BB5', '#5B3FA8', '#A83F8E', '#D9524A', '#F08A2C']
+    // Twelve frames turn it by six stripes, which is where it starts again.
+    const frames = Array.from({ length: 12 }, (_, f) => flat(240, 240, shades, (g) => {
+      g.translate(120, 120)
+      g.rotate(f * Math.PI / 24)
+      g.translate(-120, -120)
+      for (let i = 0; i < 24; i++) {
+        g.fillStyle = shades[i % 6]
+        g.beginPath()
+        for (const [turn, way] of [[0, 1], [1, -1]])
+          for (let k = 0; k <= 40; k++) {
+            const d = (way > 0 ? k : 40 - k) * 4.4, a = (i + turn) * Math.PI / 12 + d * 0.012
+            g.lineTo(120 + Math.cos(a) * d, 120 + Math.sin(a) * d)
+          }
+        g.fill()
+      }
+    }, true))
+    assets.swirl = { ...frames[0], frames: 12, bytes: frames.flatMap((f) => f.bytes), colors: lists(shades) }
+    assets.dial = { ...flat(480, 480, ['#FFFFFF', '#000000'], (g) => {
+      for (let i = 0; i <= 40; i++) {
+        const a = (135 + i * 6.75) * Math.PI / 180, major = i % 5 === 0
+        for (const [color, extra] of [['#000000', 6], ['#FFFFFF', 0]]) {
+          g.strokeStyle = color
+          g.lineWidth = (major ? 6 : 3) + extra
+          g.beginPath()
+          g.moveTo(240 + Math.cos(a) * ((major ? 190 : 206) - extra / 2), 240 + Math.sin(a) * ((major ? 190 : 206) - extra / 2))
+          g.lineTo(240 + Math.cos(a) * (226 + extra / 2), 240 + Math.sin(a) * (226 + extra / 2))
+          g.stroke()
+        }
+      }
+    }), colors: lists([null, '#FFFFFF', '#000000']) }
+    part('sprite', { image: 'swirl', x: 0, y: 0, scale: 2, fps: 10 })
+    part('sprite', { image: 'dial', x: 0, y: 0 })
+    part('needle', { cx: 240, cy: 240, min: 0, max: 8000, startDeg: 135, sweepDeg: 270, tail: 34, length: 188, baseWidth: 14, tipWidth: 4,
+      color: pair('#FFFFFF'), zones: [], cap: { r: 24, color: pair('#FFFFFF'), inner: { r: 20, color: pair('#101018') } } })
+    part('number', { ...digits(76, 350, 7), maxChars: 4 })
+  })
+  return { test_full_screen: heavy, test_coolant: coolant, test_fuel: fuel, test_umbrella_side: side, test_umbrella_above: above, test_umbrella_turning: turning }
 })
 await browser.close()
 

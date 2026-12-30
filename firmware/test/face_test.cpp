@@ -277,7 +277,8 @@ static void animated(const std::string &dir, const char *saveTo) {
   }
   check(changes == 2, "flickers near a limit", "gap");
   struct { const char *id; int source; float from, to; } runs[] = {{"test_coolant", 2, 4, 132}, {"test_fuel", 8, 100, 0},
-                                                                      {"test_umbrella_side", 2, 45, 130}, {"test_umbrella_above", 2, 45, 130}, {"test_umbrella_turning", 2, 45, 130}};
+                                                                      {"test_umbrella_side", 2, 45, 130}, {"test_umbrella_above", 2, 45, 130}, {"test_umbrella_turning", 2, 45, 130},
+                                                                      {"test_full_screen", 1, 0, 8000}};
   for (auto &r : runs) {
     std::vector<uint8_t> f = load(dir + "/" + r.id + ".dgf");
     const char *error = FaceReader().read(f.data(), f.size(), face);
@@ -360,7 +361,7 @@ static void customSource(const std::string &dir) {
 }
 
 int main(int argc, char **argv) {
-  for (std::string id : {"boost", "tach", "speed", "four", "mixed", "test_coolant", "test_fuel", "test_umbrella_side", "test_umbrella_above", "test_umbrella_turning"}) {
+  for (std::string id : {"boost", "tach", "speed", "four", "mixed", "test_coolant", "test_fuel", "test_umbrella_side", "test_umbrella_above", "test_umbrella_turning", "test_full_screen"}) {
     std::vector<uint8_t> file = load(std::string(argv[1]) + "/" + id + ".dgf");
     static Face face;
     const char *error = FaceReader().read(file.data(), file.size(), face);
