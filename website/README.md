@@ -29,5 +29,5 @@ That makes `dist/index.html`, one file that works anywhere, with the 3D shape in
 | `concepts/app` | Screenshots of the app's editor |
 | `concepts/fonts` | SIL Open Font License, texts included |
 
-Open a concept in a browser to see it. To redo the faces, run `npm run dev -- --port 5199` in `app/`, then
+`concepts/index.html` switches between the three. It needs a web server, such as `python3 -m http.server` in that folder. Each concept also opens on its own. To redo the faces, run `npm run dev -- --port 5199` in `app/`, then
 `node website/tools/render-faces.mjs` (needs Playwright).

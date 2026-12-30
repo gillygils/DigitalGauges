@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Digital Gauges home page looks</title>
+<meta name="claude:search" content="Three clickable home page designs for a round digital car gauge: Black, Color and Manual. Buttons at the bottom switch between them. Shows real gauge faces, the face editor, day and night colors, warnings and what the gauge reads.">
+<meta name="robots" content="noindex"><style id="look"></style></head>
+<body><div id="page"></div><div id="switch"></div>
+<script type="module">
+// Shows one concept at a time inside this page, so its links and buttons work as on a real site.
+const looks = [['a-black', 'Black'], ['b-color', 'Color'], ['c-manual', 'Manual']]
+const bar = document.getElementById('switch').attachShadow({ mode: 'open' })
+bar.innerHTML = `<style>
+div{position:fixed;z-index:9;left:50%;bottom:max(14px,env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;gap:4px;padding:5px;border-radius:30px;background:#161719;box-shadow:0 0 0 1px #ffffff38,0 6px 24px #0007}
+button{font:600 15px system-ui,sans-serif;min-height:44px;padding:0 18px;border:0;border-radius:24px;background:none;color:#fff;cursor:pointer}
+button[aria-pressed=true]{background:#fff;color:#000}button:focus-visible{outline:2px solid #fff;outline-offset:2px}
+</style><div role="group" aria-label="Choose a look">${looks.map(([id, name]) => `<button data-id="${id}">${name}</button>`).join('')}</div>`
+let wanted
+async function show(id) {
+  wanted = id
+  for (const b of bar.querySelectorAll('button')) b.setAttribute('aria-pressed', b.dataset.id === id)
+  const doc = new DOMParser().parseFromString(await (await fetch(`${id}.html`)).text(), 'text/html')
+  if (wanted !== id) return
+  const scripts = [...doc.querySelectorAll('script')].map((s) => { s.remove(); return s.textContent })
+  document.getElementById('look').textContent = doc.querySelector('style').textContent
+  document.getElementById('page').innerHTML = doc.body.innerHTML
+  for (const text of scripts) document.getElementById('page').append(Object.assign(document.createElement('script'), { type: 'module', textContent: text }))
+  scrollTo(0, 0)
+}
+bar.addEventListener('click', (e) => { if (e.target.dataset.id) show(e.target.dataset.id) })
+show('a-black')
+</script></body></html>
