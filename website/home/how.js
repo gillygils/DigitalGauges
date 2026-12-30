@@ -55,13 +55,13 @@ function tell(now) {
 
 // ---------------------------------------------------------------- the wiring picture
 const WAYS = {
-  sensor: { color: '#b01408', scene: () => face('digital', 'solid'), text: 'Boost, oil pressure, fuel pressure and a wideband’s AFR come from sensors with a 0-5 V output, wired to the box. In the app you say which sensor it is, or what each voltage means.' },
+  sensor: { color: '#b01408', scene: () => face('digital', 'solid'), text: 'Boost, oil pressure, fuel pressure and a wideband’s AFR come from sensors with a 0-5 V output, wired to the gauge. In the app you say which sensor it is, or what each voltage means.' },
   car: { color: '#1f6cd0', scene: () => face('tach', 'segments'), text: 'Speed, RPM and coolant can come from the car’s OBD2 plug, if your car offers them. The gauge only asks for current readings. It cannot clear codes or change anything in the car.' },
   power: { color: '#d86a00', scene: () => face('digital', 'solid', 'battery'), text: 'A fused 12 volt wire that is live with the key on. The gauge starts with the car and is fully off when the car is off.' },
 }
-const NODES = { // x, y, width, height, words. The first set is for wide screens, the second for phones.
-  wide: { size: [900, 520], sensor: [120, 80, 230, 104, 'Sensors', '0-5 V'], car: [120, 260, 230, 104, 'OBD2 plug', 'data only'], power: [120, 440, 230, 104, '12 V wire', 'on with the key'], box: [450, 260, 170, 200, 'Small box', 'hidden away'], gauge: [752, 260, 290] },
-  tall: { size: [440, 700], sensor: [76, 60, 136, 100, 'Sensors', '0-5 V'], car: [220, 60, 136, 100, 'OBD2 plug', 'data only'], power: [364, 60, 136, 100, '12 V wire', 'with the key'], box: [220, 290, 230, 110, 'Small box', 'hidden away'], gauge: [220, 552, 280] },
+const NODES = { // x, y, width, height, words. The board sits right behind the screen. The first set is for wide screens, the second for phones.
+  wide: { size: [900, 520], sensor: [120, 80, 230, 104, 'Sensors', '0-5 V'], car: [120, 260, 230, 104, 'OBD2 plug', 'data only'], power: [120, 440, 230, 104, '12 V wire', 'on with the key'], board: [585, 260, 370, 236], label: [491, 252], gauge: [735, 260, 300] },
+  tall: { size: [440, 660], sensor: [76, 60, 136, 100, 'Sensors', '0-5 V'], car: [220, 60, 136, 100, 'OBD2 plug', 'data only'], power: [364, 60, 136, 100, '12 V wire', 'with the key'], board: [220, 390, 270, 260], label: [220, 300], gauge: [220, 500, 290] },
 }
 const svg = document.querySelector('.plan svg'), fed = new Gauge($('fed'), WAYS.sensor.scene())
 let way = 'sensor', shape = ''
@@ -69,16 +69,17 @@ function plan() {
   const kind = innerWidth > 760 ? 'wide' : 'tall'
   if (kind !== shape) {
     shape = kind
-    const N = NODES[kind], [w, h] = N.size, [bx, by, bw, bh] = N.box, [gx, gy, gs] = N.gauge
+    const N = NODES[kind], [w, h] = N.size, [bx, by, bw, bh] = N.board, [lx, ly] = N.label, [gx, gy, gs] = N.gauge
     const path = (id) => {
       const [x, y, nw, nh] = N[id], i = ['sensor', 'car', 'power'].indexOf(id) - 1
       if (kind === 'wide') { const a = x + nw / 2, b = bx - bw / 2, m = (a + b) / 2, end = by + i * 50; return `M${a} ${y}C${m} ${y} ${m} ${end} ${b} ${end}` }
       const a = y + nh / 2, b = by - bh / 2, m = (a + b) / 2, end = bx + i * 60; return `M${x} ${a}C${x} ${m} ${end} ${m} ${end} ${b}`
     }
-    const cable = kind === 'wide' ? `M${bx + bw / 2} ${by}H${gx - gs / 2}` : `M${bx} ${by + bh / 2}V${gy - gs / 2}`
     const node = (id) => { const [x, y, nw, nh, a, b] = N[id]; return `<g class="node" data-node="${id}"><rect x="${x - nw / 2}" y="${y - nh / 2}" width="${nw}" height="${nh}" rx="8"/><text x="${x}" y="${y - 4}">${a}</text><text class="sm" x="${x}" y="${y + 24}">${b}</text></g>` }
     svg.setAttribute('viewBox', `0 0 ${w} ${h}`)
-    svg.innerHTML = Object.keys(WAYS).map((id) => `<path class="wire" d="${path(id)}"/><path class="run" data-run="${id}" d="${path(id)}"/>`).join('') + `<path class="wire" d="${cable}"/><path class="run on" data-cable d="${cable}"/><circle cx="${gx}" cy="${gy}" r="${gs / 2 + 9}" fill="#1a1a1a"/>` + ['sensor', 'car', 'power', 'box'].map(node).join('')
+    svg.innerHTML = Object.keys(WAYS).map((id) => `<path class="wire" d="${path(id)}"/><path class="run" data-run="${id}" d="${path(id)}"/>`).join('') +
+      `<g class="pcb"><rect x="${bx - bw / 2}" y="${by - bh / 2}" width="${bw}" height="${bh}" rx="10"/>${[[-1, -1], [-1, 1], [1, -1], [1, 1]].map(([i, j]) => `<circle cx="${bx + i * (bw / 2 - 16)}" cy="${by + j * (bh / 2 - 16)}" r="6"/>`).join('')}<text x="${lx}" y="${ly}">Circuit board</text><text class="sm" x="${lx}" y="${ly + 27}">behind the screen</text></g>` +
+      `<circle cx="${gx}" cy="${gy}" r="${gs / 2 + 9}" fill="#1a1a1a"/>` + Object.keys(WAYS).map(node).join('')
     const c = $('fed').style; c.left = `${(gx / w) * 100}%`; c.top = `${(gy / h) * 100}%`; c.width = `${(gs / w) * 100}%`
   }
   const { color, text } = WAYS[way]
