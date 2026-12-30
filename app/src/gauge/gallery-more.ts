@@ -123,13 +123,14 @@ const shiftBands: Bands = { bar: 'place', needle: false, number: false, strip: f
   { from: 4500, to: 6500, color: { day: '#FFC81E', night: '#A87C10' } },
   { from: 6500, to: 8000, color: { day: '#FF2A2A', night: '#D02020' } },
 ] }
+// Numbers with a dot, or four digits, stay clear of the red limit mark beside them.
 /** Lights across the top that go green, yellow, then red. */
 const shiftLights = face('shift-lights', 'Shift Lights', {
   day: palette('#08080A', '#C8CCD0', '#20D860', '#FFFFFF', '#FF3A30'),
   night: palette('#000000', '#7C8084', '#148C3C', '#A8ACB0', '#FF3A30'),
 }, [['Lights', 'rpm'], ['Large number', 'speed']], (r) => ({ font: 'Oxanium', bands: r.source === 'rpm' ? shiftBands : null }), ([lights, big]) => [
   { type: 'bar', reading: 0, x: C, y: C, r: 238, thick: 58, start: 180, sweep: 180, look: 'segments', marks: false },
-  number(1, C, 212, fitNumber(big, 'Oxanium', 172, 330), 'Oxanium'),
+  number(1, C, 212, fitNumber(big, 'Oxanium', 172, big.source === 'speed' ? 330 : 290), 'Oxanium'),
   words(1, tag(big).show, C, 296, fitWords(tag(big).text, 'Oxanium', 30, 330), 'Oxanium'),
   line(C, 326, 360, 0, 3),
   number(0, 214, 368, fitNumber(lights, 'Oxanium', 72, 190), 'Oxanium'),
@@ -146,7 +147,7 @@ const eighties = face('eighties', 'Eighties Dash', {
 }, [['Large number', 'speed'], ['Bars', 'rpm'], ['Left', 'coolant_temp'], ['Right', 'fuel_pressure']], { font: 'DSEG7' }, ([big, bars, left, right]) => [
   ...[236, 214, 192].map((r, i): Part => ({ type: 'bar', reading: 1, x: C, y: C, r, thick: 18, start: 166, sweep: 208, look: 'segments', marks: false, own: i ? teal : amber })),
   words(1, 'both', C, 90, fitWords(both(bars), 'DSEG7', 26, 170), 'DSEG7'),
-  number(0, C, 184, fitNumber(big, 'DSEG7', 112, 290), 'DSEG7'),
+  number(0, C, 184, fitNumber(big, 'DSEG7', 112, big.source === 'speed' ? 290 : 262), 'DSEG7'),
   // Speed comes without limits. Anything else needs its own warning word.
   ...(big.source === 'speed' ? [words(0, 'unit', C, 266, 30, 'DSEG7')] : [words(0, 'both', 196, 266, fitWords(both(big), 'DSEG7', 28, 190), 'DSEG7'), alert(0, 350, 266, 30, 'DSEG7')]),
   line(C, 294, 380, 0, 3, teal),
