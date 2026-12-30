@@ -121,7 +121,7 @@ function fire(x, cx, y, s, p, edge2 = 0) {
   }
 }
 var FIRE = [["#741306", "#3C0A02"], ["#E8260C", "#8A1808"], ["#F45006", "#953104"], ["#FF7A00", "#A04A00"], ["#FFA10F", "#A46308"], ["#FFC81E", "#A87C10"], ["#FFDE67", "#A8883C"], ["#FFF3B0", "#A89468"]];
-var flat = (day2, night2) => ({ w: 480, h: 480, frames: 1, scale: 1, solid: true, colors: [[day2, night2]], draw: (x) => {
+var flat = (day2, night) => ({ w: 480, h: 480, frames: 1, scale: 1, solid: true, colors: [[day2, night]], draw: (x) => {
   x.fillStyle = day2;
   x.fillRect(0, 0, 480, 480);
 } });
@@ -868,7 +868,7 @@ function itemParts(it, readings, items) {
   if (it.lost) live.push({ type: "nodata", reading: reading3, x, y, size: it.lostSize, text: it.lost, font: font2 });
   return { statics: [], live };
 }
-var pair = ([day2, night2]) => ({ day: day2, night: night2 });
+var pair = ([day2, night]) => ({ day: day2, night });
 function animatedLayout({ animated }) {
   if (!animated) return { statics: [], live: [] };
   const made2 = getAnimation(animated.id);
@@ -1035,7 +1035,7 @@ var unlock = (scene) => structuredClone({ readings: activeReadings(scene), items
 
 // ../../../../../tmp/claude-0/s/439972334712/scratchpad/ready/app/src/gauge/gallery-more.ts
 var palette2 = (face2, marks, live, number2, warn2) => ({ face: face2, marks, live, number: number2, warn: warn2 });
-var own = (day2, night2) => ({ day: day2, night: night2 });
+var own = (day2, night) => ({ day: day2, night });
 var reading = (source, font2, look2 = {}) => ({ ...defaultReading(source), font: font2, ...look2 });
 var face = (id, name, colors, readings, items) => ({
   id,
@@ -1864,7 +1864,6 @@ function drawOwn(p) {
   }
 }
 var dayNight = document.querySelector(".daynight");
-var night = document.querySelector(".night");
 var day = new Gauge(document.getElementById("day"), pick("tach/dial"));
 var dark = new Gauge(document.getElementById("dark"), pick("tach/dial"), "night");
 var afr = pick("digital/solid/lambda");
@@ -1909,7 +1908,7 @@ function frame(now) {
   if (near(own2)) drawOwn(smooth("own", through(own2), dt));
   if (near(dayNight)) {
     const p = ease(clamp((smooth("night", through(dayNight), dt) - 0.18) / 0.6));
-    night.style.clipPath = `inset(0 0 0 ${(1 - p) * 100}%)`;
+    document.documentElement.style.setProperty("--night", `${(1 - p) * 100}%`);
     const values = { rpm: 2400 + p * 2600, speed: 34 + p * 31 };
     day.draw(values);
     dark.draw(values);

@@ -47,7 +47,7 @@ function drawOwn(p) {
 }
 
 // ---------------------------------------------------------------- day and night
-const dayNight = document.querySelector('.daynight'), night = document.querySelector('.night')
+const dayNight = document.querySelector('.daynight')
 const day = new Gauge(document.getElementById('day'), pick('tach/dial')), dark = new Gauge(document.getElementById('dark'), pick('tach/dial'), 'night')
 
 // ---------------------------------------------------------------- warnings follow the scroll
@@ -87,7 +87,7 @@ function frame(now) {
   if (near(own)) drawOwn(smooth('own', through(own), dt))
   if (near(dayNight)) {
     const p = ease(clamp((smooth('night', through(dayNight), dt) - 0.18) / 0.6))
-    night.style.clipPath = `inset(0 0 0 ${(1 - p) * 100}%)`
+    document.documentElement.style.setProperty('--night', `${(1 - p) * 100}%`)
     const values = { rpm: 2400 + p * 2600, speed: 34 + p * 31 }
     day.draw(values); dark.draw(values)
   }
