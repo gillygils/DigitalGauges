@@ -5,6 +5,7 @@ import { getFont, textWidth, wordsFont, type FontId } from './fonts.ts'
 import { stageShow, type AnimatedPart, type Art, type Look, type Motion, type NumberShade, type Shade, type Show } from './animation.ts'
 import { getAnimation } from './gallery-animated.ts'
 import { needleArt, paintNeedle } from './needles.ts'
+import { ownNeedle } from './ownneedle.ts'
 import { resolve, tintArt, tintOf, wear } from './tints.ts'
 import { reach, type Range } from './bands.ts'
 import type { Item, ItemOf, OwnColor } from './items.ts'
@@ -137,8 +138,13 @@ function needleShape(length: number) {
 /** The gauge can swap the colors of a picture for three ranges of its reading. */
 export const NEEDLE_LOOKS = 3
 
-function shapedNeedle(it: ItemOf<'dial'>, s: Reading, { day, night }: Record<Theme, Palette>): LivePart {
+/** What a needle needs from the whole face. */
+type NeedleLook = Pick<Scene, 'colors' | 'needlePicture'>
+
+function shapedNeedle(it: ItemOf<'dial'>, s: Reading, { colors: { day, night }, needlePicture }: NeedleLook): LivePart {
   const id = it.shape!
+  const turns = { reading: it.reading, center: [it.x, it.y] as Point, min: s.min, max: s.max, start: it.start, sweep: it.sweep }
+  if (id === 'own') return { type: 'pointer', ...turns, ...ownNeedle(needlePicture!, it.needle), looks: [] }
   const { art, pivot } = needleArt(id, it.needle)
   const paint = (c: Record<Theme, string>) => paintNeedle(id, art, [c.day, c.night])
   const warn = { day: day.warn, night: night.warn }
@@ -149,11 +155,13 @@ function shapedNeedle(it: ItemOf<'dial'>, s: Reading, { day, night }: Record<The
     ...(s.warnHigh !== null ? [{ show: { from: s.warnHigh }, color: warn }] : []),
     ...(s.warnLow !== null ? [{ show: { to: past(s.warnLow) }, color: warn }] : []),
   ].slice(0, NEEDLE_LOOKS).map(({ show, color }): Worn => ({ show: { ...show, gap: 0 }, art: paint(color) }))
-  return { type: 'pointer', reading: it.reading, own: it.own, art: paint(it.own ?? { day: day.live, night: night.live }), looks, pivot,
-    center: [it.x, it.y], min: s.min, max: s.max, start: it.start, sweep: it.sweep, length: it.needle }
+  return { type: 'pointer', ...turns, own: it.own, art: paint(it.own ?? { day: day.live, night: night.live }), looks, pivot, length: it.needle }
 }
 
-function dialParts(it: ItemOf<'dial'>, s: Reading, palette: Record<Theme, Palette>): Parts {
+/** For placing words between the labels, where the needle does not matter. */
+const MEASURE: NeedleLook = { get colors() { return PRESETS[0].colors }, needlePicture: null }
+
+function dialParts(it: ItemOf<'dial'>, s: Reading, face: NeedleLook): Parts {
   const statics: StaticPart[] = []
   const { r, start, sweep } = it
   const center: Point = [it.x, it.y]
@@ -184,7 +192,8 @@ function dialParts(it: ItemOf<'dial'>, s: Reading, palette: Record<Theme, Palett
       statics.push({ type: 'text', id: `label ${t}`, text: t, x, y, size, color: color(v), font })
     })
   }
-  if (it.needle && it.shape && it.shape !== 'plain') return { statics, live: [shapedNeedle(it, s, palette)] }
+  // A picture that got lost leaves the plain needle.
+  if (it.needle && it.shape && it.shape !== 'plain' && (it.shape !== 'own' || face.needlePicture)) return { statics, live: [shapedNeedle(it, s, face)] }
   return { statics, live: it.needle
     ? [{ type: 'needle', reading: it.reading, own: it.own, ranges: rangesFor(s, 'needle'), center, min: s.min, max: s.max, start, sweep, ...needleShape(it.needle) }] : [] }
 }
@@ -232,10 +241,10 @@ export function wordsText(it: ItemOf<'words'>, readings: Reading[], items: Item[
   return unit.divideLabels && !labeled ? 'RPM' : unit.label
 }
 
-function itemParts(it: Item, readings: Reading[], items: Item[], palette: Record<Theme, Palette>): Parts {
+function itemParts(it: Item, readings: Reading[], items: Item[], face: NeedleLook): Parts {
   const { reading, x, y, own } = it
   const s = readings[reading]
-  if (it.type === 'dial') return dialParts(it, s, palette)
+  if (it.type === 'dial') return dialParts(it, s, face)
   if (it.type === 'bar') return barParts(it, s)
   if (it.type === 'line') {
     const [[x0, y0], [x1, y1]] = [180, 0].map((turn) => polar(it.angle + turn, it.length / 2, [x, y]))
@@ -325,7 +334,7 @@ export function buildLayout(scene: Scene): Layout {
   if (scene.kind === 'animated') return animatedLayout(scene)
   const readings = activeReadings(scene)
   const items = sceneItems(scene)
-  const parts = items.map((it) => itemParts(it, readings, items, scene.colors))
+  const parts = items.map((it) => itemParts(it, readings, items, scene))
   const layout: Layout = { statics: parts.flatMap((p) => p.statics), live: parts.flatMap((p) => p.live) }
   return scene.outline ? outlined(layout, scene.outline) : layout
 }
@@ -367,7 +376,7 @@ function smallDial(s: Reading, reading: number, style: Style): Item[] {
   }
   // HIGH fits between the dial labels beside it.
   const word = Math.min(24, Math.round(12.5 / capital))
-  const room = Math.min(...dialParts(dial as ItemOf<'dial'>, s, PRESETS[0].colors).statics.map((p) => p.type === 'text' && Math.abs(p.y - (y - 20)) < (word + p.size) * 0.4
+  const room = Math.min(...dialParts(dial as ItemOf<'dial'>, s, MEASURE).statics.map((p) => p.type === 'text' && Math.abs(p.y - (y - 20)) < (word + p.size) * 0.4
     ? Math.abs(p.x - x) - textWidth(p.text, p.size, font) / 2 : 100))
   return [dial, words('name', 78, fitText(s.label.trim(), font, 24, 84)), words('unit', 56, fitText(unit.label, font, 18, 46)),
     { ...part, type: 'alert', y: y - 20, size: Math.max(12, Math.min(word, Math.floor((room * 2) / (4 * getFont(font).digit)))), lost: '--', lostSize: Math.min(32, Math.round(15 / minus)) }]
@@ -436,7 +445,7 @@ function singleItems({ single: s, style }: Scene): Item[] {
 
   // The number uses the gap between the dial labels beside it.
   const y = 334
-  const gap = Math.min(...dialParts(dial, s, PRESETS[0].colors).statics.map((p) => p.type === 'text' && Math.abs(p.y - y) < 42 + p.size / 2
+  const gap = Math.min(...dialParts(dial, s, MEASURE).statics.map((p) => p.type === 'text' && Math.abs(p.y - y) < 42 + p.size / 2
     ? Math.abs(p.x - C) - textWidth(p.text, p.size, font) / 2 : 100))
   return [dial, words('name', C, 152, nameSize(34, 130)), { ...part, type: 'number', y, size: fitNumber(s, 2 * (gap - 7), 92) },
     unit.divideLabels ? words('unit', C, 184, 24) : words('unit', C, 392, 28), alert(434, 38, 27.4)]

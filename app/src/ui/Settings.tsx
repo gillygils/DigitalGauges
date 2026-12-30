@@ -13,6 +13,7 @@ import { Choice, ColorField, FileButton, NumberField, Range, Section, SelectFiel
 import type { PickPart } from './PartEditor.tsx'
 import { OutlineSettings } from './OutlineSettings.tsx'
 import { NEEDLES } from '../gauge/needles.ts'
+import { OwnNeedle } from './OwnNeedle.tsx'
 import { PartPanel } from './PartPanel.tsx'
 import { Thumb } from './Thumb.tsx'
 import { NumberColor } from './NumberColor.tsx'
@@ -72,7 +73,7 @@ export const Settings = memo(function Settings({ scene, image, theme, edit, sele
   const showNeedles = quad && allFour ? scene.quadStyles.some((s) => s !== 'digital') : !digital
   const reading = activeReadings(scene)[selected] ?? scene.single
   const mine = buildLayout(scene).live.filter((p) => p.reading === selected)
-  const shows = { bar: mine.some((p) => p.type === 'arc'), needle: mine.some((p) => p.type === 'needle' || p.type === 'pointer'), number: mine.some((p) => p.type === 'number') }
+  const shows = { bar: mine.some((p) => p.type === 'arc'), needle: mine.some((p) => p.type === 'needle' || (p.type === 'pointer' && p.length)), number: mine.some((p) => p.type === 'number') }
   const rangesOnBar = !!reading.bands?.list.length && reading.bands.bar !== 'off'
   const source = sourceOf(reading)
   const unit = getUnit(source, reading.unit)
@@ -132,7 +133,7 @@ export const Settings = memo(function Settings({ scene, image, theme, edit, sele
         </div>
       </Section>
 
-      {custom && <PartPanel face={custom} part={part} onPart={onPart} edit={edit} selected={selected} theme={theme} colors={scene.colors} />}
+      {custom && <PartPanel face={custom} part={part} onPart={onPart} edit={edit} selected={selected} theme={theme} scene={scene} />}
       {custom && <Section title="Start again from">
         <div className="buttons">
           <button className="btn" onClick={() => restart('single')}>One gauge</button>
@@ -158,14 +159,15 @@ export const Settings = memo(function Settings({ scene, image, theme, edit, sele
         {showNeedles && <div className="block">
           <h3>Needle</h3>
           <div className="styles">
-            {NEEDLES.map((o) => (
+            {[...NEEDLES, ...(scene.needlePicture ? [{ id: 'own' as const, name: 'My picture' }] : [])].map((o) => (
               <button data-pick={o.id} key={o.id} aria-pressed={has((r) => (r.needle ?? 'plain') === o.id)} onClick={() => edit((s) => withLook(s, { needle: o.id === 'plain' ? undefined : o.id }))}>
                 <Thumb scene={withLook(scene, { needle: o.id })} theme={theme} image={image} />
                 {o.name}
               </button>
             ))}
           </div>
-          <p className="hint">It takes the needle color below. Shapes need gauge program 1.5.0 or newer.</p>
+          <OwnNeedle scene={scene} theme={theme} edit={edit} active={has((r) => r.needle === 'own')} use={(s) => withLook(s, { needle: 'own' })} />
+          <p className="hint">Shapes take the needle color below. Shapes and pictures need gauge program 1.5.0 or newer.</p>
         </div>}
         {showBars && <div className="block" data-tour="bar">
           <h3>Bar</h3>

@@ -47,7 +47,7 @@ export function checkScene(scene: Scene, image: CanvasImageSource | null): strin
     if (custom ? !p.id.startsWith('label ') : quad && p.id.startsWith('name'))
       out.push(custom ? `The words "${p.text}" are small. Make them larger.` : `The name "${p.text}" is small. Use a shorter name.`)
   }
-  for (const r of readings) if ((r.bands?.needle ? r.bands.list.length : 0) + (r.warnHigh !== null ? 1 : 0) + (r.warnLow !== null ? 1 : 0) > NEEDLE_LOOKS && layout.live.some((p) => p.type === 'pointer'))
+  for (const r of readings) if ((r.bands?.needle ? r.bands.list.length : 0) + (r.warnHigh !== null ? 1 : 0) + (r.warnLow !== null ? 1 : 0) > NEEDLE_LOOKS && layout.live.some((p) => p.type === 'pointer' && p.length))
     out.push('A needle that is a picture can change to only three other colors. Use fewer color ranges, or the plain needle.')
   if (labelsOverlap(layout)) out.push('Some dial labels overlap. Use a larger label spacing.')
   if (custom) out.push(...placementProblems(custom, layout))

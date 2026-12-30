@@ -25,7 +25,7 @@ test('every needle shape works on a dial, survives saving and unlocking', () => 
     assert.deepEqual(parseScene(JSON.stringify(free)), free, id)
   }
   assert.equal(parseScene(JSON.stringify(dial({ needle: 'coke' as never }))), null)
-  assert.equal(JSON.stringify(dial({})).includes('needle'), false)
+  assert.equal('needle' in dial({}).single, false)
 })
 
 test('a shape turns red at the limits, and follows color ranges as far as the gauge can', () => {

@@ -5,7 +5,8 @@ import type { Art, Pair } from './animation.ts'
 import { shadeOf } from './color.ts'
 
 type Ctx = CanvasRenderingContext2D
-export type NeedleId = 'plain' | 'umbrella' | 'bottle' | 'wrench' | 'bolt'
+/** `own` is the picture in the scene's `needlePicture`. */
+export type NeedleId = 'plain' | 'umbrella' | 'bottle' | 'wrench' | 'bolt' | 'own'
 interface NeedleShape {
   id: NeedleId
   name: string
@@ -65,7 +66,7 @@ export const SHAPES: NeedleShape[] = [
   } },
 ]
 export const NEEDLES: { id: NeedleId; name: string }[] = [{ id: 'plain', name: 'Plain' }, ...SHAPES]
-export const isNeedle = (v: unknown): boolean => v === undefined || NEEDLES.some((n) => n.id === v)
+export const isNeedle = (v: unknown): boolean => v === undefined || v === 'own' || NEEDLES.some((n) => n.id === v)
 
 const drawn = new Map<string, { art: Art; pivot: { x: number; y: number } }>()
 

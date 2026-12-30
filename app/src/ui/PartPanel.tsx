@@ -2,11 +2,12 @@ import { addItem, copyItem, itemNames, reorder, resize, sizeLimits, sizeOf } fro
 import { FONTS, type FontId } from '../gauge/fonts.ts'
 import { LIMITS, MAX_ITEMS, MAX_SWEEP, MIN_SWEEP, type Item, type ItemType, type Words } from '../gauge/items.ts'
 import { C } from '../gauge/layout.ts'
-import { BARS, WARN_STYLES, editReading, type Custom, type Palette, type Theme, type WarnStyle } from '../gauge/scene.ts'
+import { BARS, WARN_STYLES, editReading, type Custom, type Palette, type Scene, type Theme, type WarnStyle } from '../gauge/scene.ts'
 import { NEEDLES } from '../gauge/needles.ts'
 import { sourceOf, nameInText } from '../gauge/sources.ts'
 import { ColorField, LimitedField, Section, SelectField, Switch } from './fields.tsx'
 import { NumberColor } from './NumberColor.tsx'
+import { OwnNeedle } from './OwnNeedle.tsx'
 import { editItem, pickItem, type PickPart } from './PartEditor.tsx'
 import type { Edit } from './useScene.ts'
 
@@ -29,10 +30,10 @@ interface Props {
   edit: Edit
   selected: number
   theme: Theme
-  colors: Record<Theme, Palette>
+  scene: Scene
 }
 
-export function PartPanel({ face, part, onPart, edit, selected, theme, colors }: Props) {
+export function PartPanel({ face, part, onPart, edit, selected, theme, scene }: Props) {
   const setFace = (make: (f: Custom) => Custom) => edit((s) => (s.custom ? { ...s, custom: make(s.custom) } : s))
   /** Adds a part and selects it. */
   const grow = (make: (f: Custom) => Custom) => {
@@ -53,7 +54,7 @@ export function PartPanel({ face, part, onPart, edit, selected, theme, colors }:
         {face.items.length > 0 && <SelectField label="Selected" value={String(part?.id ?? '')}
           options={[{ value: '', label: 'None' }, ...itemNames(face).map((n) => ({ value: String(n.id), label: n.name }))]}
           onChange={(v) => pickItem(onPart, face, v ? Number(v) : null)} />}
-        {part ? <PartFields key={part.id} it={part} face={face} edit={edit} onPart={onPart} theme={theme} colors={colors} />
+        {part ? <PartFields key={part.id} it={part} face={face} edit={edit} onPart={onPart} theme={theme} scene={scene} />
           : <p className="hint">{face.items.length ? 'Tap a part on the gauge to select it, then drag it. Drag the white dot to resize it. Tap again to reach a part underneath.'
             : 'The screen is empty. Add a part below.'}</p>}
         {part && <div className="buttons">
@@ -78,7 +79,8 @@ export function PartPanel({ face, part, onPart, edit, selected, theme, colors }:
 const fromTop = (deg: number) => (((deg + 90) % 360) + 360) % 360
 const fromRight = (deg: number) => (deg + 270) % 360
 
-function PartFields({ it, face, edit, onPart, theme, colors }: { it: Item; face: Custom; edit: Edit; onPart: PickPart; theme: Theme; colors: Record<Theme, Palette> }) {
+function PartFields({ it, face, edit, onPart, theme, scene }: { it: Item; face: Custom; edit: Edit; onPart: PickPart; theme: Theme; scene: Scene }) {
+  const { colors } = scene
   const change = (make: (i: Item) => Item, tag?: string) => editItem(edit, it.id, make, tag)
   const set = (patch: object, tag?: string) => change((i) => ({ ...i, ...patch }) as Item, tag)
   const shows = it.type !== 'line' && !(it.type === 'words' && it.show === 'own')
@@ -124,7 +126,9 @@ function PartFields({ it, face, edit, onPart, theme, colors }: { it: Item; face:
       {it.type === 'dial' && <>
         <Switch label="Needle" checked={it.needle > 0} onChange={(on) => set({ needle: plus(on, Math.round(it.r * 0.83)) })} />
         {it.needle > 0 && <LimitedField label="Needle length" value={it.needle} step={2} limits={[10, LIMITS.needle[1]]} onChange={(needle) => set({ needle })} />}
-        {it.needle > 0 && <SelectField label="Needle shape" value={it.shape ?? 'plain'} options={NEEDLES.map((n) => ({ value: n.id, label: n.name }))} onChange={(shape) => set({ shape })} />}
+        {it.needle > 0 && <SelectField label="Needle shape" value={it.shape ?? 'plain'} options={[...NEEDLES.map((n) => ({ value: n.id as string, label: n.name })), ...(scene.needlePicture ? [{ value: 'own', label: 'My picture' }] : [])]} onChange={(shape) => set({ shape })} />}
+        {it.needle > 0 && <OwnNeedle scene={scene} theme={theme} edit={edit} active={it.shape === 'own'}
+          use={(s) => (s.custom ? { ...s, custom: { ...s.custom, items: s.custom.items.map((i) => (i.id === it.id && i.type === 'dial' ? { ...i, shape: 'own' } : i)) } } : s)} />}
         <Switch label="Scale marks" checked={it.marks} onChange={(marks) => set({ marks })} />
         {it.marks && <LimitedField label="Steps between long marks" value={it.minor} limits={LIMITS.minor} onChange={(v) => set({ minor: Math.round(v) })} />}
         <Switch label="Warning band" checked={it.zones} onChange={(zones) => set({ zones })} />

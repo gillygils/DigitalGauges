@@ -74,6 +74,9 @@ A dial's needle can be a picture that turns. The shapes are drawing code in `nee
 color of the face. They need gauge firmware 1.5.0. The gauge can swap a picture's colors for three ranges, so warnings and
 color ranges beyond that are left out, and the editor says so.
 
+People can also use a picture of their own. `ownneedle.ts` clears its background and keeps at most 15 colors, and the result
+is saved in the face (`Scene.needlePicture`). It never leaves the user's devices and gauge.
+
 ## Colors and outlines
 
 An animation lists its colors in `tints`, each with a name and a default for day and night. Pictures and parts say which one

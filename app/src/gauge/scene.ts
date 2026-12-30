@@ -2,6 +2,7 @@
 import { FONTS, type FontId } from './fonts.ts'
 import { startsError, type AnimatedFace } from './animation.ts'
 import { getAnimation } from './gallery-animated.ts'
+import { pictureOk, type NeedlePicture } from './ownneedle.ts'
 import { isNeedle, type NeedleId } from './needles.ts'
 import { bandsOk, type Bands } from './bands.ts'
 import { MAX_ITEMS, MAX_READINGS, itemOk, type Item } from './items.ts'
@@ -84,6 +85,8 @@ export interface Scene {
   animated: AnimatedFace | null
   /** For every kind but animated faces, which have their own. */
   outline: Outline | null
+  /** The user's own needle, for needles of the shape `own`. */
+  needlePicture: NeedlePicture | null
   colors: Record<Theme, Palette>
   /** 480x480 picture as a data URL. */
   image: string | null
@@ -147,7 +150,7 @@ export function defaultScene(): Scene {
   return {
     version: 2, kind: 'single', style: 'combo', single: defaultReading('boost'),
     quad: (['speed', 'rpm', 'boost', 'oil_pressure'] as const).map((id) => defaultReading(id)),
-    quadStyles: ['digital', 'digital', 'digital', 'digital'], custom: null, animated: null, outline: null,
+    quadStyles: ['digital', 'digital', 'digital', 'digital'], custom: null, animated: null, outline: null, needlePicture: null,
     colors: structuredClone(PRESETS[0].colors), image: null, imageDim: 40,
   }
 }
@@ -278,6 +281,7 @@ export function parseScene(text: string | null): Scene | null {
         (['face', 'marks', 'live', 'number', 'warn'] as const).every((k) => isHex(s.colors?.[t]?.[k]))) &&
       (s.image === null || (typeof s.image === 'string' && s.image.startsWith('data:image/'))) &&
       (s.outline === null || (['numbers', 'all'].includes(s.outline?.on) && typeof s.outline.width === 'number' && s.outline.width >= OUTLINE_WIDTH[0] && s.outline.width <= OUTLINE_WIDTH[1] && isHex(s.outline.day) && isHex(s.outline.night))) &&
+      (s.needlePicture === null || pictureOk(s.needlePicture)) &&
       typeof s.imageDim === 'number' && s.imageDim >= 0 && s.imageDim <= 90
     return ok ? s : null
   } catch {
