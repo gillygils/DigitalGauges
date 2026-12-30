@@ -1,0 +1,31 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Join the waitlist - Gauges by Gils Customs</title>
+<meta name="claude:search" content="Waitlist sign-up for Gauges by Gils Customs, a round digital car gauge. Visitors leave an email address and can pick the face and reading they would want, shown on a large live gauge that recolors the page.">
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="common.css">
+<style>
+:root{--stage:#ff6e00;--on:#000}body{background:var(--stage);color:var(--on);transition:background .5s,color .5s}nav .btn[aria-current]{text-decoration:none}
+.join{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:clamp(30px,6vw,110px);align-items:center;padding-top:clamp(20px,3vw,50px)}
+.join h1{font-size:clamp(3.6rem,8.6vw,8.8rem)}.join .lead{margin-top:24px;font-size:clamp(1.4rem,2vw,1.8rem);line-height:1.22}
+form,.done{margin-top:32px;max-width:560px}label.mail{display:block;font-weight:600;margin-bottom:8px}
+.row1{display:flex;gap:10px}input[type=email]{flex:1;min-width:0;min-height:60px;padding:0 18px;font:500 1.45rem 'Barlow Condensed',sans-serif;color:#000;background:#fff;border:3px solid #000;border-radius:4px}
+button.btn{border:0;font-family:'Barlow Condensed',sans-serif;cursor:pointer;min-height:60px}button.btn:disabled{opacity:.6;cursor:default}
+.fine{font-size:1.15rem;margin-top:14px}.trap{position:absolute;left:-9999px}
+.say{margin-top:14px;padding:14px 16px;background:#000;color:#fff;border-radius:4px;font-weight:600}.say:empty{display:none}
+.done h2{font-size:clamp(2.6rem,5vw,4.6rem)}.done p{margin-top:16px}
+.show{display:grid;gap:18px;justify-items:center}#big{width:min(100%,46svh)}.want{width:100%;max-width:520px;display:grid;gap:14px}.want h2{font-size:clamp(1.6rem,2vw,2rem);line-height:1}
+.pickface{display:flex;gap:14px}.pickface button{flex:1;padding:0;border:0;background:none;cursor:pointer;border-radius:50%}.pickface canvas{width:100%}.pickface button[aria-pressed=true]{box-shadow:0 0 0 4px var(--stage),0 0 0 8px var(--on)}
+select{min-height:52px;width:100%;padding:0 14px;border-radius:4px;font:600 1.3rem 'Barlow Condensed',sans-serif;color:inherit;background:none;border:2px solid;color-scheme:light}select option{color:#000;background:#fff}
+[hidden]{display:none!important}
+@media(max-width:760px){.join{grid-template-columns:minmax(0,1fr);gap:44px}.join h1{font-size:19vw}.row1{display:grid}.row1 .btn{justify-content:center}#big{width:min(78vw,44svh)}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body>
+<nav><a class="brand" href="index.html" aria-label="Gauges by Gils Customs"><b>Gauges</b><span>by Gils Customs</span></a><a href="faces.html">Faces</a><a href="how.html">How it works</a><a href="index.html#readings">Readings</a><a aria-current="page" class="btn" href="waitlist.html">Join the waitlist</a></nav>
+<section class="join"><div><h1>Get in line.</h1><p class="lead">Leave your email and you will hear from Gils Customs when the gauge is ready to order.</p>
+<form id="form" novalidate><label class="mail" for="email">Email address</label><div class="row1"><input id="email" name="email" type="email" autocomplete="email" required maxlength="254"><button class="btn" id="send">Join the waitlist</button></div>
+<div class="trap" aria-hidden="true"><label>Leave this empty <input name="website" tabindex="-1" autocomplete="off"></label></div>
+<p class="say" id="say" role="alert"></p><p class="fine">Only used to tell you about this gauge. No payment, and joining does not commit you to buy. Leave the list any time.</p></form>
+<div class="done" id="done" tabindex="-1" hidden><h2>You're on the list.</h2><p>While you wait, draw a face in the demo. It is the real app with two pretend gauges.</p><p><a class="btn" href="https://gillygils.github.io/DigitalGauges/?demo">Try the demo</a></p></div></div>
+<div class="show"><canvas id="big" role="img" aria-label="The gauge with your choice"></canvas><div class="want"><h2>What would yours show?</h2><div class="pickface" role="group" aria-label="Face"><button type="button" data-face="digital-solid" aria-label="Solid"><canvas></canvas></button><button type="button" data-face="combo-cream" aria-label="Cream"><canvas></canvas></button><button type="button" data-face="digital-segments" aria-label="Segments"><canvas></canvas></button><button type="button" data-face="digital-fine" aria-label="Fine Lines"><canvas></canvas></button><button type="button" data-face="character-stripe" aria-label="Number Board"><canvas></canvas></button></div><select id="reading" aria-label="Reading"></select><p class="fine" style="margin:0">Optional. It is sent along with your email and helps decide what to build first.</p></div></div></section>
+<footer><div class="brand"><b>Gauges</b><span>by Gils Customs</span></div><p>An aftermarket gauge. It does not replace your factory gauges or warning lights, and its readings can be wrong, late or missing. Set it up only while parked.</p><p>The gauges on this page are drawn by the app and show made-up readings. The housing is not final.</p></footer>
+<script type="module" src="waitlist-page.js"></script></body></html>

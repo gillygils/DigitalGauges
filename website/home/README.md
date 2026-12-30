@@ -17,3 +17,8 @@ the repo. To see the page, run `python3 -m http.server` in this folder.
 **Animated faces:** these are not in `main` yet. Until they are, build with the app from the branch that has them, or the build
 stops on a missing file: `git worktree add ../ready origin/claude/sleepy-hypatia-3dw4c0`, then `APP=<that folder>/app npm run build`.
 When they are in the published app, take "Coming to the app soon" out of `faces.js`.
+
+`waitlist.html` and `waitlist.js` are the waitlist. It is **not connected**: `ENDPOINT` in `waitlist.js` is empty, so the page says that nothing
+was sent. Set it to an address that saves sign-ups, then build. The comment there says what is sent.
+
+The animated faces' branch keeps changing. The scripts here were built with commit `6264922` of it.
