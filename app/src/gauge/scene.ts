@@ -47,6 +47,18 @@ export interface Reading {
   fixedNumber: boolean
 }
 
+/** An edge around the numbers of a face, or around its words as well. */
+export interface Outline {
+  on: 'numbers' | 'all'
+  /** In hundredths of the text size, so small text gets a thinner one. */
+  width: number
+  day: string
+  night: string
+}
+export const OUTLINE_WIDTH = [2, 12] as const
+/** Starts in the color of the needle or bar, because black would not show on a black face. */
+export const newOutline = ({ day, night }: Record<Theme, Palette>): Outline => ({ on: 'numbers', width: 5, day: day.live, night: night.live })
+
 /** A design whose parts are placed freely. */
 export interface Custom {
   readings: Reading[]
@@ -67,6 +79,8 @@ export interface Scene {
   custom: Custom | null
   /** A ready-made animation and its settings, for that kind of face only. */
   animated: AnimatedFace | null
+  /** For every kind but animated faces, which have their own. */
+  outline: Outline | null
   colors: Record<Theme, Palette>
   /** 480x480 picture as a data URL. */
   image: string | null
@@ -130,7 +144,7 @@ export function defaultScene(): Scene {
   return {
     version: 2, kind: 'single', style: 'combo', single: defaultReading('boost'),
     quad: (['speed', 'rpm', 'boost', 'oil_pressure'] as const).map((id) => defaultReading(id)),
-    quadStyles: ['digital', 'digital', 'digital', 'digital'], custom: null, animated: null,
+    quadStyles: ['digital', 'digital', 'digital', 'digital'], custom: null, animated: null, outline: null,
     colors: structuredClone(PRESETS[0].colors), image: null, imageDim: 40,
   }
 }
@@ -207,7 +221,7 @@ export function animatedScene(id: string): Scene {
   const reading = inRange(id, { ...defaultReading(made.source), font: made.font })
   const u = getUnit(getSource(made.source), reading.unit)
   return { ...defaultScene(), kind: 'animated', colors: structuredClone(made.colors),
-    animated: { id, reading, starts: made.stages.slice(1).map((x) => roundTo(x.from! * u.scale + u.offset, 1)) } }
+    animated: { id, reading, tints: {}, starts: made.stages.slice(1).map((x) => roundTo(x.from! * u.scale + u.offset, 1)) } }
 }
 
 /** Changes the unit of an animated face, with its stages. */
@@ -220,7 +234,9 @@ export function animatedUnit(a: AnimatedFace, id: string): AnimatedFace {
 const animatedOk = (a: AnimatedFace): boolean => {
   const made = getAnimation(a?.id)
   return !!made && readingOk(a.reading) && a.reading.source === made.source && Array.isArray(a.starts) && a.starts.length === made.stages.length - 1 &&
-    !startsError(a.starts, stageGap(a), a.reading)
+    !startsError(a.starts, stageGap(a), a.reading) &&
+    // A tint this version does not know is kept, and has no effect.
+    !!a.tints && typeof a.tints === 'object' && Object.values(a.tints).every((t) => !!t && typeof t === 'object' && [t.day, t.night].every((c) => c === undefined || isHex(c)))
 }
 
 const customOk = (c: Custom): boolean =>
@@ -249,7 +265,7 @@ export function parseScene(text: string | null): Scene | null {
     const s: Scene = { ...defaultScene(), ...saved }
     s.single = fill(s.single)
     s.quad = s.quad.map(fill)
-    if (s.animated) s.animated = { ...s.animated, reading: fill(s.animated.reading) }
+    if (s.animated) s.animated = { ...s.animated, tints: s.animated.tints ?? {}, reading: fill(s.animated.reading) }
     if (s.custom) s.custom = { ...s.custom, readings: s.custom.readings.map(fill) }
     const ok =
       ['single', 'quad', 'custom', 'animated'].includes(s.kind) && (s.animated === null ? s.kind !== 'animated' : animatedOk(s.animated)) && (s.custom === null ? s.kind !== 'custom' : customOk(s.custom)) &&
@@ -258,6 +274,7 @@ export function parseScene(text: string | null): Scene | null {
       (['day', 'night'] as const).every((t) =>
         (['face', 'marks', 'live', 'number', 'warn'] as const).every((k) => isHex(s.colors?.[t]?.[k]))) &&
       (s.image === null || (typeof s.image === 'string' && s.image.startsWith('data:image/'))) &&
+      (s.outline === null || (['numbers', 'all'].includes(s.outline?.on) && typeof s.outline.width === 'number' && s.outline.width >= OUTLINE_WIDTH[0] && s.outline.width <= OUTLINE_WIDTH[1] && isHex(s.outline.day) && isHex(s.outline.night))) &&
       typeof s.imageDim === 'number' && s.imageDim >= 0 && s.imageDim <= 90
     return ok ? s : null
   } catch {

@@ -2,7 +2,7 @@
 //
 // Pictures have hard edges, so colors halfway between two others are listed to
 // soften them, and moving shapes repeat exactly after their last frame.
-import type { AnimatedPart, Animation, Art, Pair } from './animation.ts'
+import type { AnimatedPart, Animation, Art, Shade } from './animation.ts'
 import type { Palette } from './scene.ts'
 
 type Ctx = CanvasRenderingContext2D
@@ -14,7 +14,7 @@ const TURN = Math.PI * 2
 /** A sign right behind the number, at one place for each count of digits. The places change one gap below the value
     where the number gets another digit, so a sign can be a little far from the number but never on it. */
 const sign = (gap: number, text: string, y: number, size: number, outline: number, places: [x: number, from: number | undefined, to: number | undefined][]): AnimatedPart[] =>
-  places.map(([x, from, to]) => ({ type: 'label', text, x, y, size, color: ['#FFFFFF', '#E0A080'], outline,
+  places.map(([x, from, to]) => ({ type: 'label', text, x, y, size, color: 'number', outline,
     show: { ...(from === undefined ? {} : { from }), ...(to === undefined ? {} : { to }), gap } }))
 
 // ---- Coolant temperature ----
@@ -67,16 +67,16 @@ function fire(x: Ctx, cx: number, y: number, s: number, p: number, edge = 0) {
     for (const draw of shapes) { draw(); x.fill() }
   }
 }
-const FIRE: Pair[] = [['#741306', '#3C0A02'], ['#E8260C', '#8A1808'], ['#F45006', '#953104'], ['#FF7A00', '#A04A00'], ['#FFA10F', '#A46308'], ['#FFC81E', '#A87C10'], ['#FFDE67', '#A8883C'], ['#FFF3B0', '#A89468']]
-const flat = (day: string, night: string): Art => ({ w: 480, h: 480, frames: 1, scale: 1, solid: true, colors: [[day, night]], draw: (x) => { x.fillStyle = day; x.fillRect(0, 0, 480, 480) } })
+const FIRE: Shade[] = [['#741306', '#3C0A02', 'outer'], ['#E8260C', '#8A1808', 'outer'], ['#F45006', '#953104', ['outer', 'middle']], ['#FF7A00', '#A04A00', 'middle'], ['#FFA10F', '#A46308', ['middle', 'inner']], ['#FFC81E', '#A87C10', 'inner'], ['#FFDE67', '#A8883C', ['inner', 'core']], ['#FFF3B0', '#A89468', 'core']]
+const flat = (day: string, night: string, tint: string): Art => ({ w: 480, h: 480, frames: 1, scale: 1, solid: true, colors: [[day, night, tint]], draw: (x) => { x.fillStyle = day; x.fillRect(0, 0, 480, 480) } })
 
-const cold = flat('#041A3A', '#020C1C')
-const snowflake: Art = { w: 120, h: 120, frames: 12, scale: 2, colors: [['#5E829D', '#2E4460'], ['#BEE8FF', '#5A7A98']], draw: (x, f) => {
+const cold = flat('#041A3A', '#020C1C', 'sky')
+const snowflake: Art = { w: 120, h: 120, frames: 12, scale: 2, colors: [['#5E829D', '#2E4460', 'snow'], ['#BEE8FF', '#5A7A98', 'snow']], draw: (x, f) => {
   for (const [c, more] of [['#5E829D', 3], ['#BEE8FF', 0]] as const) { x.save(); flake(x, 120, 120, 104, (f * Math.PI) / 36, c, 0, more); x.restore() }
 } }
 const MELT = 10
 const melting: Art = { w: 120, h: 160, frames: MELT, scale: 2,
-  colors: [['#24506C', '#122838'], ['#BEE8FF', '#5A7A98'], ['#A0D8FF', '#4C7090'], ['#82CCFF', '#406688'], ['#64BCFF', '#345C80'], ['#58B4FF', '#2C5478']],
+  colors: [['#24506C', '#122838', 'water'], ['#BEE8FF', '#5A7A98', 'snow'], ['#A0D8FF', '#4C7090', 'snow'], ['#82CCFF', '#406688', ['snow', 'water']], ['#64BCFF', '#345C80', 'water'], ['#58B4FF', '#2C5478', 'water']],
   draw: (x, f) => {
     const m = (f + 0.5) / MELT
     for (const more of [3, 0]) {
@@ -94,7 +94,7 @@ const melting: Art = { w: 120, h: 160, frames: MELT, scale: 2,
 const flame: Art = { w: 80, h: 100, frames: 10, scale: 1, colors: FIRE, draw: (x, f) => fire(x, 40, 90, 0.33, (f / 10) * TURN, 1.5) }
 const campfire: Art = { w: 120, h: 142, frames: 12, scale: 2, colors: FIRE, draw: (x, f) => fire(x, 120, 262, 0.9, (f / 12) * TURN, 3) }
 /** Covers the whole screen, so it needs no backdrop. */
-const blaze: Art = { w: 240, h: 240, frames: 8, scale: 2, solid: true, colors: [['#460600', '#200200'], ['#7F0D00', '#420600'], ['#B81400', '#640A00'], ...FIRE.slice(1), ['#FF5A00', '#983400']], draw: (x, f) => {
+const blaze: Art = { w: 240, h: 240, frames: 8, scale: 2, solid: true, colors: [['#460600', '#200200', 'heat'], ['#7F0D00', '#420600', ['heat', 'outer']], ['#B81400', '#640A00', 'outer'], ...FIRE.slice(1), ['#FF5A00', '#983400', ['outer', 'middle']]], draw: (x, f) => {
   const p = (f / 8) * TURN
   x.fillStyle = '#460600'; x.fillRect(0, 0, 480, 480)
   for (let i = 0; i < 9; i++) { x.fillStyle = i % 2 ? '#B81400' : '#E8260C'; tongue(x, i * 60, 500, 62, 260 + R(i, 6) * 190, p, i * 1.7); x.fill() }
@@ -106,25 +106,31 @@ const thaw: Animation = {
   id: 'thaw', name: 'Snow to Fire', about: 'A snowflake melts into a campfire as the engine warms up, and the screen burns when it is too hot.',
   source: 'coolant_temp', font: 'Barlow Condensed', still: 95, gap: 1.2, range: [5, 135],
   colors: { day: palette('#000000', '#FFFFFF', '#FF3B30'), night: palette('#000000', '#E0A080', '#FF5A1E') },
+  tints: {
+    snow: { name: 'Snowflake', day: '#BEE8FF', night: '#5A7A98' }, sky: { name: 'Cold background', day: '#041A3A', night: '#020C1C' }, water: { name: 'Water drops', day: '#58B4FF', night: '#2C5478' },
+    outer: { name: 'Flame, outside', day: '#E8260C', night: '#8A1808' }, middle: { name: 'Flame, middle', day: '#FF7A00', night: '#A04A00' }, inner: { name: 'Flame, inside', day: '#FFC81E', night: '#A87C10' },
+    core: { name: 'Flame, center', day: '#FFF3B0', night: '#A89468' }, heat: { name: 'Hot background', day: '#460600', night: '#200200' },
+    words: { name: 'Words', day: '#9CC8E8', night: '#54708A' }, alarm: { name: 'HIGH', day: '#FFFFFF', night: '#FFD0C0' }, lost: { name: 'NO DATA', day: '#FF3B30', night: '#D04418' }, outline: { name: 'Outline', day: '#000000', night: '#000000' },
+  },
   // The fire is there just before HIGH, which starts at 230 °F, so READY never shows with it.
   stages: [{ name: 'Cold' }, { name: 'Melting', from: 41 }, { name: 'Small flame', from: 77 }, { name: 'Ready', from: 86 }, { name: 'Too hot', from: 108.5 }],
   build: ({ stage, start, gap }) => [
     { type: 'backdrop', art: cold, show: stage(0) },
-    { type: 'particles', motion: 'fall', count: 16, color: ['#BFE6FF', '#5A7A98'], show: stage(0) },
+    { type: 'particles', motion: 'fall', count: 16, color: ['#BFE6FF', '#5A7A98', 'snow'], show: stage(0) },
     { type: 'sprite', art: snowflake, x: 120, y: 70, fps: 6, show: stage(0) },
     { type: 'sprite', art: melting, x: 120, y: 70, through: { from: start(1), to: start(2) }, show: stage(1) },
     { type: 'sprite', art: flame, x: 200, y: 226, fps: 10, show: stage(2) },
     { type: 'sprite', art: campfire, x: 120, y: 50, fps: 12, show: stage(3) },
     { type: 'sprite', art: blaze, x: 0, y: 0, fps: 10, show: stage(4) },
-    { type: 'particles', motion: 'burst', count: 24, color: ['#FFC81E', '#A87C10'], show: stage(4) },
+    { type: 'particles', motion: 'burst', count: 24, color: ['#FFC81E', '#A87C10', 'inner'], show: stage(4) },
     { type: 'number', x: 234, y: 392, size: 112, outline: 10, show: stage(0, 4) },
     ...sign(gap, '°', 392, 112, 10, [[306, undefined, 99.5 - gap], [332, 99.5 - gap, undefined]]),
-    { type: 'label', text: 'COLD', x: 240, y: 452, size: 28, color: ['#9CC8E8', '#54708A'], show: stage(0) },
-    { type: 'label', text: 'WARMING UP', x: 240, y: 452, size: 28, color: ['#9CC8E8', '#54708A'], show: stage(1, 2) },
-    { type: 'label', text: 'READY', x: 240, y: 452, size: 28, color: ['#FFC81E', '#A87C10'], show: stage(3) },
-    { type: 'warning', at: 'high', text: 'HIGH', x: 240, y: 64, size: 64, color: ['#FFFFFF', '#FFD0C0'], outline: 8, flash: 2 },
-    { type: 'nodata', text: 'COOLANT', x: 240, y: 180, size: 40, color: ['#9CC8E8', '#54708A'] },
-    { type: 'nodata', text: 'NO DATA', x: 240, y: 240, size: 72, color: ['#FF3B30', '#D04418'] },
+    { type: 'label', text: 'COLD', x: 240, y: 452, size: 28, color: ['#9CC8E8', '#54708A', 'words'], show: stage(0) },
+    { type: 'label', text: 'WARMING UP', x: 240, y: 452, size: 28, color: ['#9CC8E8', '#54708A', 'words'], show: stage(1, 2) },
+    { type: 'label', text: 'READY', x: 240, y: 452, size: 28, color: ['#FFC81E', '#A87C10', 'inner'], show: stage(3) },
+    { type: 'warning', at: 'high', text: 'HIGH', x: 240, y: 64, size: 64, color: ['#FFFFFF', '#FFD0C0', 'alarm'], outline: 8, flash: 2 },
+    { type: 'nodata', text: 'COOLANT', x: 240, y: 180, size: 40, color: ['#9CC8E8', '#54708A', 'words'] },
+    { type: 'nodata', text: 'NO DATA', x: 240, y: 240, size: 72, color: ['#FF3B30', '#D04418', 'lost'] },
   ],
 }
 
@@ -181,8 +187,8 @@ function car(x: Ctx, cx: number, y: number) {
   }
 }
 const desert: Art = { w: 480, h: 480, frames: 1, scale: 1, solid: true,
-  colors: [['#4A1C50', '#1A0A1E'], ['#8E2C50', '#34101E'], ['#D4503C', '#501E16'], ['#F58A34', '#603412'], ['#FFD860', '#8A7432'], ['#8A3428', '#34140E'], ['#D98A48', '#4C3018'], ['#2C5A34', '#102214'],
-    ['#38343C', '#141216'], ['#F2E4C0', '#6A6452'], ['#FFC81E', '#806410'], ['#B06A34', '#3E2412'], ['#1E9AA8', '#0E444A'], ['#0C3A48', '#04161C'], ['#101014', '#060608'], ['#C8CCD0', '#585A5C']],
+  colors: [['#4A1C50', '#1A0A1E', 'skyTop'], ['#8E2C50', '#34101E', 'skyTop'], ['#D4503C', '#501E16', 'horizon'], ['#F58A34', '#603412', 'horizon'], ['#FFD860', '#8A7432', 'sun'], ['#8A3428', '#34140E', 'hills'], ['#D98A48', '#4C3018', 'sand'], ['#2C5A34', '#102214', 'cactus'],
+    ['#38343C', '#141216', 'road'], ['#F2E4C0', '#6A6452', 'lines'], ['#FFC81E', '#806410', 'lines'], ['#B06A34', '#3E2412', 'sand'], ['#1E9AA8', '#0E444A', 'car'], ['#0C3A48', '#04161C', 'car'], ['#101014', '#060608', 'wheels'], ['#C8CCD0', '#585A5C', 'wheels']],
   draw: (x) => {
     for (const [c, y] of [['#4A1C50', 0], ['#8E2C50', 90], ['#D4503C', 165], ['#F58A34', 225]] as const) { x.fillStyle = c; x.fillRect(0, y, 480, 480) }
     x.fillStyle = '#FFD860'; x.beginPath(); x.arc(150, 282, 44, 0, 7); x.fill()
@@ -198,7 +204,7 @@ const desert: Art = { w: 480, h: 480, frames: 1, scale: 1, solid: true,
     car(x, 352, 368)
   } }
 const running: Art = { w: 110, h: 144, frames: 8, scale: 1,
-  colors: [[INK, '#0A0406'], ['#A8683C', '#523420'], ['#C98A5A', '#6A4A34'], ['#F4F4F0', '#74746E'], ['#1D2C54', '#0C1226'], ['#2C4380', '#141E3A'], ['#3A2010', '#1A0E06'], ['#8C0E0A', '#420604'], ['#E8241A', '#6E100C'], ['#FFC81E', '#806410'], ['#F0CC98', '#64503A'], ['#BDEBFF', '#50707C']],
+  colors: [[INK, '#0A0406', 'hair'], ['#A8683C', '#523420', 'skin'], ['#C98A5A', '#6A4A34', 'skin'], ['#F4F4F0', '#74746E', 'shirt'], ['#1D2C54', '#0C1226', 'pants'], ['#2C4380', '#141E3A', 'pants'], ['#3A2010', '#1A0E06', 'hair'], ['#8C0E0A', '#420604', 'can'], ['#E8241A', '#6E100C', 'can'], ['#FFC81E', '#806410', 'can'], ['#F0CC98', '#64503A', 'sand'], ['#BDEBFF', '#50707C', 'sweat']],
   draw: (x, f) => {
     // Dust and sweat, left behind.
     x.fillStyle = '#F0CC98'
@@ -207,7 +213,7 @@ const running: Art = { w: 110, h: 144, frames: 8, scale: 1,
     for (let i = 0; i < 2; i++) { const d = (f / 8 + i / 2) % 1; x.beginPath(); x.arc(46 - d * 24, 18 - d * 8 + d * d * 26, 3, 0, 7); x.fill() }
     for (const ink of [true, false]) { x.save(); runner(x, 50, 140, (f * Math.PI) / 4, ink); x.restore() }
   } }
-const blinkers: Art = { w: 190, h: 28, frames: 2, scale: 1, colors: [['#E08820', '#7A480E'], ['#FFE070', '#A08C44'], ['#7A3A08', '#341804']], draw: (x, f) => {
+const blinkers: Art = { w: 190, h: 28, frames: 2, scale: 1, colors: [['#E08820', '#7A480E', 'lights'], ['#FFE070', '#A08C44', 'lights'], ['#7A3A08', '#341804', 'lights']], draw: (x, f) => {
   for (const w of [0, 164]) {
     if (!f) { x.fillStyle = '#E08820'; x.beginPath(); x.arc(w + 13, 14, 12, 0, 7); x.fill() }
     x.fillStyle = f ? '#7A3A08' : '#FFE070'
@@ -219,23 +225,31 @@ const tank: Animation = {
   id: 'tank', name: 'Fuel Tank', about: 'The screen is the tank. Nearly empty, someone has a long walk ahead.',
   source: 'fuel_level', font: 'Barlow Condensed', still: 62, gap: 0.5, range: [0, 100],
   colors: { day: palette('#0A0A0C', '#FFFFFF', '#FF3B30'), night: palette('#0A0A0C', '#E0A080', '#FF5A1E') },
+  tints: {
+    liquid: { name: 'Fuel', day: '#F09A10', night: '#8A5004' }, low: { name: 'Fuel when low', day: '#D42A1C', night: '#8A1008' }, alarm: { name: 'LOW and EMPTY', day: '#FFFFFF', night: '#FFD0C0' },
+    lost: { name: 'NO DATA', day: '#FF3B30', night: '#D04418' }, outline: { name: 'Outline', day: '#000000', night: '#000000' },
+    skyTop: { name: 'Sky, top', day: '#4A1C50', night: '#1A0A1E' }, horizon: { name: 'Sky, horizon', day: '#F58A34', night: '#603412' }, sun: { name: 'Sun', day: '#FFD860', night: '#8A7432' }, hills: { name: 'Hills', day: '#8A3428', night: '#34140E' },
+    sand: { name: 'Sand', day: '#D98A48', night: '#4C3018' }, cactus: { name: 'Cactus', day: '#2C5A34', night: '#102214' }, road: { name: 'Road', day: '#38343C', night: '#141216' }, lines: { name: 'Road lines', day: '#FFC81E', night: '#806410' },
+    car: { name: 'Car', day: '#1E9AA8', night: '#0E444A' }, wheels: { name: 'Wheels', day: '#101014', night: '#060608' }, lights: { name: 'Hazard lights', day: '#E08820', night: '#7A480E' },
+    skin: { name: 'Skin', day: '#C98A5A', night: '#6A4A34' }, hair: { name: 'Hair', day: '#3A2010', night: '#1A0E06' }, shirt: { name: 'Shirt', day: '#F4F4F0', night: '#74746E' }, pants: { name: 'Pants', day: '#2C4380', night: '#141E3A' }, can: { name: 'Gas can', day: '#E8241A', night: '#6E100C' }, sweat: { name: 'Sweat', day: '#BDEBFF', night: '#50707C' },
+  },
   // 10.5, so that the desert is there whenever the number says 10.
   stages: [{ name: 'Out of gas' }, { name: 'Tank', from: 10.5 }],
   build: ({ stage, start, gap }) => [
     { type: 'backdrop', art: desert, show: stage(0) },
-    { type: 'fill', top: 10, bottom: 470, wave: 9, bubbles: 14, color: ['#F09A10', '#8A5004'], warn: ['#D42A1C', '#8A1008'], show: stage(1) },
+    { type: 'fill', top: 10, bottom: 470, wave: 9, bubbles: 14, color: ['#F09A10', '#8A5004', 'liquid'], warn: ['#D42A1C', '#8A1008', 'low'], show: stage(1) },
     { type: 'sprite', art: blinkers, x: 254, y: 319, fps: 2, show: stage(0) },
     { type: 'sprite', art: running, x: -10, y: 256, fps: 12, travel: { x: 154, y: 256, seconds: 8 }, show: stage(0) },
     { type: 'number', x: 212, y: 240, size: 170, outline: 10, show: stage(1) },
     ...sign(gap, '%', 240, 88, 8, [[282, start(1), 9.5 - gap], [324, Math.max(start(1), 9.5 - gap), 99.5 - gap], [366, 99.5 - gap, undefined]]),
     { type: 'number', x: 222, y: 100, size: 118, outline: 9, show: stage(0) },
     ...sign(gap, '%', 100, 72, 7, [[276, undefined, Math.min(9.5 - gap, start(1))], [303, 9.5 - gap, start(1)]]),
-    { type: 'label', text: 'FUEL', x: 240, y: 128, size: 40, color: ['#FFFFFF', '#E0A080'], outline: 6, show: stage(1) },
-    { type: 'warning', at: 'low', text: 'LOW', x: 240, y: 356, size: 56, color: ['#FFFFFF', '#FFD0C0'], outline: 7, flash: 2, show: stage(1) },
-    { type: 'label', text: 'LOW', x: 240, y: 184, size: 44, color: ['#FFFFFF', '#FFD0C0'], outline: 6, flash: 2, show: { from: 0.5, to: start(1), gap } },
-    { type: 'label', text: 'EMPTY', x: 240, y: 184, size: 44, color: ['#FFFFFF', '#FFD0C0'], outline: 6, flash: 2, show: { to: 0.5, gap } },
-    { type: 'nodata', text: 'FUEL', x: 240, y: 180, size: 40, color: ['#F0B050', '#8A5A1C'] },
-    { type: 'nodata', text: 'NO DATA', x: 240, y: 240, size: 72, color: ['#FF3B30', '#D04418'] },
+    { type: 'label', text: 'FUEL', x: 240, y: 128, size: 40, color: 'number', outline: 6, show: stage(1) },
+    { type: 'warning', at: 'low', text: 'LOW', x: 240, y: 356, size: 56, color: ['#FFFFFF', '#FFD0C0', 'alarm'], outline: 7, flash: 2, show: stage(1) },
+    { type: 'label', text: 'LOW', x: 240, y: 184, size: 44, color: ['#FFFFFF', '#FFD0C0', 'alarm'], outline: 6, flash: 2, show: { from: 0.5, to: start(1), gap } },
+    { type: 'label', text: 'EMPTY', x: 240, y: 184, size: 44, color: ['#FFFFFF', '#FFD0C0', 'alarm'], outline: 6, flash: 2, show: { to: 0.5, gap } },
+    { type: 'nodata', text: 'FUEL', x: 240, y: 180, size: 40, color: ['#F0B050', '#8A5A1C', 'liquid'] },
+    { type: 'nodata', text: 'NO DATA', x: 240, y: 240, size: 72, color: ['#FF3B30', '#D04418', 'lost'] },
   ],
 }
 

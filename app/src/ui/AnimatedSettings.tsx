@@ -3,6 +3,7 @@ import { startsError } from '../gauge/animation.ts'
 import { FONTS } from '../gauge/fonts.ts'
 import { getAnimation } from '../gauge/gallery-animated.ts'
 import { animatedUnit, limitError, stageGap, type Palette, type Reading, type Scene, type Theme } from '../gauge/scene.ts'
+import { setTint, tintOf } from '../gauge/tints.ts'
 import { sourceOf, getUnit, roundTo } from '../gauge/sources.ts'
 import { Choice, ColorField, NumberField, Section, Switch } from './fields.tsx'
 import type { Edit } from './useScene.ts'
@@ -70,7 +71,19 @@ export function AnimatedSettings({ scene, theme, edit, warnings, children }: { s
             </button>
           ))}
         </div>
-        <div className="colors"><ColorField label={theme === 'day' ? 'Number, day' : 'Number, night'} value={scene.colors[theme].number} onChange={(v) => setColor('number', v)} /></div>
+      </Section>
+
+      <Section title={theme === 'day' ? 'Day colors' : 'Night colors'}>
+        <p className="hint">{theme === 'day' ? 'Lighter and darker shades follow by themselves, and so do the night colors you have not chosen.' : 'These follow your day colors until you choose one here.'}</p>
+        <div className="colors">
+          <ColorField label="Number" value={scene.colors[theme].number} onChange={(v) => setColor('number', v)} />
+          <ColorField label="Background" value={scene.colors[theme].face} onChange={(v) => setColor('face', v)} />
+          {Object.entries(made.tints).map(([id, t]) => <ColorField key={id} label={t.name} value={tintOf(made, a.tints, id)[theme === 'day' ? 0 : 1]}
+            onChange={(v) => edit((s) => ({ ...s, animated: setTint(s.animated!, id, theme, v) }), `tint-${id}-${theme}`)} />)}
+        </div>
+        {(Object.keys(a.tints).length > 0 || JSON.stringify(scene.colors) !== JSON.stringify(made.colors)) && <div className="buttons">
+          <button className="btn" onClick={() => edit((s) => ({ ...s, colors: structuredClone(made.colors), animated: { ...s.animated!, tints: {} } }))}>Use the original colors</button>
+        </div>}
       </Section>
 
       {warnings.length > 0 && <Section title="Readability"><ul className="warnings">{warnings.map((w) => <li key={w}>{w}</li>)}</ul></Section>}

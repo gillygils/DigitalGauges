@@ -2,11 +2,12 @@
 // `statics` get baked into the background picture. `live` parts are what the
 // gauge draws itself, using the same fields as the draft face file.
 import { getFont, textWidth, wordsFont, type FontId } from './fonts.ts'
-import { stageShow, type AnimatedPart, type Art, type Pair, type Show } from './animation.ts'
+import { stageShow, type AnimatedPart, type Art, type NumberShade, type Shade, type Show } from './animation.ts'
 import { getAnimation } from './gallery-animated.ts'
+import { resolve, tintArt, tintOf } from './tints.ts'
 import { reach, type Range } from './bands.ts'
 import type { Item, ItemOf, OwnColor } from './items.ts'
-import { activeReadings, stageGap, type BarStyle, type Palette, type Reading, type Scene, type Style, type WarnStyle } from './scene.ts'
+import { activeReadings, stageGap, type BarStyle, type Outline, type Palette, type Reading, type Scene, type Style, type Theme, type WarnStyle } from './scene.ts'
 import { sourceOf, getUnit } from './sources.ts'
 
 export const SIZE = 480
@@ -22,7 +23,7 @@ export type StaticPart =
   | { type: 'arc'; r0: number; r1: number; from: number; to: number; color: Role; alpha?: number; center?: Point; look?: BarLook; own?: OwnColor }
   | { type: 'tick'; center?: Point; r0: number; r1: number; angle: number; width: number; color: Role }
   | { type: 'line'; x0: number; y0: number; x1: number; y1: number; width: number; color: Role; alpha?: number; own?: OwnColor }
-  | { type: 'text'; x: number; y: number; size: number; text: string; color: Role; id: string; font: FontId; own?: OwnColor }
+  | { type: 'text'; x: number; y: number; size: number; text: string; color: Role; id: string; font: FontId; own?: OwnColor; outline?: number; edge?: Record<Theme, string> }
 
 /** Splits a bar into equal pieces, or shows only a short piece at the value. */
 export interface BarLook { segments?: number; gap?: number; marker?: number }
@@ -32,8 +33,10 @@ export interface Zone { from: number; to: number }
 /** `reading` is the place of the part's reading in the scene. */
 /** `ranges` are the colors this part takes from the reading's color ranges. */
 export type LivePart = { reading: number; own?: OwnColor; ranges?: Range[]
-  /** Only in animated faces: when it is there, how it blinks, and a black edge this many pixels wide. */
-  show?: Show; flash?: number; outline?: number } & (
+  /** Only in animated faces: when it is there, how it blinks, and how it blinks. */
+  show?: Show; flash?: number
+  /** An edge this many pixels wide around numbers and words. Black unless `edge` has its color. */
+  outline?: number; edge?: Record<Theme, string> } & (
   | { type: 'needle'; center: Point; min: number; max: number; start: number; sweep: number; tail: number; length: number; baseWidth: number; tipWidth: number; capR: number }
   /** A negative sweep fills counterclockwise. */
   | { type: 'arc'; center: Point; min: number; max: number; start: number; sweep: number; rInner: number; rOuter: number; look?: BarLook; warn: WarnStyle | 'bands'; low: number | null
@@ -226,10 +229,8 @@ function itemParts(it: Item, readings: Reading[], items: Item[]): Parts {
   return { statics: [], live }
 }
 
-const pair = ([day, night]: Pair): OwnColor => ({ day, night })
-
 /** An animated face, from the parts its animation describes. */
-function animatedLayout({ animated }: Scene): Layout {
+function animatedLayout({ animated, colors }: Scene): Layout {
   if (!animated) return { statics: [], live: [] }
   const made = getAnimation(animated.id)!
   const s = animated.reading
@@ -243,11 +244,17 @@ function animatedLayout({ animated }: Scene): Layout {
     // Moving a stage can leave a part no room, and the gauge refuses a range that ends before it begins.
   }).filter(({ show }) => !show || (show.from ?? -Infinity) < (show.to ?? Infinity))
   const font = s.font
+  const pair = (c: Shade) => { const [day, night] = resolve(made, animated.tints, c); return { day, night } }
+  const colorOf = (c: NumberShade): OwnColor => (c === 'number' ? { day: colors.day.number, night: colors.night.number } : pair(c))
+  const [day, night] = made.tints.outline ? tintOf(made, animated.tints, 'outline') : ['#000000', '#000000']
+  // The same picture in two places must stay one picture in the file.
+  const tinted = new Map<Art, Art>()
+  const artOf = (art: Art) => tinted.get(art) ?? tinted.set(art, tintArt(made, animated.tints, art)).get(art)!
   const live = parts.flatMap((p): LivePart[] => {
-    const base = { reading: 0, show: p.show, flash: p.flash, ...('outline' in p ? { outline: p.outline } : {}) }
+    const base = { reading: 0, show: p.show, flash: p.flash, ...('outline' in p ? { outline: p.outline, edge: { day, night } } : {}) }
     switch (p.type) {
       case 'backdrop': return []
-      case 'sprite': return [{ ...base, type: 'sprite', art: p.art, x: p.x, y: p.y, fps: p.fps, through: p.through, travel: p.travel }]
+      case 'sprite': return [{ ...base, type: 'sprite', art: artOf(p.art), x: p.x, y: p.y, fps: p.fps, through: p.through, travel: p.travel }]
       case 'fill': return [{ ...base, type: 'fill', min: s.min, max: s.max, top: p.top, bottom: p.bottom, wave: p.wave, bubbles: p.bubbles, own: pair(p.color), warnColor: pair(p.warn) }]
       case 'particles': return [{ ...base, type: 'particles', motion: p.motion, count: p.count, x: p.x ?? C, y: p.y ?? C, own: pair(p.color) }]
       case 'number': return [{ ...base, type: 'number', fixed: true, min: s.min, max: s.max, x: p.x, y: p.y, size: p.size, decimals: s.decimals, maxChars: widest(s).length, font }]
@@ -255,10 +262,22 @@ function animatedLayout({ animated }: Scene): Layout {
         const limit = p.at === 'high' ? s.warnHigh : s.warnLow
         return limit === null ? [] : [{ ...base, type: 'alert', x: p.x, y: p.y, size: p.size, text: p.text, font: wordsFont(font), own: pair(p.color), ...(p.at === 'high' ? { above: limit } : { below: limit }) }]
       }
-      case 'label': case 'nodata': return [{ ...base, type: p.type, x: p.x, y: p.y, size: p.size, text: p.text, font: wordsFont(font), own: pair(p.color) }]
+      case 'label': case 'nodata': return [{ ...base, type: p.type, x: p.x, y: p.y, size: p.size, text: p.text, font: wordsFont(font), own: colorOf(p.color) }]
     }
   })
-  return { statics: [], live, backdrops: parts.flatMap((p) => (p.type === 'backdrop' ? [{ art: p.art, show: p.show }] : [])) }
+  return { statics: [], live, backdrops: parts.flatMap((p) => (p.type === 'backdrop' ? [{ art: artOf(p.art), show: p.show }] : [])) }
+}
+
+/** Small text gets a thinner edge, or it would fill up. The drawing leaves the last pixel free. */
+const edgeWidth = (size: number, width: number) => 1 + Math.max(1, Math.round((size * width) / 100))
+
+/** Puts the user's outline around the numbers, and around the words if they want that. */
+function outlined({ statics, live }: Layout, { width, on, day, night }: Outline): Layout {
+  const edge = { day, night }
+  return {
+    statics: statics.map((p) => p.type === 'text' && (on === 'all' || /^(label|min|max) /.test(p.id)) ? { ...p, outline: edgeWidth(p.size, width), edge } : p),
+    live: live.map((p) => p.type === 'number' || (on === 'all' && (p.type === 'alert' || p.type === 'nodata')) ? { ...p, outline: edgeWidth(p.size, width), edge } : p),
+  }
 }
 
 export function buildLayout(scene: Scene): Layout {
@@ -266,7 +285,8 @@ export function buildLayout(scene: Scene): Layout {
   const readings = activeReadings(scene)
   const items = sceneItems(scene)
   const parts = items.map((it) => itemParts(it, readings, items))
-  return { statics: parts.flatMap((p) => p.statics), live: parts.flatMap((p) => p.live) }
+  const layout: Layout = { statics: parts.flatMap((p) => p.statics), live: parts.flatMap((p) => p.live) }
+  return scene.outline ? outlined(layout, scene.outline) : layout
 }
 
 /** The parts a scene is made of. */

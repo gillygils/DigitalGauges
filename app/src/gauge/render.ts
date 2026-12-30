@@ -116,7 +116,7 @@ export function drawStatics(ctx: Ctx, layout: Layout, p: Palette, theme: Theme) 
       ctx.lineTo(...polar(part.angle, part.r1, part.center))
       ctx.stroke()
     } else {
-      label(ctx, part.font, part.text, part.x, part.y, part.size)
+      words(ctx, part, part.own?.[theme] ?? p[part.color], theme)
     }
   }
   ctx.globalAlpha = 1
@@ -125,14 +125,14 @@ export function drawStatics(ctx: Ctx, layout: Layout, p: Palette, theme: Theme) 
 /** What a moving face remembers between two drawings. */
 export interface Moving { time: number; held: (number | null)[] }
 
-const words = (ctx: Ctx, part: { font: FontId; text: string; x: number; y: number; size: number; outline?: number }, color: string) => {
-  if (part.outline) edge(ctx, part.outline, () => label(ctx, part.font, part.text, part.x, part.y, part.size, true))
+const words = (ctx: Ctx, part: { font: FontId; text: string; x: number; y: number; size: number; outline?: number; edge?: Record<Theme, string> }, color: string, theme: Theme) => {
+  if (part.outline) edge(ctx, part.outline, part.edge?.[theme], () => label(ctx, part.font, part.text, part.x, part.y, part.size, true))
   ctx.fillStyle = color
   label(ctx, part.font, part.text, part.x, part.y, part.size)
 }
-/** The black edge around words and numbers on a picture. */
-function edge(ctx: Ctx, pad: number, draw: () => void) {
-  ctx.strokeStyle = '#000000'
+/** The edge around words and numbers. */
+function edge(ctx: Ctx, pad: number, color = '#000000', draw: () => void) {
+  ctx.strokeStyle = color
   ctx.lineWidth = pad * 2 - 2
   ctx.lineJoin = 'round'
   draw()
@@ -240,17 +240,17 @@ export function drawLive(ctx: Ctx, layout: Layout, p: Palette, theme: Theme, fra
           x += w
         }
       }
-      if (part.outline) edge(ctx, part.outline, () => each((ch, x) => ctx.strokeText(ch, x, y)))
+      if (part.outline) edge(ctx, part.outline, part.edge?.[theme], () => each((ch, x) => ctx.strokeText(ch, x, y)))
       each((ch, x) => ctx.fillText(ch, x, y))
     } else if (part.type === 'alert') {
       if (part.above !== undefined ? !f.alerts.high : !f.alerts.low) continue
-      words(ctx, part, part.own?.[theme] ?? p.warn)
+      words(ctx, part, part.own?.[theme] ?? p.warn, theme)
     } else if (part.type === 'nodata') {
-      if (f.value === null) words(ctx, part, part.own?.[theme] ?? p.warn)
+      if (f.value === null) words(ctx, part, part.own?.[theme] ?? p.warn, theme)
     } else if (f.value === null) {
       continue // Pictures wait for a reading.
     } else if (part.type === 'label') {
-      words(ctx, part, part.own?.[theme] ?? p.marks)
+      words(ctx, part, part.own?.[theme] ?? p.marks, theme)
     } else if (part.type === 'sprite') {
       const { art, travel } = part
       // A moving picture goes on only with its frames.

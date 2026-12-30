@@ -68,6 +68,12 @@ the types and the timing, which match `firmware/gauge/draw.h`. The pictures are 
 a saved face holds only the animation's name and settings, and there are no picture files. They need gauge firmware
 1.4.1, and the app says so before sending. The editor changes the unit, where the stages begin, the warnings and the lettering.
 
+## Colors and outlines
+
+An animation lists its colors in `tints`, each with a name and a default for day and night. Pictures and parts say which one
+they follow, and `tints.ts` works out the shades, so a saved face holds only the colors the user changed. An outline is one
+setting for a whole face (`Scene.outline`). Gauges before firmware 1.3.0 show the live number without it.
+
 ## Demo
 
 <https://gillygils.github.io/DigitalGauges/?demo> is the whole app with two pretend gauges, starting as a new user. Nothing in it

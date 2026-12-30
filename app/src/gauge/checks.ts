@@ -79,7 +79,7 @@ export function checkScene(scene: Scene, image: CanvasImageSource | null): strin
     // Behind the scene's own colors together, and behind each part with its own color.
     const marks: number[] = []
     for (const part of layout.statics) {
-      const behind = part.type === 'text' ? box(part.x, part.y, part.size, part.size * 0.7)
+      const behind = part.type === 'text' ? part.outline ? [luminance(hexToRgb(part.edge![theme]))] : box(part.x, part.y, part.size, part.size * 0.7)
         : part.type === 'tick' ? [lum(...polar(part.angle, (part.r0 + part.r1) / 2, part.center))]
         : part.type === 'line' && part.own ? [0, 0.25, 0.5, 0.75, 1].map((k) => lum(part.x0 + (part.x1 - part.x0) * k, part.y0 + (part.y1 - part.y0) * k)) : []
       if ('own' in part && part.own) { if (weak(part.own[theme], behind)) bad.add(part.type === 'text' ? `the words "${part.text}"` : 'line') }
@@ -88,9 +88,12 @@ export function checkScene(scene: Scene, image: CanvasImageSource | null): strin
     if (weak(p.marks, marks)) bad.add('markings')
     const alerts: number[] = []
     // A color range is judged where the part that wears it can be.
+    const around = (part: { x: number; y: number; size: number; outline?: number; edge?: Record<Theme, string> }, w: number) =>
+      // With an outline, that is what surrounds it.
+      part.outline && part.edge ? [luminance(hexToRgb(part.edge[theme]))] : box(part.x, part.y, w, part.size * 0.7)
     const behindOf = (part: (typeof layout.live)[number]) => part.type === 'needle' ? ring(part.length * 0.7, part.start, part.sweep, part.center)
       : part.type === 'arc' ? ring((part.rInner + part.rOuter) / 2, part.start, part.sweep, part.center)
-      : part.type === 'number' ? box(part.x, part.y, charWidth('0', part.size, part.font) * part.maxChars, part.size * 0.7) : []
+      : part.type === 'number' ? around(part, charWidth('0', part.size, part.font) * part.maxChars) : []
     for (const part of layout.live) if (part.ranges?.some((x) => weak(x.color[theme], behindOf(part)))) bad.add('a color range')
     for (const part of layout.live) {
       const own = part.own?.[theme]
@@ -99,9 +102,9 @@ export function checkScene(scene: Scene, image: CanvasImageSource | null): strin
         const behind = ring((part.rInner + part.rOuter) / 2, part.start, part.sweep, part.center)
         if (weak(own ?? p.live, behind)) bad.add('bar')
       }
-      if (part.type === 'number' && weak(own ?? p.number, box(part.x, part.y, charWidth('0', part.size, part.font) * part.maxChars, part.size * 0.7)))
+      if (part.type === 'number' && weak(own ?? p.number, around(part, charWidth('0', part.size, part.font) * part.maxChars)))
         bad.add('number')
-      if (part.type === 'alert') alerts.push(...box(part.x, part.y, part.size * 2, part.size * 0.7))
+      if (part.type === 'alert') alerts.push(...around(part, part.size * 2))
     }
     for (const part of layout.statics) if (part.type === 'arc' && part.color === 'warn') alerts.push(...ring((part.r0 + part.r1) / 2, part.from, part.to - part.from, part.center ?? [SIZE / 2, SIZE / 2]))
     if (weak(p.warn, alerts)) bad.add('warning')

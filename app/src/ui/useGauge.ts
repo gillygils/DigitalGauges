@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { openBluetooth } from '../link/bluetooth.ts'
 import { GaugeLink, LockedError, gaugeName, type GaugeInfo } from '../link/link.ts'
 import { openUsb } from '../link/usb.ts'
-import { exportFace, faceName, faceProblem, plainBars, tooNew } from '../gauge/face.ts'
+import { exportFace, faceName, faceProblem, plainBars, plainNumbers, tooNew } from '../gauge/face.ts'
 import { onGauge, sentMark } from '../gauge/match.ts'
 import { decodeImage } from './decode.ts'
 import { firstSetup, meet, readOwned, writeOwned, type Owned } from '../link/owned.ts'
@@ -193,14 +193,14 @@ export function useGauge() {
       const image = d.scene.image ? await decodeImage(d.scene.image) : null
       // Lets the page show the message before the drawing starts.
       await new Promise((done) => setTimeout(done, 30))
-      await l.sendFace(exportFace(d.name, d.scene, image), i, (share) => {
+      await l.sendFace(exportFace(d.name, d.scene, image, i), i, (share) => {
         progress(share)
         if (share === 1) setNote({ text: 'Saving. The gauge goes dark for a few seconds.', bad: false })
       })
       demo?.keep(faceName(d.name), { scene: d.scene, image })
       change(hereId, (g) => ({ face: d.id, sent: { ...g.sent, [faceName(d.name)]: sentMark(d) } }))
       const unset = activeReadings(d.scene).find((r) => r.custom && whereFrom(here?.setup ?? emptySetup(), r.source) === 'Nothing yet')
-      return `"${d.name}" is on the gauge.${unset ? ` It cannot read "${sourceOf(unset).name}" yet. Say where it comes from in this gauge's sensors.` : ''}${plainBars(d.scene, i) ? ' Its program is older, so bars change color all at once. Update the gauge program to see them as in the app.' : ''}`
+      return `"${d.name}" is on the gauge.${unset ? ` It cannot read "${sourceOf(unset).name}" yet. Say where it comes from in this gauge's sensors.` : ''}${plainBars(d.scene, i) ? ' Its program is older, so bars change color all at once. Update the gauge program to see them as in the app.' : ''}${plainNumbers(d.scene, i) ? ' Its program is older, so the live number has no outline. Update the gauge program to see it.' : ''}`
     })
     setMoving(null)
   }

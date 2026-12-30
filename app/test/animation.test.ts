@@ -50,7 +50,7 @@ test('every animation is within what the gauge takes', () => {
     for (const art of [...backdrops.map((b) => b.art), ...live.flatMap((p) => (p.type === 'sprite' ? [p.art] : []))]) {
       assert.ok(art.frames >= 1 && art.frames <= 64 && art.colors.length >= 1 && art.colors.length <= (art.solid ? 16 : 15), name)
       assert.ok(art.w * art.scale <= 480 && art.h * art.scale <= 480, name)
-      assert.ok(art.colors.flat().every((c) => /^#[0-9A-F]{6}$/i.test(c)), name)
+      assert.ok(art.colors.every((c) => c.slice(0, 2).every((x) => /^#[0-9A-F]{6}$/i.test(x as string))), name)
     }
     for (const b of backdrops) assert.ok(b.art.solid && b.art.w === 480 && b.art.h === 480 && b.art.scale === 1, name)
     for (const p of live) {

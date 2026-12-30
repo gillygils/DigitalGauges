@@ -7,11 +7,13 @@ import type { Theme } from './scene.ts'
 export interface Drawn {
   /** One color number a pixel, frame after frame. 0 is see-through unless the art is solid. */
   pixels: Uint8Array
-  frames: Partial<Record<Theme, (HTMLCanvasElement | undefined)[]>>
 }
 const cache = new WeakMap<Art, Drawn>()
+/** Ready to show, for each color version of a picture. */
+const shown = new WeakMap<Art, Partial<Record<Theme, (HTMLCanvasElement | undefined)[]>>>()
 
 export function drawArt(art: Art): Drawn {
+  if (art.base) return drawArt(art.base)
   const old = cache.get(art)
   if (old) return old
   const { w, h, frames, scale, solid } = art
@@ -42,7 +44,7 @@ export function drawArt(art: Art): Drawn {
     const px = ctx.getImageData(0, 0, w, h).data
     for (let i = 0; i < w * h; i++) pixels[f * w * h + i] = !solid && px[i * 4 + 3] < 128 ? 0 : nearest(px[i * 4], px[i * 4 + 1], px[i * 4 + 2])
   }
-  const out: Drawn = { pixels, frames: {} }
+  const out: Drawn = { pixels }
   cache.set(art, out)
   return out
 }
@@ -50,7 +52,8 @@ export function drawArt(art: Art): Drawn {
 /** One frame in the colors of a theme, at its own small size. */
 export function artFrame(art: Art, frame: number, theme: Theme): HTMLCanvasElement {
   const drawn = drawArt(art)
-  const list = drawn.frames[theme] ??= []
+  if (!shown.has(art)) shown.set(art, {})
+  const list = shown.get(art)![theme] ??= []
   const old = list[frame]
   if (old) return old
   const canvas = document.createElement('canvas')

@@ -5,10 +5,19 @@
 // "Animated faces".
 import type { FontId } from './fonts.ts'
 import type { Palette, Reading, Theme } from './scene.ts'
+import type { Tints } from './tints.ts'
 import type { UsualId } from './sources.ts'
 
 /** A color for day and one for night. */
 export type Pair = readonly [day: string, night: string]
+/** A color that can follow one of the animation's `tints`. The first two are what it is with the original colors.
+ * - a tint: a shade of it, as much darker or lighter as it is now
+ * - two tints: halfway between them, for soft edges
+ * - `on` a tint: it turns dark or light to stay readable on it
+ * Without one, the color never changes. */
+export type Shade = readonly [day: string, night: string, tint?: string | readonly [string, string] | { on: string }]
+/** The color of the big number, which the user can change like on any face. */
+export type NumberShade = Shade | 'number'
 
 /** A small picture, or the frames of a moving one. */
 export interface Art {
@@ -19,7 +28,9 @@ export interface Art {
   frames: number
   scale: 1 | 2 | 4
   /** 1 to 15 colors, or 16 when `solid`. Draw with the day colors; night swaps them. Every pixel takes the nearest one. */
-  colors: Pair[]
+  colors: Shade[]
+  /** Set by tints.ts on a copy in other colors: the picture it was drawn from. */
+  base?: Art
   /** No see-through pixels. Needed for a backdrop, which is 480x480 at scale 1. */
   solid?: boolean
   /** Draws a frame in screen pixels: the area is `w * scale` by `h * scale`, from the top left. It must not use random numbers. */
@@ -37,17 +48,17 @@ export type AnimatedPart = Common & (
   /** `x` and `y` are the top left. `through` picks the frame by the reading instead of the time. */
   | { type: 'sprite'; art: Art; x: number; y: number; fps?: number; through?: { from: number; to: number }; travel?: { x: number; y: number; seconds: number } }
   /** A liquid, full at `top` and empty at `bottom`. One a face. `warn` is its color past a warning limit. */
-  | { type: 'fill'; top: number; bottom: number; wave: number; bubbles: number; color: Pair; warn: Pair }
+  | { type: 'fill'; top: number; bottom: number; wave: number; bubbles: number; color: Shade; warn: Shade }
   /** Snow, or sparks from a point. At most 24 each, and 3 groups a face with the bubbles. */
-  | { type: 'particles'; motion: 'fall' | 'burst'; count: number; color: Pair; x?: number; y?: number }
+  | { type: 'particles'; motion: 'fall' | 'burst'; count: number; color: Shade; x?: number; y?: number }
   /** The reading. `x` and `y` are the center, as for the words. */
   | ({ type: 'number'; x: number; y: number; size: number } & Outline)
   /** Words that are there whenever `show` says so. */
-  | ({ type: 'label'; text: string; x: number; y: number; size: number; color: Pair } & Outline)
+  | ({ type: 'label'; text: string; x: number; y: number; size: number; color: NumberShade } & Outline)
   /** Words for a warning limit the user can change. */
-  | ({ type: 'warning'; at: 'high' | 'low'; text: string; x: number; y: number; size: number; color: Pair } & Outline)
+  | ({ type: 'warning'; at: 'high' | 'low'; text: string; x: number; y: number; size: number; color: Shade } & Outline)
   /** Shown while the sensor does not answer. Every animation needs one. */
-  | ({ type: 'nodata'; text: string; x: number; y: number; size: number; color: Pair } & Outline)
+  | ({ type: 'nodata'; text: string; x: number; y: number; size: number; color: Shade } & Outline)
 )
 
 export interface AnimationTools {
@@ -67,7 +78,10 @@ export interface Animation {
   about: string
   source: UsualId
   font: FontId
+  /** `face` is behind everything, and `number` is the big number. The user can change both. */
   colors: Record<Theme, Palette>
+  /** The other colors the user can change, in the order they are listed. `outline` is the edge around numbers and words. */
+  tints: Record<string, { name: string; day: string; night: string }>
   /** Lowest and highest reading, in the base unit. A liquid is empty and full there. */
   range: [low: number, high: number]
   /** In order. `from` is where each begins, in the reading's base unit. The first has none. */
@@ -85,6 +99,8 @@ export interface AnimatedFace {
   reading: Reading
   /** Where each stage after the first begins, in the reading's unit. */
   starts: number[]
+  /** Only the colors the user changed. */
+  tints: Tints
 }
 
 /** The reading that decides what is there. It rises only once the real one is `gap` above it, and falls

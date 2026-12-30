@@ -11,6 +11,7 @@ import { MAX_READINGS } from '../gauge/items.ts'
 import { addReading, emptyFace, removeReading, unlock } from '../gauge/edit.ts'
 import { Choice, ColorField, FileButton, NumberField, Range, Section, SelectField, Switch } from './fields.tsx'
 import type { PickPart } from './PartEditor.tsx'
+import { OutlineSettings } from './OutlineSettings.tsx'
 import { PartPanel } from './PartPanel.tsx'
 import { Thumb } from './Thumb.tsx'
 import { NumberColor } from './NumberColor.tsx'
@@ -269,6 +270,8 @@ export const Settings = memo(function Settings({ scene, image, theme, edit, sele
         </div>
         </div>
       </Section>
+
+      <OutlineSettings scene={scene} theme={theme} edit={edit} />
 
       <Section title="Face picture" tour="picture">
         <div className="buttons">

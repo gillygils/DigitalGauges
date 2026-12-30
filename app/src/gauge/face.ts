@@ -77,7 +77,7 @@ export function faceProblem(scene: Scene): string | null {
     // A failed sensor must never pass for a real zero.
     if (!live.some((q) => q.reading === p.reading && (q.type === 'number' || q.type === 'nodata')))
       return `If the ${nameInText(sourceOf(readings[p.reading]))} sensor fails, this design would not say so. Add a number, or a warning word that shows NO DATA.`
-    if (p.type === 'number' && [...CHARS].reduce((w, ch) => w + charWidth(ch, p.size, p.font), 0) > MAX_PICTURE_WIDTH)
+    if (p.type === 'number' && [...CHARS].reduce((w, ch) => w + charWidth(ch, p.size, p.font) + 2 * (p.outline ?? 0), 0) > MAX_PICTURE_WIDTH)
       return `The ${nameOf(p.reading)} number is too large for the gauge. Make it smaller.`
   }
   return null
@@ -105,12 +105,17 @@ export function tooNew(scene: Scene, known: Known): string | null {
 export const plainBars = (scene: Scene, known: Known): boolean =>
   buildLayout(scene).live.some((p) => p.type === 'arc' && p.warn !== 'whole' && !known.warnStyles?.includes(p.warn))
 
+const knowsOutlines = (known: Known) => !!known.extras?.includes('outline')
+/** Whether a gauge with an older program would leave out the outline of the live number. The dial has its own in the picture. */
+export const plainNumbers = (scene: Scene, known: Known): boolean => !knowsOutlines(known) && buildLayout(scene).live.some((p) => 'outline' in p && !!p.outline)
+
 /** Throws a message for the user when the gauge could not show the design. */
-export function exportFace(name: string, scene: Scene, image: CanvasImageSource | null = null): Uint8Array {
+export function exportFace(name: string, scene: Scene, image: CanvasImageSource | null = null, known?: Known): Uint8Array {
   const problem = faceProblem(scene)
   if (problem) throw new Error(problem)
   const layout = buildLayout(scene)
   const readings = activeReadings(scene)
+  const outlines = !known || knowsOutlines(known)
   const [, measure] = newCanvas()
   const pictures: Record<string, { format: string; w: number; h: number; bytes: Uint8Array; glyphs?: Mask['glyphs']; frames?: number; colors?: object }> = {}
 
@@ -146,7 +151,7 @@ export function exportFace(name: string, scene: Scene, image: CanvasImageSource 
     ctx.lineWidth = pad * 2 - 2
     ctx.lineJoin = 'round'
   }
-  const BLACK = { day: '#000000', night: '#000000' }
+  const edgeOf = (p: { edge?: Record<Theme, string> }) => ({ day: p.edge?.day.toUpperCase() ?? '#000000', night: p.edge?.night.toUpperCase() ?? '#000000' })
 
   /** One picture with all the digits. Each digit is centered in its own cell. */
   function digits(font: FontId, size: number, pad = 0): { id: string; above: number } {
@@ -228,12 +233,12 @@ export function exportFace(name: string, scene: Scene, image: CanvasImageSource 
       const middle = digitHeight(measure, p.font, p.size) / 2
       return { ...base, x: p.x, y: Math.round(p.y + middle - f.above), align: 'center', font: f.id,
         decimals: p.decimals, maxChars: p.maxChars, color: ownOr(p.own, 'number'), zones: p.fixed ? [] : zones,
-        ...(p.outline ? { outline: { font: digits(p.font, p.size, p.outline).id, pad: p.outline, color: BLACK } } : {}) }
+        ...(p.outline && outlines ? { outline: { font: digits(p.font, p.size, p.outline).id, pad: p.outline, color: edgeOf(p) } } : {}) }
     }
     const t = words(p.font, p.size, p.text)
     const middle = digitHeight(measure, p.font, p.size) / 2
     const at = { x: Math.round(p.x - t.w / 2), y: Math.round(p.y + middle - t.up), image: t.id, color: ownOr(p.own, 'warn'),
-      ...(p.outline ? { outline: { image: words(p.font, p.size, p.text, p.outline).id, pad: p.outline, color: BLACK } } : {}) }
+      ...(p.outline && outlines ? { outline: { image: words(p.font, p.size, p.text, p.outline).id, pad: p.outline, color: edgeOf(p) } } : {}) }
     if (p.type === 'nodata') return { ...base, ...at }
     // The gauge has no part for plain words, so they are a warning that is always on.
     if (p.type === 'label') return { ...base, type: 'alert', ...at, above: -1e9 }
