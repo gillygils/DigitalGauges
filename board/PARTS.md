@@ -37,7 +37,7 @@ Mouser, so they are **not checked**.
 | Protects the CAN wires from spikes | ESDCAN24-2BLY (ST) | 1 | SOT-23 | Suggested, vehicle unknown | 14,688, $0.18 |
 | Measures light, for auto dimming | VEML7700-TR | 1 | 6.8 x 2.35 x 3 mm | Suggested | 1,787, $1.08 |
 | Measures board temperature | TMP1075DGKR | 1 | VSSOP-8 | Suggested | 25,942, $0.38 |
-| Plug to the add-on board | JST SM08B-GHS-TB(LF)(SN) | 1 | 8 pins, 1.25 mm, side entry | Suggested | 16,252, $0.40 |
+| Clips to the add-on board | Amphenol BergStak plug, 61083-044402LF | 1 | 40 pins, 0.8 mm, 21.8 x 6 mm | Type chosen, part suggested | 2,256, $1.44 |
 | BOOT and RESET buttons | XKB TS-1187A-B-A-B | 2 | 5.1 x 5.1 mm | Suggested | 1,058,059, $0.02 |
 | Rescue pads: TX, RX, GPIO 0, EN, 3.2 V, GND | Bare copper, nothing to buy | 6 | - | Chosen | - |
 
@@ -68,7 +68,7 @@ Mouser, so they are **not checked**.
 | Makes 5 V from car 12 V | LMR36015FSCQRNXRQ1 | 1 | VQFN-12, 2 x 3 mm | Chosen | **0**, listed at $5.62 |
 | Protected 5 V for sensors | TPS7B4250QDBVRQ1 | 1 | SOT-23-5 | Chosen | **3**, $1.28 |
 | Reads the sensors, 4 inputs each | ADS1115IDGSR | 3 | VSSOP-10 | Chosen | 27,355, $1.18 |
-| Plug to the main board | JST SM08B-GHS-TB(LF)(SN) | 1 | 8 pins, 1.25 mm, side entry | Suggested | 16,252, $0.40 |
+| Clips to the main board | Amphenol BergStak socket, 61082-041402LF | 1 | 40 pins, 0.8 mm, 21.8 x 6 mm | Type chosen, part suggested | 921, $1.26 |
 | Car wiring connector: 12 V, ground, CAN, sensors | - | - | - | **Open:** needs the sensor list | - |
 | Extra clamps on sensor inputs | BAV199 is a candidate | - | SOT-23 | **Open:** see SPEC.md | 67,560 (Nexperia), $0.03 |
 
@@ -100,7 +100,7 @@ The two temperature inputs need resistors matched to their sensors, so those are
 | Wi-Fi antenna, stick-on, 200 mm cable | Molex 146153-0200 (1461530200) | 1 | Suggested | 44, $3.07 |
 | Fuse | 2 A MINI blade, Littelfuse 0297002.WXNV | 1 | Rating chosen, part suggested | 1,546, $0.11 |
 | Fuse holder, in-line, for a MINI blade fuse | - | 1 | Open | Not checked |
-| Cable between the boards | 8-wire JST GH, plug on both ends, short | 1 | Suggested | Not checked |
+| Spacers and screws to hold the boards together | 8 mm tall spacers | 3 or 4 | Suggested, screw size open | Not checked |
 | OBD2 cable, for data only | 16-pin male plug to loose wires. Uses pins 4, 5, 6 and 14 | 1 | Open: length and plug shape depend on the car | Not checked |
 | AFR | Existing gauge | - | Already owned | - |
 | Boost sensor | On order, details unknown | 1 | **Open. Do not connect it to 12 V** | - |
@@ -118,8 +118,15 @@ The two temperature inputs need resistors matched to their sensors, so those are
 - **USB static protection, USBLC6-2SC6:** one part covers both data wires and the 5 V pin [7].
 - **CAN protection, ESDCAN24-2BLY:** automotive grade. It ignores up to 24 V and limits spikes to
   about 43 V, below the CAN chip's 58 V limit [8][9]. A 24 V truck would need another look.
-- **Board link, JST GH:** it is listed at 1 A per pin, against about 0.65 A expected on the 5 V pin.
-  It is listed for -25 to +85 C. Check the cable's pin order: some swap pin 1 and pin 8.
+- **Board link, BergStak mezzanine pair:** this pair holds the boards **8 mm** apart [13]. The
+  tallest known part is the ESP32 module at 3.1 mm, plus its antenna plug. Its housing stops it
+  being plugged in backwards, and it is rated 0.8 A per pin from -40 to +125 C [14].
+  Only 8 signals are needed, so share 5 V, 3.2 V and ground across several pins each.
+  - Do not rely on the connector to hold the boards. Use spacers and screws against vibration.
+  - If 8 mm is too tight, socket 61082-042402LF with the same plug gives 12 mm (1,906 in stock,
+    $1.41). Decide before the boards are drawn.
+  - Stacking puts the 5 V converter's heat close to the ESP32, which is limited to 65 C. Keep the
+    two well apart and let air through.
 - **Light sensor, VEML7700:** works at 3.2 V and from -25 to +85 C [10]. It uses the existing I2C
   pins. **It cannot see cabin light from behind the screen**, so it needs a hole or light guide in
   the case, or its own small board.
@@ -172,6 +179,8 @@ the CAN filter, and any ferrite beads, indicator lights and mounting hardware.
 10. [Vishay VEML7700](https://www.lcsc.com/product-detail/C504893.html) (LCSC copy)
 11. [TI TMP1075](https://www.ti.com/lit/ds/symlink/tmp1075.pdf)
 12. [Newhaven NHD-2.1-480480AF-ASXP](https://newhavendisplay.com/content/specs/NHD-2.1-480480AF-ASXP.pdf), mechanical drawing
+13. [Amphenol 61082 socket drawing](https://www.lcsc.com/product-detail/C464607.html), mated height table (LCSC copy)
+14. [Amphenol BergStak 0.8 mm](https://www.lcsc.com/product-detail/C254694.html) (LCSC copy)
 
-Ratings for the Molex 54104, JST GH, USB-C socket, coils and antenna come from shop listings.
+Ratings for the Molex 54104, USB-C socket, coils and antenna come from shop listings.
 Their makers' own drawings were not read, and should be before the board is drawn.
