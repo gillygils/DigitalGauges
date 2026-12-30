@@ -2,6 +2,10 @@
 
 Design concepts for the product website. Nothing here is published.
 
+## Logo
+
+`logo` has the draft Gilwerks logo as shapes, and `make.py`, which draws it and puts it in the pages of `home`.
+
 ## Home page
 
 `home` is the chosen look with live gauges that move as the page scrolls. See its README.
