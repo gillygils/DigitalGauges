@@ -4,6 +4,7 @@ import type { Item } from './items.ts'
 import { C } from './layout.ts'
 import { PRESETS, defaultReading, defaultScene, type BarStyle, type Reading, type Scene, type Style } from './scene.ts'
 import type { FontId } from './fonts.ts'
+import { MORE } from './gallery-more.ts'
 import type { SourceId } from './sources.ts'
 
 export interface GalleryFace {
@@ -108,8 +109,9 @@ export const GALLERY: Collection[] = [
     four('digital', 'Digital', 'black', all('digital')), four('segments', 'Segments', 'blue', all('digital'), 'Oxanium', 'segments'), four('dials', 'Dials', 'white', all('analog')),
     four('combo', 'Combo', 'black', all('combo')), four('mixed', 'Mixed', 'green', ['digital', 'digital', 'combo', 'combo']), four('fine', 'Fine Lines', 'cream', all('digital'), 'Barlow Condensed', 'fine'),
   ] },
+  ...MORE,
 ]
 
 /** What a picked face is called once it is yours. */
 export const galleryName = (c: Collection, f: GalleryFace, source: SourceId): string =>
-  c.id === 'pair' ? f.name : c.anyReading ? `${defaultReading(source).label.replace(/^\w+/, (w) => (w === 'RPM' || w === 'AFR' ? w : w[0] + w.slice(1).toLowerCase()))} ${f.name}` : `${c.name} ${f.name}`
+  c.id === 'pair' || MORE.includes(c) && !c.anyReading ? f.name : c.anyReading ? `${defaultReading(source).label.replace(/^\w+/, (w) => (w === 'RPM' || w === 'AFR' ? w : w[0] + w.slice(1).toLowerCase()))} ${f.name}` : `${c.name} ${f.name}`
