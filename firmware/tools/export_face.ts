@@ -4,7 +4,7 @@ import { charWidth, fontSpec, type FontId } from '../../app/src/gauge/fonts.ts'
 import { SIZE, buildLayout } from '../../app/src/gauge/layout.ts'
 import { digitHeight, drawFace, drawStatics, newCanvas } from '../../app/src/gauge/render.ts'
 import { activeReadings, type Palette, type Scene, type Theme } from '../../app/src/gauge/scene.ts'
-import { getSource, getUnit } from '../../app/src/gauge/sources.ts'
+import { sourceOf, getUnit } from '../../app/src/gauge/sources.ts'
 
 const THEMES: Theme[] = ['day', 'night']
 const CHARS = '0123456789-.'
@@ -159,7 +159,7 @@ export function exportFace(name: string, scene: Scene, image: CanvasImageSource 
     screen: { w: SIZE, h: SIZE },
     background: { day: 'bgDay', night: 'bgNight' },
     channels: Object.fromEntries(readings.map((r, i) => {
-      const unit = getUnit(getSource(r.source), r.unit)
+      const unit = getUnit(sourceOf(r), r.unit)
       return [channel(i), { source: r.source, scale: unit.scale, offset: unit.offset }]
     })),
     elements,

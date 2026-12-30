@@ -68,6 +68,7 @@
   <label class="check"><input type="checkbox" id="night">Night colors</label>
   <label class="check"><input type="checkbox" id="lost">Pretend the sensors are disconnected</label>
   <label class="check"><input type="checkbox" id="demo">Demo: sweep with made-up readings, until this is off or the gauge restarts</label>
+  <p class="row"><label>This gauge's name<input type="text" id="name" maxlength="24"></label> <button id="rename">Rename</button></p>
   <p id="fps"></p>
   <p id="version"></p>
 </section>
@@ -90,6 +91,12 @@
       <option value="listen">Listen only, never send</option>
       <option value="obd">Ask the car for standard readings (OBD2)</option>
     </select></label>
+    <label>Network speed
+    <select id="can-kbps">
+      <option value="0">Find it</option><option value="500">500 kbit/s</option><option value="250">250 kbit/s</option>
+      <option value="125">125 kbit/s</option><option value="100">100 kbit/s</option><option value="1000">1000 kbit/s</option>
+      <option value="83">83.3 kbit/s</option><option value="50">50 kbit/s</option><option value="33">33.3 kbit/s</option>
+    </select></label>
     <button class="main save">Save to the gauge</button></p>
   <p id="can-state"></p>
   <h2>Readings now</h2>
@@ -99,6 +106,8 @@
   <div class="scroll"><table><thead><tr><th>Code</th><th>Reading</th><th>Value</th></tr></thead><tbody id="pids"></tbody></table></div>
   <h2>Messages on the car's network</h2>
   <p>What the car sends by itself. Their meaning differs between cars. Watch which bytes move when you rev the engine.</p>
+  <p class="row"><button id="record">Record</button> <button id="mark" disabled>Mark this moment</button> <span id="recorded" role="status"></span></p>
+  <p>Saves what the gauge hears to a file. Press Mark when something changes, such as when you start to rev.</p>
   <div class="scroll"><table><thead><tr><th>ID</th><th>Data</th><th>Count</th></tr></thead><tbody id="messages"></tbody></table></div>
   <h2>Use a value from those messages</h2>
   <p>For readings OBD2 does not have, such as oil pressure. Value = number × scale + offset.</p>
@@ -209,6 +218,7 @@ function takeLine(line) {
   } else if (line.startsWith('@MSG ')) {
     const [, id, kind, data, count] = line.split(' ')
     if (count) seen.set(id + kind, { id, data, count })
+    if (recording) recording.lines.push(`${Date.now() - recording.start} ${line}`)
   } else if (line.startsWith('@PID ')) {
     const [, pid, data] = line.split(' ')
     if (data) pidData.set(parseInt(pid, 16), data.match(/../g).map((h) => parseInt(h, 16)))
@@ -220,6 +230,7 @@ async function refresh() {
   $('night').checked = info.night
   $('version').textContent = `Gauge program version ${info.version ?? 'unknown'}.`
   $('demo').checked = !!info.demo
+  $('name').value = info.name
   $('faces').replaceChildren(...(info.faces.length ? info.faces.map((f) => {
     const li = document.createElement('li'), name = document.createElement('span')
     name.textContent = f.name + (f.slot === info.current ? ' (showing)' : '')
@@ -300,9 +311,30 @@ const SOURCES = [
   { id: 'fuel_pressure', name: 'Fuel pressure', unit: 'psi', scale: 0.145038, offset: 0, digits: 1 },
   { id: 'oil_pressure', name: 'Oil pressure', unit: 'psi', scale: 0.145038, offset: 0, digits: 1 },
   { id: 'battery', name: 'Battery', unit: 'V', scale: 1, offset: 0, digits: 1 },
+  { id: 'fuel_level', name: 'Fuel level', unit: '%', scale: 1, offset: 0, digits: 0 },
+  { id: 'oil_temp', name: 'Oil temperature', unit: '°F', scale: 1.8, offset: 32, digits: 0 },
+  { id: 'intake_temp', name: 'Intake temperature', unit: '°F', scale: 1.8, offset: 32, digits: 0 },
 ]
+// Readings the owner made up in the app. The app keeps their names in the setup, and the gauge only needs their ids.
+const customs = new Map()
+const known = () => [...SOURCES, ...customs.values()]
+function findCustoms() {
+  customs.clear()
+  for (const s of [...setup.inputs, ...setup.can.signals]) {
+    if (!s.source?.startsWith('x_')) continue
+    const c = s.app?.custom ?? {}
+    customs.set(s.source, { id: s.source, name: String(c.name ?? s.source), unit: String(c.unit ?? ''), scale: 1, offset: 0, digits: Number(c.decimals) || 0, app: c })
+  }
+}
+/** Changes what an input or CAN value is for, and keeps the name of an owner's own reading with it. */
+function setSource(s, id) {
+  s.source = id
+  const { custom, ...rest } = s.app ?? {}
+  if (customs.has(id)) s.app = { ...rest, custom: customs.get(id).app }
+  else if (s.app) s.app = rest
+}
 const SUPPLY = { id: 'supply', name: 'Sensor 5 V supply (for correction)', unit: 'V', scale: 1, offset: 0, digits: 2 }
-const sourceOf = (id) => [...SOURCES, SUPPLY].find((s) => s.id === id)
+const sourceOf = (id) => [...known(), SUPPLY].find((s) => s.id === id)
 const DIVIDERS = [[5 / 3, '0-5 V input (10k / 15k)'], [5.7, 'Battery (47k / 10k)'], [1, 'None, 3 V at most']]
 const FROM = { demo: 'Made up', sensor: 'Sensor', can: "Car's own messages", obd: 'OBD2', '': '' }
 const CAN_STATES = { off: 'CAN is off.', searching: 'Looking for the car...', 'no-answer': 'The car is not answering. Check the wiring and that the ignition is on. Trying again.',
@@ -340,6 +372,7 @@ async function loadSetup() {
   setup.inputs ??= []
   setup.can ??= { mode: 'off' }
   setup.can.signals ??= []
+  findCustoms()
   drawSetup()
 }
 
@@ -412,8 +445,8 @@ function inputCard(s) {
   const used = setup.inputs.filter((i) => i !== s)
   card.append(
     make('div', { className: 'row' },
-      labeled('Measures', picker([...SOURCES, SUPPLY].filter((x) => !used.some((i) => i.source === x.id)).map((x) => [x.id, x.name]), s.source, (v) => {
-        s.source = v
+      labeled('Measures', picker([...known(), SUPPLY].filter((x) => !used.some((i) => i.source === x.id)).map((x) => [x.id, x.name]), s.source, (v) => {
+        setSource(s, v)
         s.zero = 0
       })),
       labeled('Input', picker(Array.from({ length: 12 }, (_, i) => [i, inputName(i >> 2, i & 3)])
@@ -491,11 +524,13 @@ function signalCard(s) {
     box.onchange = () => { s[key] = box.checked }
     return make('label', { className: 'check' }, box, text)
   }
-  const base = { speed: 'km/h', coolant_temp: '°C', lambda: 'lambda', rpm: 'rpm', battery: 'V' }[s.source] ?? 'kPa'
+  const base = { speed: 'km/h', coolant_temp: '°C', lambda: 'lambda', rpm: 'rpm', battery: 'V', fuel_level: '%', oil_temp: '°C', intake_temp: '°C' }[s.source] ?? (customs.has(s.source) ? src.unit || 'the reading' : 'kPa')
   return make('div', { className: 'card' },
-    make('div', { className: 'row' }, labeled('Reading', picker(SOURCES.map((x) => [x.id, x.name]), src.id, (v) => { s.source = v })),
+    make('div', { className: 'row' }, labeled('Reading', picker(known().map((x) => [x.id, x.name]), src.id, (v) => { setSource(s, v) })),
       labeled('Message ID', id), labeled('First byte (0-7)', numberBox(s.byte, (v) => { s.byte = v }, { min: 0, max: 7 })),
-      labeled('Bytes', numberBox(s.bytes, (v) => { s.bytes = v }, { min: 1, max: 4 }))),
+      labeled('Bytes', numberBox(s.bytes, (v) => { s.bytes = v; delete s.bits }, { min: 1, max: 4 })),
+      labeled('Skip low bits', numberBox(s.shift ?? 0, (v) => { s.shift = v }, { min: 0, max: 31 })),
+      labeled('Bits to use', numberBox(s.bits ?? 8 * s.bytes - (s.shift ?? 0), (v) => { s.bits = v }, { min: 1, max: 32 }))),
     make('div', { className: 'row' }, labeled(`Scale, to ${base}`, numberBox(s.scale, (v) => { s.scale = v })),
       labeled('Offset', numberBox(s.offset, (v) => { s.offset = v }))),
     tick('extended', 'Long (29-bit) ID'), tick('little', 'Low byte first'), tick('signed', 'Can be negative'), make('p', {}, remove))
@@ -505,6 +540,7 @@ function drawSetup() {
   $('inputs').replaceChildren(...setup.inputs.map(inputCard))
   $('signals').replaceChildren(...setup.can.signals.map(signalCard))
   $('can-mode').value = setup.can.mode
+  $('can-kbps').value = setup.can.kbps ?? 0
   $('add-afr').disabled = setup.inputs.some((i) => i.source === 'lambda')
   $('add-boost').disabled = setup.inputs.some((i) => i.source === 'boost')
 }
@@ -522,7 +558,8 @@ function drawTables() {
   $('can-state').textContent = (CAN_STATES[state] ?? state) + (frames ? ` ${kbps} kbit/s, ${frames} messages so far.` : '')
   const rows = (id, list) => $(id).replaceChildren(...list.map((cells) => make('tr', {}, ...cells.map((c, i) =>
     make('td', { textContent: c, className: id !== 'values' && i !== 1 || id === 'messages' ? 'code' : '' })))))
-  rows('values', SOURCES.map((s, i) => [s.name, live.values[i] === null ? 'No data' : show(s.id, live.values[i]), FROM[live.from[i]] ?? '']))
+  rows('values', [...SOURCES.map((s, i) => [s.name, live.values[i] == null ? 'No data' : show(s.id, live.values[i]), FROM[live.from[i]] ?? '']),
+    ...(live.custom ?? []).map((c) => [customs.get(c.id)?.name ?? c.id, c.value === null ? 'No data' : customs.has(c.id) ? show(c.id, c.value) : c.value, FROM[c.from] ?? ''])])
   rows('pids', pids.length ? pids.map((p) => {
     const d = pidData.get(p), known = PIDS[p]
     const bytes = d?.map((b) => b.toString(16).padStart(2, '0').toUpperCase()).join(' ')
@@ -536,12 +573,12 @@ async function drawRadio() {
   const w = JSON.parse((await ask('@GETRADIO', ['@RADIO'])).slice(7))
   $('radio').value = w.mode
   $('wifi-details').hidden = !(w.running && w.mode === 'wifi')
-  $('wifi-name').textContent = w.name
+  $('wifi-name').textContent = w.network
   $('wifi-password').textContent = w.password
   $('wifi-address').textContent = w.address
   $('wifi-state').textContent = w.mode === 'off' ? 'Phones cannot connect.'
     : w.running ? (w.phones ? 'On. A phone is connected.' : 'On. Nobody is connected.') +
-      (w.mode === 'bluetooth' ? ` In the app, choose ${w.name}, then type the code shown on the gauge.` : '')
+      (w.mode === 'bluetooth' ? ` In the app, choose ${info.name}, then type the code shown on the gauge.` : '')
     : w.failed ? 'It could not start.' : 'Off for now. Restart the gauge to bring it back.'
 }
 /** The radio takes a moment to change, so look again shortly after. */
@@ -584,7 +621,27 @@ for (const name of ['faces', 'sensors', 'car', 'screen', 'wifi']) $('tab-' + nam
   if (name === 'screen') run(drawScreen)
 }
 for (const b of document.querySelectorAll('.save')) b.onclick = saveSetup
+let recording = null, marks = 0
+$('record').onclick = () => {
+  if (!recording) {
+    marks = 0
+    recording = { start: Date.now(), lines: [`# speed ${live?.can.kbps ?? '?'} kbit/s, state ${live?.can.state ?? '?'}`, '# milliseconds, then the message: id, s or l, data, count'] }
+  } else {
+    const link = make('a', { href: URL.createObjectURL(new Blob([recording.lines.join('\n') + '\n'], { type: 'text/plain' })), download: 'can-recording.txt' })
+    link.click()
+    setTimeout(() => URL.revokeObjectURL(link.href), 10000)
+    recording = null
+  }
+  $('record').textContent = recording ? 'Stop and save' : 'Record'
+  $('mark').disabled = !recording
+  $('recorded').textContent = ''
+}
+$('mark').onclick = () => {
+  recording.lines.push(`${Date.now() - recording.start} # mark ${++marks}`)
+  $('recorded').textContent = `Mark ${marks} added.`
+}
 $('can-mode').onchange = (e) => { setup.can.mode = e.target.value }
+$('can-kbps').onchange = (e) => { setup.can.kbps = Number(e.target.value) }
 // 0-5 V for 10-20 AFR matched the owner's gauge within 0.2 AFR in the car. The top limit leaves
 // room for resistor error, so a full 20 AFR is not taken for a fault. A loose wire reads 0 V.
 $('add-afr').onclick = () => {
@@ -683,7 +740,7 @@ async function connect() {
       return
     }
   }
-  if (info.link < 6) {
+  if (!info.name) {
     say('The gauge has an older program. Upload the gauge program again, then reload this page.', true)
     return
   }
@@ -717,6 +774,11 @@ $('file').onchange = (e) => {
   if (file) run(async () => sendFace(new Uint8Array(await file.arrayBuffer()), file.name.replace(/\.dgf$/i, '')))
 }
 $('night').onchange = (e) => run(() => ask(`@NIGHT ${e.target.checked ? 1 : 0}`, ['@DONE']))
+$('rename').onclick = () => run(async () => {
+  await ask('@NAME ' + $('name').value.trim(), ['@DONE'])
+  await refresh()
+  say('Renamed. Phones see the new name the next time they connect.')
+})
 $('demo').onchange = (e) => run(() => ask(`@DEMO ${e.target.checked ? 1 : 0}`, ['@DONE']))
 $('lost').onchange = (e) => run(() => ask(`@LOST ${e.target.checked ? 1 : 0}`, ['@DONE']))
 </script>

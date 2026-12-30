@@ -2,7 +2,8 @@
 // Until a car setup is saved it shows made-up readings.
 //
 // Arduino IDE settings: Board "ESP32S3 Dev Module", Flash Mode "QIO 80MHz",
-// Flash Size "16MB", PSRAM "OPI PSRAM", USB CDC On Boot "Disabled".
+// Flash Size "16MB", PSRAM "OPI PSRAM", Partition Scheme "Custom",
+// USB CDC On Boot "Disabled".
 //
 // Send faces and set up sensors from the PC with firmware/tools/gauge_tool.html,
 // over USB or Wi-Fi, or from the design app over Bluetooth. No extra libraries.
@@ -26,6 +27,7 @@ struct ScreenTuning {
   uint8_t edge = 1, mhz = 16, drive = 2;
 };
 static ScreenTuning tuning;
+static char gaugeName[MAX_GAUGE_NAME + 1] = "";  // chosen by the owner, or empty
 static const uint32_t SERIAL_BAUD = 921600;
 
 static FaceStore store;
@@ -52,20 +54,49 @@ static Setup setup_;            // only loop() uses it
 static char setupText[MAX_SETUP_BYTES + 1] = "";
 enum Origin : uint8_t { FROM_NOWHERE, FROM_DEMO, FROM_SENSOR, FROM_SIGNAL, FROM_OBD };
 static const char *const ORIGIN_NAMES[] = {"", "demo", "sensor", "can", "obd"};
-static float readings[SOURCE_COUNT];
-static Origin origins[SOURCE_COUNT];
+static float readings[READING_COUNT];  // see face.h for the order
+static Origin origins[SLOT_COUNT];
 
 static void demoReadings() {
-  static const float LOW_END[] = {0, 800, 60, -70, 0.78f, 220, 70, 11.4f};
-  static const float HIGH_END[] = {230, 7400, 118, 175, 1.2f, 480, 560, 15.4f};
+  static const float LOW_END[] = {0, 800, 5, -70, 0.78f, 220, 70, 11.4f, 0, 60, 10};
+  static const float HIGH_END[] = {230, 7400, 130, 175, 1.2f, 480, 560, 15.4f, 100, 135, 60};
   float t = millis() / 1000.0f;
+  for (int i = SOURCE_COUNT; i < READING_COUNT; i++) readings[i] = NAN;
+  for (int i = SOURCE_COUNT; i < SLOT_COUNT; i++) origins[i] = FROM_NOWHERE;
   for (int i = 0; i < SOURCE_COUNT; i++) {
-    readings[i] = LOW_END[i] + (HIGH_END[i] - LOW_END[i]) * (0.5f - 0.5f * cosf(t * (0.6f + 0.07f * i) + i));
+    // Temperatures and fuel take 40 seconds, so there is time to see each scene.
+    float rate = i == 2 || i >= 8 ? 0.157f : 0.6f + 0.07f * i;
+    readings[i] = LOW_END[i] + (HIGH_END[i] - LOW_END[i]) * (0.5f - 0.5f * cosf(t * rate + i));
     origins[i] = FROM_DEMO;
+  }
+  // Only the face knows a sensible range for the owner's own readings.
+  if (!faceData) return;
+  for (int i = 0; i < face.channelCount; i++) {
+    const Channel &c = face.channels[i];
+    if (!c.custom[0]) continue;
+    float v = c.demoLow + (c.demoHigh - c.demoLow) * (0.5f - 0.5f * cosf(t * (0.6f + 0.07f * i) + i));
+    readings[FACE_SLOT + i] = v;
+    for (int k = 0; k < setup_.customCount; k++)
+      if (!strcmp(c.custom, setup_.custom[k])) {
+        readings[SOURCE_COUNT + k] = v;
+        origins[SOURCE_COUNT + k] = FROM_DEMO;
+      }
   }
 }
 
 static bool madeUp() { return setup_.demo || demoOn; }
+
+// Fuel moves about in the tank, so the level follows slowly.
+static void steadyFuel(float &level) {
+  static float steady = NAN;
+  static uint32_t last = 0;
+  uint32_t now = millis();
+  float ms = now - last;
+  last = now;
+  if (isnan(level) || isnan(steady)) steady = level;
+  else steady += (level - steady) * (1 - expf(-ms / 10000));
+  level = steady;
+}
 
 // Fills `readings`. A sensor wins over CAN. NAN means no data. Real and made-up
 // readings are never mixed.
@@ -74,20 +105,22 @@ static void readSources() {
     demoReadings();
   } else {
     float volts[ADC_INPUTS];
-    bool hasSensor[SOURCE_COUNT] = {};
+    bool hasSensor[SLOT_COUNT] = {};
     for (int i = 0; i < ADC_INPUTS; i++) volts[i] = adcSmooth[i];
     for (float &v : readings) v = NAN;
     xSemaphoreTake(carLock, portMAX_DELAY);
     uint32_t now = millis();
-    for (int i = 0; i < SOURCE_COUNT; i++) {
+    for (int i = 0; i < SLOT_COUNT; i++) {
       bool own;
       readings[i] = car.value(i, now, own);
       origins[i] = own ? FROM_SIGNAL : isnan(readings[i]) ? FROM_NOWHERE : FROM_OBD;
     }
     xSemaphoreGive(carLock);
     sensorValues(setup_, volts, readings, hasSensor);
-    for (int i = 0; i < SOURCE_COUNT; i++)
+    for (int i = 0; i < SLOT_COUNT; i++)
       if (hasSensor[i]) origins[i] = FROM_SENSOR;
+    steadyFuel(readings[8]);
+    customForFace(setup_, faceData ? &face : nullptr, readings);
   }
   if (lostSensors)
     for (float &v : readings) v = NAN;
@@ -101,7 +134,8 @@ static void updateWanted() {
   uint32_t want = 0;
   if (anyLive()) want = (1u << SOURCE_COUNT) - 1;
   else if (faceData)
-    for (int i = 0; i < face.channelCount; i++) want |= 1u << face.channels[i].source;
+    for (int i = 0; i < face.channelCount; i++)
+      if (face.channels[i].source < SOURCE_COUNT) want |= 1u << face.channels[i].source;
   for (int i = 0; i < setup_.inputCount; i++)
     if (setup_.inputs[i].source < SOURCE_COUNT) want &= ~(1u << setup_.inputs[i].source);
   xSemaphoreTake(carLock, portMAX_DELAY);
@@ -156,7 +190,7 @@ static void redrawAll() {
 // Takes over `data`. Returns null, or what is wrong. The old face stays if it fails.
 static const char *useFace(uint8_t *data, uint32_t size) {
   static FaceReader reader;
-  static Face next;
+  static Face &next = *new Face;  // this large, it goes in PSRAM and leaves internal memory for Bluetooth
   const char *error = reader.read(data, size, next);
   if (error) {
     free(data);
@@ -180,7 +214,7 @@ static bool showSlot(int slot) {
   return true;
 }
 
-// With no faces stored: a plain ring, so it is clear the gauge itself is running.
+// With no faces stored: a turning ring, and what to do next.
 static void drawWaiting() {
   uint16_t *out = fb[onScreen ^ 1];
   float spin = millis() * 0.12f;
@@ -191,10 +225,20 @@ static void drawWaiting() {
       if (d > 190 * 190 && d < 200 * 200) c = fmodf(fastAngle(dx, dy) - spin + 72000000, 360) < 60 ? 0xFB60 : 0x2945;
       out[y * W + x] = c;
     }
+  drawText(out, SETUP_TEXT, 198);
   showBuffer(out);
 }
 
 // ---------- messages from the PC or phone ----------
+
+static const char *shownName() { return gaugeName[0] ? gaugeName : wireless.network; }
+
+static void printEscaped(Print &to, const char *text) {
+  for (const char *p = text; *p; p++) {
+    if (*p == '"' || *p == '\\') to.print('\\');
+    if ((uint8_t)*p >= 32) to.print(*p);
+  }
+}
 
 struct Host : LinkHost {
   Link *link = nullptr;
@@ -207,17 +251,29 @@ struct Host : LinkHost {
 
   void send(const char *text) override { out->printf("%s\n", text); }
 
+  void printList(const char *key, const char *const *names, int count) {
+    out->printf("\"%s\":[", key);
+    for (int i = 0; i < count; i++) out->printf("%s\"%s\"", i ? "," : "", names[i]);
+    out->print("],");
+  }
+
   void describe() override {
-    out->printf("@GAUGE {\"version\":\"%s\",\"link\":%d,\"format\":%d,\"screen\":[%d,%d],\"maxBytes\":%u,\"slots\":%d,\"current\":%d,\"night\":%s,\"demo\":%s,\"deflate\":true,\"warnStyles\":[\"whole\",\"past\",\"fade\",\"bands\"],\"faces\":[",
+    out->printf("@GAUGE {\"id\":\"%s\",\"name\":\"", wireless.id);
+    printEscaped(*out, shownName());
+    out->printf("\",\"version\":\"%s\",\"link\":%d,\"format\":%d,\"screen\":[%d,%d],\"maxBytes\":%u,\"slots\":%d,\"current\":%d,\"night\":%s,\"demo\":%s,\"deflate\":true,\"warnStyles\":[\"whole\",\"past\",\"fade\",\"bands\"],",
                   FIRMWARE_VERSION, LINK_VERSION, FACE_FORMAT, W, H, (unsigned)MAX_FACE_BYTES, SLOTS, currentSlot, nightMode ? "true" : "false", madeUp() ? "true" : "false");
+    // So the app never sends a face this program would refuse.
+    printList("parts", PART_NAMES, PART_COUNT);
+    printList("sources", SOURCE_NAMES, SOURCE_COUNT);
+    static const char *const EXTRAS[] = {"i4", "show", "backgrounds", "flash", "outline", "custom", "looks", "reveal", "i4background", "canbits", "canspeeds"};
+    printList("extras", EXTRAS, 11);
+    printList("motions", MOTION_NAMES, MOTION_COUNT);
+    out->print("\"faces\":[");
     bool first = true;
     for (int i = 0; i < SLOTS; i++) {
       if (!store.used(i)) continue;
       out->printf("%s{\"slot\":%d,\"name\":\"", first ? "" : ",", i);
-      for (const char *p = store.name(i); *p; p++) {
-        if (*p == '"' || *p == '\\') out->print('\\');
-        if ((uint8_t)*p >= 32) out->print(*p);
-      }
+      printEscaped(*out, store.name(i));
       out->print("\"}");
       first = false;
     }
@@ -236,7 +292,7 @@ struct Host : LinkHost {
 
   void faceArrived(uint8_t *data, uint32_t size) override {
     // The new face is checked before anything is changed.
-    static Face checked;
+    static Face &checked = *new Face;  // in PSRAM
     static FaceReader reader;
     const char *error = reader.read(data, size, checked);
     if (error) {
@@ -336,6 +392,12 @@ struct Host : LinkHost {
     demoOn = on;
     link->say("@DONE");
   }
+  void rename(const char *name) override {
+    snprintf(gaugeName, sizeof gaugeName, "%s", name);
+    setupPrefs.putString("name", gaugeName);
+    wireless.rename(gaugeName);
+    link->say("@DONE");
+  }
   void sendScreen() override {
     out->printf("@SCREEN {\"edge\":%d,\"mhz\":%d,\"drive\":%d}\n", tuning.edge, tuning.mhz, tuning.drive);
   }
@@ -365,8 +427,8 @@ struct Host : LinkHost {
   }
   void sendRadio() override {
     if (!needsUsb()) return;
-    out->printf("@RADIO {\"mode\":\"%s\",\"running\":%s,\"failed\":%s,\"name\":\"%s\",\"password\":\"%s\",\"address\":\"http://192.168.4.1\",\"phones\":%d}\n",
-                RADIO_NAMES[wireless.mode], wireless.running ? "true" : "false", wireless.failed ? "true" : "false", wireless.name,
+    out->printf("@RADIO {\"mode\":\"%s\",\"running\":%s,\"failed\":%s,\"network\":\"%s\",\"password\":\"%s\",\"address\":\"http://192.168.4.1\",\"phones\":%d}\n",
+                RADIO_NAMES[wireless.mode], wireless.running ? "true" : "false", wireless.failed ? "true" : "false", wireless.network,
                 wireless.password, wireless.phones);
   }
   void radio(const char *mode) override {
@@ -423,6 +485,13 @@ static void sendLive(Print &to) {
   }
   to.print("],\"from\":[");
   for (int i = 0; i < SOURCE_COUNT; i++) to.printf("%s\"%s\"", i ? "," : "", ORIGIN_NAMES[origins[i]]);
+  // By id and not by place, so that later sources can still be added to `values`.
+  to.print("],\"custom\":[");
+  for (int i = 0; i < setup_.customCount; i++) {
+    to.printf("%s{\"id\":\"%s\",\"value\":", i ? "," : "", setup_.custom[i]);
+    printNumber(to, readings[SOURCE_COUNT + i], 4);
+    to.printf(",\"from\":\"%s\"}", ORIGIN_NAMES[origins[SOURCE_COUNT + i]]);
+  }
   to.print("],\"volts\":[");
   for (int i = 0; i < ADC_INPUTS; i++) {
     if (i) to.print(',');
@@ -517,9 +586,10 @@ void setup() {
   loadSetup();
   if (setupPrefs.getBytesLength("screen") == sizeof tuning) setupPrefs.getBytes("screen", &tuning, sizeof tuning);
   tuneScreen(tuning.edge, tuning.mhz, tuning.drive);
+  setupPrefs.getString("name", gaugeName, sizeof gaugeName);
   int slot = store.chosen();
   if (slot >= 0) showSlot(slot);
-  if (!wireless.begin()) halt("not enough memory for the wireless task");
+  if (!wireless.begin(gaugeName)) halt("not enough memory for the wireless task");
   Serial.printf("Gauge %s ready%s\n", FIRMWARE_VERSION, faceData ? "" : ", no faces stored yet");
 }
 
@@ -529,6 +599,7 @@ void loop() {
   usbHost.report();
   airHost.report();
   wireless.flush();
+  wireless.stayOn = !faceData;
   wireless.moving = !madeUp() && readings[0] > 5;
 
   static bool codeShown = false;
@@ -575,6 +646,7 @@ void loop() {
   drawer.drawChanges(fb[back], back);
   uint32_t took = micros() - start;
   if (took > worst) worst = took;
+  drawer.pace(took, 600 * 506 / tuning.mhz);  // 600 x 506 clock ticks a frame, borders included
   showBuffer(fb[back]);
 
   frames++;

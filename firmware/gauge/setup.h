@@ -7,11 +7,11 @@
 static const int ADC_CHIPS = 3, ADC_PINS = 4, ADC_INPUTS = ADC_CHIPS * ADC_PINS;
 static const int MAX_POINTS = 16, MAX_SIGNALS = 12;
 static const uint32_t MAX_SETUP_BYTES = 3900;
-static const int SOURCE_SUPPLY = SOURCE_COUNT;  // the sensors' 5 V supply, used for correction only
+static const int SOURCE_SUPPLY = SLOT_COUNT;  // the sensors' 5 V supply, used for correction only
 
 struct SensorInput {
   int input;    // chip * 4 + pin
-  int source;   // index in SOURCE_NAMES, or SOURCE_SUPPLY
+  int source;   // index in SOURCE_NAMES, SOURCE_COUNT + index in Setup::custom, or SOURCE_SUPPLY
   float divider;  // sensor volts = ADC volts * divider
   int points;
   float volts[MAX_POINTS], value[MAX_POINTS];  // rising volts
@@ -27,10 +27,15 @@ struct CanSignal {
   uint32_t id;
   bool extended;
   int byte, bytes;
+  int shift, bits;  // which bits of those bytes, counted from the lowest
   bool little, isSigned;
   float scale, offset;
   uint32_t timeoutMs;
 };
+
+// Network speeds in kbit/s, in the order to try them. 83 and 33 are 83.3 and 33.3.
+static const int CAN_SPEEDS[] = {500, 250, 125, 100, 1000, 83, 50, 33};
+static const int CAN_SPEED_COUNT = 8;
 
 enum CanMode : uint8_t { CAN_OFF, CAN_LISTEN, CAN_OBD };
 
@@ -39,8 +44,11 @@ struct Setup {
   SensorInput inputs[ADC_INPUTS];
   int inputCount;
   CanMode canMode;
+  int canKbps;  // 0 to find it
   CanSignal signals[MAX_SIGNALS];
   int signalCount;
+  char custom[MAX_CUSTOM][CUSTOM_ID];  // the owner's own readings, in the order the setup names them
+  int customCount;
 };
 
 static int sourceIndex(const char *name) {
@@ -73,12 +81,16 @@ class SetupReader {
     if (!strcmp(m, "listen")) out.canMode = CAN_LISTEN;
     else if (!strcmp(m, "obd")) out.canMode = CAN_OBD;
     else if (strcmp(m, "off")) fail("unknown CAN mode", m);
+    out.canKbps = (int)num(can, "kbps", 0, 1000, 0);
+    bool known = !out.canKbps;
+    for (int k : CAN_SPEEDS) known |= k == out.canKbps;
+    if (!known) fail("unknown CAN speed");
     cJSON_ArrayForEach(o, get(can, "signals")) {
       if (out.signalCount >= MAX_SIGNALS) {
         fail("too many CAN values");
         break;
       }
-      signal(o, out.signals[out.signalCount++]);
+      signal(o, out.signals[out.signalCount++], out);
     }
     cJSON_Delete(root);
     return error[0] ? error : nullptr;
@@ -105,10 +117,20 @@ class SetupReader {
     return get(o, key) ? num(o, key, lo, hi) : ifMissing;
   }
 
-  int source(const cJSON *o, bool allowSupply) {
+  int source(const cJSON *o, bool allowSupply, Setup &out) {
     const cJSON *v = get(o, "source");
     const char *name = cJSON_IsString(v) ? v->valuestring : "";
     if (allowSupply && !strcmp(name, "supply")) return SOURCE_SUPPLY;
+    if (isCustomId(name)) {
+      int c = 0;
+      while (c < out.customCount && strcmp(out.custom[c], name)) c++;
+      if (c == MAX_CUSTOM) {
+        fail("too many readings of your own");
+        return 0;
+      }
+      if (c == out.customCount) strcpy(out.custom[out.customCount++], name);
+      return SOURCE_COUNT + c;
+    }
     int i = sourceIndex(name);
     if (i < 0) fail("unknown source", name);
     return i < 0 ? 0 : i;
@@ -117,7 +139,7 @@ class SetupReader {
   void input(const cJSON *o, Setup &out) {
     SensorInput &s = out.inputs[out.inputCount];
     s.input = (int)num(o, "chip", 0, ADC_CHIPS - 1) * ADC_PINS + (int)num(o, "pin", 0, ADC_PINS - 1);
-    s.source = source(o, true);
+    s.source = source(o, true, out);
     for (int i = 0; i < out.inputCount; i++) {
       if (out.inputs[i].input == s.input) fail("two sensors use the same input");
       if (out.inputs[i].source == s.source) fail("two sensors give the same reading");
@@ -146,13 +168,16 @@ class SetupReader {
     out.inputCount++;
   }
 
-  void signal(const cJSON *o, CanSignal &s) {
-    s.source = source(o, false);
+  void signal(const cJSON *o, CanSignal &s, Setup &out) {
+    s.source = source(o, false, out);
     s.extended = flag(o, "extended");
     s.id = (uint32_t)num(o, "id", 0, s.extended ? 0x1FFFFFFF : 0x7FF);
     s.byte = (int)num(o, "byte", 0, 7);
     s.bytes = (int)num(o, "bytes", 1, 4);
     if (s.byte + s.bytes > 8) fail("the CAN value is outside the message");
+    s.shift = (int)num(o, "shift", 0, 31, 0);
+    s.bits = (int)num(o, "bits", 1, 32, 8 * s.bytes - s.shift > 0 ? 8 * s.bytes - s.shift : 1);
+    if (s.shift + s.bits > 8 * s.bytes) fail("the bits are outside the CAN value");
     s.little = flag(o, "little");
     s.isSigned = flag(o, "signed");
     s.scale = num(o, "scale", -1e6, 1e6);
@@ -177,7 +202,7 @@ static float sensorValue(const SensorInput &s, float volts, float supply) {
   return s.value[i - 1] + t * (s.value[i] - s.value[i - 1]) - s.zero;
 }
 
-// Fills `out` (one per source) from the ADC voltages. Sources without a sensor stay as they are.
+// Fills `out` (SLOT_COUNT of them) from the ADC voltages. Sources without a sensor stay as they are.
 static void sensorValues(const Setup &setup, const float *adcVolts, float *out, bool *hasSensor) {
   float supply = NAN;
   for (int i = 0; i < setup.inputCount; i++) {
@@ -189,5 +214,16 @@ static void sensorValues(const Setup &setup, const float *adcVolts, float *out, 
     if (s.source == SOURCE_SUPPLY) continue;
     out[s.source] = sensorValue(s, adcVolts[s.input] * s.divider, supply);
     hasSensor[s.source] = true;
+  }
+}
+
+// Gives each channel of the face that shows an owner's own reading its value. `readings`
+// has READING_COUNT places. One the car setup does not have is no data, never another reading.
+static void customForFace(const Setup &setup, const Face *face, float *readings) {
+  for (int i = FACE_SLOT; i < READING_COUNT; i++) readings[i] = NAN;
+  for (int i = 0; face && i < face->channelCount; i++) {
+    if (!face->channels[i].custom[0]) continue;
+    for (int c = 0; c < setup.customCount; c++)
+      if (!strcmp(face->channels[i].custom, setup.custom[c])) readings[FACE_SLOT + i] = readings[SOURCE_COUNT + c];
   }
 }

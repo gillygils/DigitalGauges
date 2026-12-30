@@ -7,7 +7,7 @@ import { FONTS, fontSpec } from '../../app/src/gauge/fonts.ts'
 import { nextAlerts } from '../../app/src/gauge/layout.ts'
 import { GaugePainter, newCanvas } from '../../app/src/gauge/render.ts'
 import { PRESETS, activeReadings, defaultReading, defaultScene, type Scene, type Theme } from '../../app/src/gauge/scene.ts'
-import { getSource, getUnit } from '../../app/src/gauge/sources.ts'
+import { sourceOf, getUnit } from '../../app/src/gauge/sources.ts'
 import { exportFace } from './export_face.ts'
 
 const colors = (id: string) => structuredClone(PRESETS.find((p) => p.id === id)!.colors)
@@ -45,7 +45,7 @@ const api = {
     const { scene } = SAMPLES[id]
     const [, ctx] = newCanvas()
     new GaugePainter(scene, theme, null).paint(ctx, activeReadings(scene).map((r) => {
-      const unit = getUnit(getSource(r.source), r.unit)
+      const unit = getUnit(sourceOf(r), r.unit)
       const b = base[r.source]
       const value = b === null ? null : b * unit.scale + unit.offset
       return { shown: value ?? 0, value, alerts: nextAlerts({ high: false, low: false }, value, r) }
