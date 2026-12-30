@@ -77,6 +77,14 @@ color ranges beyond that are left out, and the editor says so.
 People can also use a picture of their own. `ownneedle.ts` clears its background and keeps at most 15 colors, and the result
 is saved in the face (`Scene.needlePicture`). It never leaves the user's devices and gauge.
 
+## Your own animations
+
+A GIF, a short video or some pictures play behind the dial and numbers of an ordinary face (`Scene.clips`, up to 3).
+`importClip.ts` reads and shrinks them on the device, with its own GIF reader because iPhones cannot hand out frames.
+`clips.ts` packs them: at most 63 frames, one list of 16 colors, and slower when they flash more than 3 times a second.
+The file has the dial a second time, on top of the animation. When it gets too big, the face behind goes to 16 colors too.
+They need gauge firmware 1.5.0.
+
 ## Colors and outlines
 
 An animation lists its colors in `tints`, each with a name and a default for day and night. Pictures and parts say which one

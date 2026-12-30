@@ -34,6 +34,8 @@ export interface Art {
   keys?: string[]
   /** Set by tints.ts on a copy in other colors: the picture it was drawn from. */
   base?: Art
+  /** Color numbers that are there already, in place of `draw`. */
+  ready?: () => Uint8Array
   /** No see-through pixels. Needed for a backdrop, which is 480x480 at scale 1. */
   solid?: boolean
   /** Draws a frame in screen pixels: the area is `w * scale` by `h * scale`, from the top left. It must not use random numbers. */

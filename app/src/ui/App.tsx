@@ -254,6 +254,12 @@ export function App() {
     setFresh({ id: added.id, name: added.name, scene, from, shows: activeReadings(scene)[0], nameFor: f.places.length === 1 ? nameFor : () => added.name })
     return null
   })
+  /** A large number on an empty face, at the place where an animation is added. */
+  const ownAnimation = () => {
+    const c = GALLERY.find((x) => x.id === 'digital')!, f = c.faces.find((x) => x.id === 'plain')!
+    pickFace(c, f, ownShows(f), 'My animation')
+    setTimeout(() => document.querySelector('[data-tour="own-animation"]')?.scrollIntoView({ block: 'center' }), 100)
+  }
   /** In the editor, a new reading replaces the one being edited. */
   const customInFace = (start?: CustomReading) => setMaking({ start, askFrom: false, made: (c) => edit((s) => editReading(s, selected, (r) =>
     ({ ...defaultReading(c.id, c), font: r.font, bar: r.bar, warnBar: r.warnBar, fixedNumber: r.fixedNumber }))) })
@@ -397,7 +403,7 @@ export function App() {
         </>
         : inside?.kind === 'gauge' && mine ? <GaugePage gauge={gauge} mine={mine} setupState={setupState} onSensors={() => openSensors(mine.id)}
           onForget={() => { if (here?.id === mine.id) gauge.disconnect(); gauge.forget(mine.id); back() }}>{tip}</GaugePage>
-        : tab === 'faces' ? <FacesPage faces={faces} gauge={gauge} attempt={attempt} onOpen={openFace} onShow={show} only={start === 'look' ? FIRST : undefined} source={use}
+        : tab === 'faces' ? <FacesPage faces={faces} gauge={gauge} attempt={attempt} onOpen={openFace} onShow={show} onOwn={ownAnimation} only={start === 'look' ? FIRST : undefined} source={use}
           onNew={() => attempt(() => { addFace({ name: 'New face', scene: { ...defaultScene(), kind: 'custom', custom: emptyFace() } }); return null })}
           onPick={(c, f) => {
             if (start === 'look') { setStart('edit'); pickFace(c, f, [{ source: use }], 'My first face') }

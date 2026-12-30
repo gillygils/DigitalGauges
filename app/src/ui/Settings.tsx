@@ -13,6 +13,7 @@ import { Choice, ColorField, FileButton, NumberField, Range, Section, SelectFiel
 import type { PickPart } from './PartEditor.tsx'
 import { OutlineSettings } from './OutlineSettings.tsx'
 import { NEEDLES } from '../gauge/needles.ts'
+import { OwnAnimations } from './OwnAnimations.tsx'
 import { OwnNeedle } from './OwnNeedle.tsx'
 import { PartPanel } from './PartPanel.tsx'
 import { Thumb } from './Thumb.tsx'
@@ -288,6 +289,8 @@ export const Settings = memo(function Settings({ scene, image, theme, edit, sele
       </Section>
 
       <OutlineSettings scene={scene} theme={theme} edit={edit} />
+
+      <OwnAnimations scene={scene} image={image} theme={theme} edit={edit} />
 
       <Section title="Face picture" tour="picture">
         <div className="buttons">

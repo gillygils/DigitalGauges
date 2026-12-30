@@ -49,6 +49,11 @@ export function checkScene(scene: Scene, image: CanvasImageSource | null): strin
   }
   for (const r of readings) if ((r.bands?.needle ? r.bands.list.length : 0) + (r.warnHigh !== null ? 1 : 0) + (r.warnLow !== null ? 1 : 0) > NEEDLE_LOOKS && layout.live.some((p) => p.type === 'pointer' && p.length))
     out.push('A needle that is a picture can change to only three other colors. Use fewer color ranges, or the plain needle.')
+  for (const c of layout.clips ?? []) for (const p of layout.live) {
+    const [w, h] = [c.art.w * c.art.scale, c.art.h * c.art.scale]
+    if (p.type === 'number' && !p.outline && p.x > c.x - 30 && p.x < c.x + w + 30 && p.y > c.y - 20 && p.y < c.y + h + 20)
+      out.push(`Your animation is behind the ${nameOf(p.reading)} number. Turn on the outline, so it can be read at all times.`)
+  }
   if (labelsOverlap(layout)) out.push('Some dial labels overlap. Use a larger label spacing.')
   if (custom) out.push(...placementProblems(custom, layout))
 

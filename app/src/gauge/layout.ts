@@ -4,6 +4,7 @@
 import { getFont, textWidth, wordsFont, type FontId } from './fonts.ts'
 import { stageShow, type AnimatedPart, type Art, type Look, type Motion, type NumberShade, type Shade, type Show } from './animation.ts'
 import { getAnimation } from './gallery-animated.ts'
+import { clipArt, followOf, showOf } from './clips.ts'
 import { SHAPED, needleArt, paintNeedle } from './needles.ts'
 import { ownNeedle } from './ownneedle.ts'
 import { resolve, tintArt, tintOf, wear } from './tints.ts'
@@ -65,6 +66,8 @@ export interface Layout {
   live: LivePart[]
   /** Pictures that take the place of the face, in animated faces. */
   backdrops?: (Picture & { show: Show })[]
+  /** The user's own animations, between the face and what is drawn on it. */
+  clips?: Extract<LivePart, { type: 'sprite' }>[]
   /** The picture behind everything, in animated faces. */
   base?: Picture
   /** Whether that is only the face color. */
@@ -341,7 +344,11 @@ export function buildLayout(scene: Scene): Layout {
   const items = sceneItems(scene)
   const parts = items.map((it) => itemParts(it, readings, items, scene))
   const layout: Layout = { statics: parts.flatMap((p) => p.statics), live: parts.flatMap((p) => p.live) }
-  return scene.outline ? outlined(layout, scene.outline) : layout
+  if (scene.clips.length) layout.clips = scene.clips.map((c) => {
+    const reading = readings[c.reading] ? c.reading : 0, r = readings[reading], art = clipArt(c)
+    return { type: 'sprite', reading, art, looks: [], x: Math.round(c.x - (c.w * c.scale) / 2), y: Math.round(c.y - (c.h * c.scale) / 2), fps: c.fps, through: followOf(c, r), show: showOf(c, r) }
+  })
+  return scene.outline ? { ...outlined(layout, scene.outline), clips: layout.clips } : layout
 }
 
 /** The parts a scene is made of. */

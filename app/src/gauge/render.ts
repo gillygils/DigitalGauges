@@ -1,5 +1,5 @@
 // Draws a scene the way the gauge will: a fixed picture, then the live parts.
-import { dotsAt, flashOn, frameAt, hold, isThere, surfacesAt, type Dot, type Motion } from './animation.ts'
+import { dotsAt, flashOn, frameAt, hold, isThere, surfacesAt, type Dot, type Motion, type Show } from './animation.ts'
 import { artFrame } from './art.ts'
 import type { Art } from './animation.ts'
 import { rangeAt, reach } from './bands.ts'
@@ -121,6 +121,21 @@ export function drawStatics(ctx: Ctx, layout: Layout, p: Palette, theme: Theme) 
     }
   }
   ctx.globalAlpha = 1
+}
+
+/** The dial and words as they go on top of an animation. The gauge has no half see-through pixels there, so each is
+ * there or not. Those that are not keep the color of the face, but are see-through. `plain` is the face with them on it. */
+export function drawOver(layout: Layout, p: Palette, theme: Theme, plain: ImageData): ImageData {
+  const [, ctx] = newCanvas()
+  drawStatics(ctx, layout, p, theme)
+  const px = ctx.getImageData(0, 0, SIZE, SIZE), d = px.data
+  for (let i = 0; i < d.length; i += 4) {
+    const a = d[i + 3]
+    // The edges of letters take the letter's color, or they would have a rim. Thin faint lines stay faint.
+    if (a < 110) { d[i] = plain.data[i]; d[i + 1] = plain.data[i + 1]; d[i + 2] = plain.data[i + 2] }
+    d[i + 3] = a < 72 ? 0 : 255
+  }
+  return px
 }
 
 /** What a moving face remembers between two drawings. */
@@ -314,12 +329,14 @@ export function drawLive(ctx: Ctx, layout: Layout, p: Palette, theme: Theme, fra
 /** Keeps the fixed picture, so each frame only draws the live parts. */
 export class GaugePainter {
   private readonly fixed: HTMLCanvasElement
+  /** What is drawn on the face, when something moves behind it. */
+  private readonly over: HTMLCanvasElement | null = null
   private readonly layout: Layout
   private readonly palette: Palette
   private readonly theme: Theme
   private readonly moving: Moving = { time: 0, held: [] }
-  /** One for a reading, or two parts could change at different values. */
-  private readonly gap: number
+  /** One for each reading, or two parts could change at different values. */
+  private readonly gaps: number[] = []
 
   constructor(scene: Scene, theme: Theme, image: CanvasImageSource | null) {
     const [canvas, ctx] = newCanvas()
@@ -327,11 +344,17 @@ export class GaugePainter {
     this.layout = buildLayout(scene)
     this.palette = scene.colors[theme]
     this.theme = theme
-    const { live, backdrops = [], base } = this.layout
-    const looks = [...live.flatMap((p) => 'looks' in p ? [...p.looks, ...('reveal' in p && p.reveal ? p.reveal.looks : [])] : []), ...backdrops.flatMap((b) => b.looks), ...(base?.looks ?? [])]
-    this.gap = Math.max(0, ...[...live, ...backdrops, ...looks].map((p) => p.show?.gap ?? 0))
+    const { live, backdrops = [], base, clips = [] } = this.layout
+    const widen = (reading: number, all: { show?: Show }[]) => { for (const { show } of all) this.gaps[reading] = Math.max(this.gaps[reading] ?? 0, show?.gap ?? 0) }
+    for (const p of [...live, ...clips]) widen(p.reading, [p, ...('looks' in p ? p.looks : []), ...('reveal' in p && p.reveal ? p.reveal.looks : [])])
+    for (const b of backdrops) widen(0, [b, ...b.looks])
+    if (base) widen(0, base.looks)
     drawFace(ctx, scene, theme, image)
     drawStatics(ctx, this.layout, this.palette, theme)
+    if (!clips.length) return
+    const [over, top] = newCanvas()
+    top.putImageData(drawOver(this.layout, this.palette, theme, ctx.getImageData(0, 0, SIZE, SIZE)), 0, 0)
+    this.over = over
   }
 
   /** `time` is in seconds, for animated faces. */
@@ -339,10 +362,18 @@ export class GaugePainter {
     const m = this.moving
     m.time = time
     ctx.drawImage(this.fixed, 0, 0)
-    m.held = frames.map((f, i) => hold(m.held[i] ?? null, f.value, this.gap))
+    m.held = frames.map((f, i) => hold(m.held[i] ?? null, f.value, this.gaps[i] ?? 0))
     const backdrop = this.layout.backdrops?.find((b) => isThere(b.show, m.held[0]))
     const behind = backdrop ?? this.layout.base
     if (behind) ctx.drawImage(artFrame(worn(behind, m.held[0]), 0, this.theme), 0, 0)
+    if (this.over) {
+      drawLive(ctx, { statics: [], live: this.layout.clips! }, this.palette, this.theme, frames, m)
+      // Only where an animation covers them. Elsewhere they are part of the face, with smooth edges.
+      for (const c of this.layout.clips!) if (frames[c.reading].value !== null && isThere(c.show, m.held[c.reading])) {
+        const x = Math.max(0, c.x), y = Math.max(0, c.y), w = Math.min(SIZE, c.x + c.art.w * c.art.scale) - x, h = Math.min(SIZE, c.y + c.art.h * c.art.scale) - y
+        if (w > 0 && h > 0) ctx.drawImage(this.over, x, y, w, h, x, y, w, h)
+      }
+    }
     drawLive(ctx, this.layout, this.palette, this.theme, frames, m)
     const px = ctx.getImageData(0, 0, SIZE, SIZE)
     toScreenColors(px.data)

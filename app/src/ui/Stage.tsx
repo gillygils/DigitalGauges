@@ -100,7 +100,7 @@ export function Stage({ scene, image, theme, onTheme, selected, onSelect, part, 
       })
       // Animated faces always move, unless the phone asks for less movement.
       painter.paint(ctx, frames.current, still ? 0 : now / 1000)
-      if (moving || (scene.kind === 'animated' && !still)) raf = requestAnimationFrame(paint)
+      if (moving || ((scene.kind === 'animated' || scene.clips.length > 0) && !still)) raf = requestAnimationFrame(paint)
     }
     paint(last.current)
     return () => cancelAnimationFrame(raf)

@@ -2,6 +2,7 @@
 // 15 colors at most, so the face explains itself and is quick to draw.
 import type { Art } from './animation.ts'
 import { hexToRgb, shadeOf } from './color.ts'
+import { nearest, pickColors, toHex } from './quantize.ts'
 
 export interface NeedlePicture {
   w: number
@@ -64,45 +65,12 @@ export function trim({ data, w, h }: Pixels): Pixels | null {
   return { data: out, w: nw, h: nh }
 }
 
-/** The colors that suit a picture best: the boxes with the widest spread are split, then settled. */
-function pickColors(px: number[][]): number[][] {
-  const mean = (box: number[][]) => [0, 1, 2].map((k) => box.reduce((n, p) => n + p[k], 0) / box.length)
-  const spread = (box: number[][]) => [0, 1, 2].map((k) => { let lo = 255, hi = 0; for (const p of box) { lo = Math.min(lo, p[k]); hi = Math.max(hi, p[k]) } return hi - lo })
-  const boxes = [px]
-  while (boxes.length < COLORS) {
-    const score = boxes.map((b) => Math.max(...spread(b)) * Math.sqrt(b.length))
-    const at = score.indexOf(Math.max(...score))
-    const wide = spread(boxes[at]), k = wide.indexOf(Math.max(...wide))
-    if (!wide[k]) break
-    const middle = mean(boxes[at])[k]
-    const [low, high] = [boxes[at].filter((p) => p[k] <= middle), boxes[at].filter((p) => p[k] > middle)]
-    if (!low.length || !high.length) break
-    boxes.splice(at, 1, low, high)
-  }
-  let colors = boxes.map(mean)
-  for (let round = 0; round < 4; round++) {
-    const groups: number[][][] = colors.map(() => [])
-    for (const p of px) groups[nearest(colors, p)].push(p)
-    colors = colors.map((c, i) => (groups[i].length ? mean(groups[i]) : c))
-  }
-  return colors
-}
-const nearest = (colors: number[][], [r, g, b]: ArrayLike<number> & Iterable<number>): number => {
-  let best = 0, least = Infinity
-  colors.forEach((c, i) => {
-    const d = (c[0] - r) ** 2 + (c[1] - g) ** 2 + (c[2] - b) ** 2
-    if (d < least) { least = d; best = i }
-  })
-  return best
-}
-
 export function makePicture({ data, w, h }: Pixels): NeedlePicture {
   const solid: number[][] = []
   for (let i = 0; i < data.length; i += 4) if (data[i + 3] >= 128) solid.push([data[i], data[i + 1], data[i + 2]])
   // Enough to choose colors from, and quick on a phone.
   const step = Math.ceil(solid.length / 6000)
-  const hex = (c: number[]) => '#' + c.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('').toUpperCase()
-  const colors = [...new Set(pickColors(solid.filter((_, i) => i % step === 0)).map(hex))]
+  const colors = [...new Set(pickColors(solid.filter((_, i) => i % step === 0), COLORS).map(toHex))]
   const list = colors.map((c) => [...hexToRgb(c)])
   const row = Math.ceil(w / 2), bytes = new Uint8Array(row * h)
   for (let i = 0; i < w * h; i++) {

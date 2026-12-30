@@ -416,3 +416,6 @@ a.btn { display: inline-flex; align-items: center; color: inherit; text-decorati
   .custom .gauge { width: min(42vw, 62dvh); }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+.more summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; color: var(--muted); }
+.more ul { margin: 0; padding-left: 20px; display: grid; gap: 8px; color: var(--muted); }
+[aria-busy='true'] canvas { opacity: 0.5; }

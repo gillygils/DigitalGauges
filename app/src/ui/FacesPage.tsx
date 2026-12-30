@@ -40,6 +40,8 @@ interface Props {
   onShow: (d: Stored) => void
   onNew: () => void
   onPick: (c: Collection, f: GalleryFace) => void
+  /** Starts a face with the user's own animation. */
+  onOwn: () => void
   /** Runs something that can fail with a message for the user. */
   attempt: (job: () => string | null | Promise<string | null>) => void
   /** The first setup shows only the gallery, with one face to tap. */
@@ -50,7 +52,7 @@ interface Props {
 }
 
 /** The user's own faces first, then the gallery to add more from. */
-export function FacesPage({ faces, gauge, onOpen, onShow, onNew, onPick, attempt, only, source, children }: Props) {
+export function FacesPage({ faces, gauge, onOpen, onShow, onNew, onPick, onOwn, attempt, only, source, children }: Props) {
   const shown = useMemo(() => (only && source ? shelf(source) : SHELF), [only, source])
   const openFile = (file: File) => attempt(async () => {
     const { designs, skipped } = unpackDesigns(await readTextFile(file))
@@ -89,6 +91,7 @@ export function FacesPage({ faces, gauge, onOpen, onShow, onNew, onPick, attempt
                 </button>
               </li>
             ))}
+            {c.id === 'animated' && !only && <li className="face"><button className="face-open" onClick={onOwn}><span className="new-face"><Icon name="plus" /></span><span>Your own</span></button></li>}
           </ul>
         </section>
       ))}

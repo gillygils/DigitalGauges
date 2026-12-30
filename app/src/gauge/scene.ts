@@ -2,6 +2,7 @@
 import { FONTS, type FontId } from './fonts.ts'
 import { startsError, type AnimatedFace } from './animation.ts'
 import { getAnimation } from './gallery-animated.ts'
+import { MAX_CLIPS, clipOk, type Clip } from './clips.ts'
 import { pictureOk, type NeedlePicture } from './ownneedle.ts'
 import { isNeedle, type NeedleId } from './needles.ts'
 import { bandsOk, type Bands } from './bands.ts'
@@ -87,6 +88,8 @@ export interface Scene {
   outline: Outline | null
   /** The user's own needle, for needles of the shape `own`. */
   needlePicture: NeedlePicture | null
+  /** The user's own animations, behind the numbers and dials. Not for animated faces. */
+  clips: Clip[]
   colors: Record<Theme, Palette>
   /** 480x480 picture as a data URL. */
   image: string | null
@@ -150,7 +153,7 @@ export function defaultScene(): Scene {
   return {
     version: 2, kind: 'single', style: 'combo', single: defaultReading('boost'),
     quad: (['speed', 'rpm', 'boost', 'oil_pressure'] as const).map((id) => defaultReading(id)),
-    quadStyles: ['digital', 'digital', 'digital', 'digital'], custom: null, animated: null, outline: null, needlePicture: null,
+    quadStyles: ['digital', 'digital', 'digital', 'digital'], custom: null, animated: null, outline: null, needlePicture: null, clips: [],
     colors: structuredClone(PRESETS[0].colors), image: null, imageDim: 40,
   }
 }
@@ -281,6 +284,7 @@ export function parseScene(text: string | null): Scene | null {
         (['face', 'marks', 'live', 'number', 'warn'] as const).every((k) => isHex(s.colors?.[t]?.[k]))) &&
       (s.image === null || (typeof s.image === 'string' && s.image.startsWith('data:image/'))) &&
       (s.outline === null || (['numbers', 'all'].includes(s.outline?.on) && typeof s.outline.width === 'number' && s.outline.width >= OUTLINE_WIDTH[0] && s.outline.width <= OUTLINE_WIDTH[1] && isHex(s.outline.day) && isHex(s.outline.night))) &&
+      Array.isArray(s.clips) && s.clips.length <= MAX_CLIPS && s.clips.every(clipOk) && new Set(s.clips.map((c) => c.id)).size === s.clips.length &&
       (s.needlePicture === null || pictureOk(s.needlePicture)) &&
       typeof s.imageDim === 'number' && s.imageDim >= 0 && s.imageDim <= 90
     return ok ? s : null

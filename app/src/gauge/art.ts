@@ -16,6 +16,7 @@ export function drawArt(art: Art): Drawn {
   if (art.base) return drawArt(art.base)
   const old = cache.get(art)
   if (old) return old
+  if (art.ready) return keep(art, art.ready())
   const { w, h, frames, scale, solid, keys } = art
   const pixels = keys ? drawKeys(art, keys) : new Uint8Array(w * h * frames)
   if (keys) return keep(art, pixels)
