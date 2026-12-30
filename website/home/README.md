@@ -22,3 +22,5 @@ When they are in the published app, take "Coming to the app soon" out of `faces.
 was sent. Set it to an address that saves sign-ups, then build. The comment there says what is sent.
 
 The animated faces' branch keeps changing. The scripts here were built with commit `6264922` of it.
+
+`nav.js` keeps the bar at the top in view on every page and colors it like the section under it. It needs no build.

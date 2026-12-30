@@ -6,10 +6,10 @@
 <style>
 :root{--stage:#ff6e00;--on:#000;--page:#f4f4f0;--ink:#101010}
 body{background:var(--page);color:var(--ink);transition:background .5s,color .5s}
-nav{background:var(--stage);color:var(--on);transition:background .5s,color .5s}
+nav{background:var(--stage);color:var(--on);transition:background .5s,color .5s,transform .3s}
 .layout{display:grid;grid-template:"stage head" auto "stage list" 1fr/minmax(0,1fr) minmax(0,1.12fr)}
 .stage{grid-area:stage;background:var(--stage);color:var(--on);transition:background .5s,color .5s}
-.hold{position:sticky;top:0;min-height:calc(min(100svh,900px) - 97px);padding:24px var(--g) 36px;display:grid;align-content:center;gap:20px}
+.hold{position:sticky;top:var(--bar);min-height:calc(min(100svh,900px) - var(--bar));padding:24px var(--g) 36px;display:grid;align-content:center;gap:20px}
 #big{width:min(100%,46svh);margin:auto}
 .what{display:flex;justify-content:space-between;align-items:end;gap:16px}.what h2{font-size:clamp(2.2rem,4vw,3.8rem);line-height:.92}.what p{font-size:1.25rem;margin-top:6px}
 .round{flex:none;display:flex;gap:8px}.round button{width:52px;height:52px;border-radius:50%;font-size:1.7rem;line-height:1}
@@ -29,13 +29,13 @@ input[type=range]::-webkit-slider-thumb{appearance:none;width:30px;height:30px;m
 .set button:hover canvas{transform:scale(1.04)}.set button[aria-pressed=true] canvas{box-shadow:0 0 0 4px var(--page),0 0 0 9px var(--ink)}
 .end{background:var(--stage);color:var(--on);transition:background .5s,color .5s}
 @media(max-width:760px){.layout{grid-template:"head" auto "stage" auto "list" auto/minmax(0,1fr)}.head{padding:34px var(--g) 28px}.head h1{font-size:17vw}.head p{margin-top:14px}
-.stage{position:sticky;top:0;z-index:2}.hold{position:static;min-height:0;padding:14px var(--g);gap:10px;grid-template-columns:min(40vw,24svh) minmax(0,1fr);align-items:center}#big{width:100%}
+.stage{position:sticky;top:var(--bar);z-index:2;transition:background .5s,color .5s,top .3s}.tuck nav{transform:translateY(-100%)}.tuck .stage{top:0}.hold{position:static;min-height:0;padding:14px var(--g);gap:10px;grid-template-columns:min(40vw,24svh) minmax(0,1fr);align-items:center}#big{width:100%}
 .what{display:grid;gap:8px}.what h2{font-size:1.8rem}.what p{font-size:1.1rem;margin-top:3px;line-height:1.15}.round button{width:44px;height:44px;font-size:1.4rem}
 .tools{grid-column:1/-1;gap:6px 14px}#picks{gap:6px 10px}.switch button{min-height:40px;padding:0 13px}select{min-height:44px}.tools button,select{font-size:1.15rem}
 .set{scroll-margin-top:50svh}.set ul{grid-template-columns:repeat(3,minmax(0,1fr));gap:20px 14px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style></head><body>
-<nav><a class="brand" href="index.html" aria-label="Gauges by Gils Customs"><b>Gauges</b><span>by Gils Customs</span></a><a href="faces.html" aria-current="page">Faces</a><a href="how.html">How it works</a><a href="index.html#readings">Readings</a><a class="btn" href="waitlist.html">Join the waitlist</a></nav>
+<nav><a class="brand" href="index.html" aria-label="Gauges by Gils Customs"><b>Gauges</b><span>by Gils Customs</span></a><div class="links" id="links"><a href="faces.html" aria-current="page">Faces</a><a href="how.html">How it works</a><a href="index.html#readings">Readings</a></div><a class="btn" href="waitlist.html">Join the waitlist</a><button class="menu" aria-expanded="false" aria-controls="links">Menu</button></nav>
 <main class="layout">
 <div class="head"><h1>Pick a face.</h1><p><span id="count"></span> ready-made faces. Tap one, then choose what it shows. Only the animated ones are made for a single reading.</p></div>
 <div class="stage"><div class="hold"><canvas id="big" role="img"></canvas>
@@ -46,4 +46,5 @@ input[type=range]::-webkit-slider-thumb{appearance:none;width:30px;height:30px;m
 </main>
 <section class="end"><h2>Found one you like?</h2><div class="sub"><p>The gauge is a working prototype and is not on sale yet. Join the waitlist to hear when it is, or change this face in the demo now.</p><div class="go"><a class="btn" href="waitlist.html">Join the waitlist</a><a class="btn line" href="https://gillygils.github.io/DigitalGauges/?demo">Try the demo</a></div></div></section>
 <footer><div class="brand"><b>Gauges</b><span>by Gils Customs</span></div><p>An aftermarket gauge. It does not replace your factory gauges or warning lights, and its readings can be wrong, late or missing. Set it up only while parked.</p><p>The gauges on this page are drawn by the app and show made-up readings. The housing is not final.</p></footer>
+<script type="module" src="nav.js"></script>
 <script type="module" src="faces-page.js"></script></body></html>
