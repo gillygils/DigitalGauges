@@ -7,9 +7,9 @@ import { drawFace, drawLive, drawStatics } from '../../app/src/gauge/render.ts'
 import { defaultReading, defaultScene } from '../../app/src/gauge/scene.ts'
 
 import { blue, parts } from './custom-face.js'
-import { Gauge, REST, calm, clamp, ease, inView } from './gauge.js'
+import { Gauge, REST, build, calm, clamp, ease, inView } from './gauge.js'
 
-const pick = (path) => { const [c, f, source] = path.split('/'); return GALLERY.find((x) => x.id === c).faces.find((x) => x.id === f).build(source) }
+const pick = (path) => { const [c, f, source] = path.split('/'); return build(GALLERY.find((x) => x.id === c).faces.find((x) => x.id === f), [source]) }
 
 // Canvases do not wait for fonts, so load them first.
 await Promise.allSettled(FONTS.map((f) => document.fonts.load(fontSpec(f.id, 40), '0AZ')))

@@ -1,16 +1,19 @@
 // A live gauge, drawn by the app's own code, so it always matches the product.
-import { isThere } from '../../app/src/gauge/animation.ts'
-import { artFrame } from '../../app/src/gauge/art.ts'
+import { ownOf } from '../../app/src/gauge/gallery.ts'
 import { buildLayout } from '../../app/src/gauge/layout.ts'
-import { drawFace, drawLive, drawStatics } from '../../app/src/gauge/render.ts'
+import { fill } from '../../app/src/gauge/picks.ts'
+import { GaugePainter, drawFace, drawLive, drawStatics } from '../../app/src/gauge/render.ts'
 import { activeReadings, stillValue } from '../../app/src/gauge/scene.ts'
 
 export const calm = matchMedia('(prefers-reduced-motion: reduce)').matches
-export const REST = { boost: 14.2, rpm: 4200, speed: 62, oil_pressure: 58, fuel_pressure: 52, lambda: 12.4, coolant_temp: 194, battery: 14.1 }
+export const REST = { boost: 14.2, rpm: 4200, speed: 62, oil_pressure: 58, fuel_pressure: 52, lambda: 12.4, coolant_temp: 194, battery: 14.1, oil_temp: 215, intake_temp: 95, fuel_level: 62 }
 /** How far each reading jumps when the page is scrolled fast. Temperatures and volts would not. */
 const REV = { boost: 11, rpm: 2600, speed: 60, oil_pressure: 22 }
 export const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v))
 export const ease = (t) => t * t * (3 - 2 * t)
+
+/** A ready-made face. `picks` has a reading's id for each place, or nothing where the face keeps its own. */
+export const build = (face, picks = []) => face.build(fill(ownOf(face), picks.map((source) => (source ? { source } : null))))
 
 export class Gauge {
   constructor(canvas, scene, theme = 'day') {
@@ -23,7 +26,8 @@ export class Gauge {
   }
   use(scene) {
     this.scene = scene; this.layout = buildLayout(scene); this.readings = activeReadings(scene); this.size = 0; this.last = ''
-    this.moving = scene.kind === 'animated' ? { time: 0, there: [], backdrops: [] } : null
+    // The app's painter knows how animated faces move, at the screen's own 480 pixels.
+    this.painter = scene.kind === 'animated' ? new GaugePainter(scene, this.theme, null) : null; this.drawn = 0
     this.still = stillValue(scene)
   }
   /** `values` by reading. Draws only when something changed. */
@@ -44,23 +48,24 @@ export class Gauge {
       return { shown: v, value: v, alerts: { high: r.warnHigh !== null && v >= r.warnHigh, low: r.warnLow !== null && v <= r.warnLow } }
     })
     const now = frames.map((f) => f.value?.toFixed(3)).join()
-    const m = this.moving, time = m && !calm ? performance.now() / 1000 : 0
     // Animated faces always move, at 30 pictures a second.
-    if (now === this.last && (!m || calm || time - m.time < 0.032)) return
-    this.last = now
-    this.ctx.drawImage(this.back, 0, 0, 480, 480)
-    if (m) {
-      m.time = time
-      const there = this.layout.backdrops.map((b, i) => (m.backdrops[i] = isThere(b.show, frames[0].value, m.backdrops[i] ?? false))), at = there.indexOf(true)
-      if (at >= 0) { this.ctx.imageSmoothingEnabled = false; this.ctx.drawImage(artFrame(this.layout.backdrops[at].art, 0, this.theme), 0, 0, 480, 480) }
+    const time = this.painter && !calm ? performance.now() / 1000 : 0
+    if (now === this.last && (!this.painter || calm || time - this.drawn < 0.032)) return
+    this.last = now; this.drawn = time
+    if (this.painter) {
+      this.screen ??= Object.assign(document.createElement('canvas'), { width: 480, height: 480 }).getContext('2d', { willReadFrequently: true })
+      this.painter.paint(this.screen, frames, time)
+      this.ctx.drawImage(this.screen.canvas, 0, 0, 480, 480)
+      return
     }
-    drawLive(this.ctx, this.layout, palette, this.theme, frames, m ?? undefined)
+    this.ctx.drawImage(this.back, 0, 0, 480, 480)
+    drawLive(this.ctx, this.layout, palette, this.theme, frames)
   }
   /** Lowest to highest and back to `to`, the way a car's gauges sweep when it is switched on. */
   sweep(now, to = REST, extra = 0) {
     if (this.started === null) return this.at(() => 0)
     // An animated face takes its time, so every stage is seen.
-    const t = (now - this.started) / (this.moving ? 5000 : 1000)
+    const t = (now - this.started) / (this.painter ? 5000 : 1000)
     const up = ease(clamp(t / 0.75)), down = ease(clamp((t - 0.85) / 0.8))
     this.draw(this.at((r, rest) => (t < 0.85 ? up : 1 + (rest - 1) * down), to, extra))
   }

@@ -1,11 +1,11 @@
 // The How it works page: a phone and a gauge that go through the steps together, and a wiring picture.
 import { FONTS, fontSpec } from '../../app/src/gauge/fonts.ts'
 import { GALLERY, colorSet } from '../../app/src/gauge/gallery.ts'
-import { Gauge, REST, calm, clamp, ease } from './gauge.js'
+import { Gauge, REST, build, calm, clamp, ease } from './gauge.js'
 
 const $ = (id) => document.getElementById(id), all = (s) => [...document.querySelectorAll(s)]
 await Promise.allSettled(FONTS.map((f) => document.fonts.load(fontSpec(f.id, 40), '0AZ')))
-const face = (c, f, source = 'boost') => GALLERY.find((x) => x.id === c).faces.find((x) => x.id === f).build(source)
+const face = (c, f, source) => build(GALLERY.find((x) => x.id === c).faces.find((x) => x.id === f), [source])
 /** The face the phone's pictures show: Segments, changed to cream. */
 const mine = () => ({ ...face('digital', 'segments'), colors: colorSet('cream') })
 const start = (g) => { g.started = calm ? -1e9 : performance.now(); g.last = '' }

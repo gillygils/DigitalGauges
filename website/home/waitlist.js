@@ -2,7 +2,7 @@
 import { FONTS, fontSpec } from '../../app/src/gauge/fonts.ts'
 import { GALLERY } from '../../app/src/gauge/gallery.ts'
 import { SOURCES } from '../../app/src/gauge/sources.ts'
-import { Gauge, REST, calm } from './gauge.js'
+import { Gauge, REST, build, calm } from './gauge.js'
 
 /** Where sign-ups go. Empty means not connected: the page then says so and keeps nothing.
  *  It gets JSON with email, face, reading and website (a trap for robots: refuse it when filled in), and answers 2xx when saved. */
@@ -11,15 +11,15 @@ const ENDPOINT = ''
 const $ = (id) => document.getElementById(id)
 await Promise.allSettled(FONTS.map((f) => document.fonts.load(fontSpec(f.id, 40), '0AZ')))
 const LOOK = { 'digital-solid': ['#ff6e00', '#000'], 'combo-cream': ['#8e1b12', '#fff'], 'digital-segments': ['#ffd028', '#000'], 'digital-fine': ['#30f090', '#000'], 'character-stripe': ['#38b6ff', '#000'] }
-const build = (id, source) => { const [c, f] = id.split('-'); return GALLERY.find((x) => x.id === c).faces.find((x) => x.id === f).build(source) }
+const faceOf = (id, source) => { const [c, f] = id.split('-'); return build(GALLERY.find((x) => x.id === c).faces.find((x) => x.id === f), [source]) }
 let face = 'digital-solid', reading = 'boost', chose = false
 
 for (const s of SOURCES) if (s.id in REST) $('reading').add(new Option(s.name, s.id))
-const big = new Gauge($('big'), build(face, reading))
-const small = [...document.querySelectorAll('.pickface button')].map((b) => ({ b, g: new Gauge(b.firstChild, build(b.dataset.face, reading)) }))
+const big = new Gauge($('big'), faceOf(face, reading))
+const small = [...document.querySelectorAll('.pickface button')].map((b) => ({ b, g: new Gauge(b.firstChild, faceOf(b.dataset.face, reading)) }))
 function show() {
-  big.use(build(face, reading)); big.started = calm ? -1e9 : performance.now()
-  for (const { b, g } of small) { g.use(build(b.dataset.face, reading)); b.setAttribute('aria-pressed', b.dataset.face === face) }
+  big.use(faceOf(face, reading)); big.started = calm ? -1e9 : performance.now()
+  for (const { b, g } of small) { g.use(faceOf(b.dataset.face, reading)); b.setAttribute('aria-pressed', b.dataset.face === face) }
   const [stage, on] = LOOK[face], root = document.documentElement.style
   root.setProperty('--stage', stage); root.setProperty('--on', on)
 }

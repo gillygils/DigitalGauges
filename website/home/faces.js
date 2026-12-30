@@ -1,18 +1,16 @@
 // Every ready-made face in the app's gallery, live. New faces in the app show up here after a build.
 import { FONTS, fontSpec } from '../../app/src/gauge/fonts.ts'
-import { GALLERY } from '../../app/src/gauge/gallery.ts'
+import { GALLERY, galleryName, ownOf } from '../../app/src/gauge/gallery.ts'
+import { choose, fill } from '../../app/src/gauge/picks.ts'
 import { activeReadings } from '../../app/src/gauge/scene.ts'
 import { SOURCES, getSource, nameInText } from '../../app/src/gauge/sources.ts'
 import { Gauge, REST, calm, inView } from './gauge.js'
-import { fill, withReadings } from './picks.js'
 
 const $ = (id) => document.getElementById(id)
 await Promise.allSettled(FONTS.map((f) => document.fonts.load(fontSpec(f.id, 40), '0AZ')))
 
 /** Animated faces are made for one reading, so that one stays. */
-const fixed = (x) => x.c.id === 'animated'
-/** The readings on offer. Fuel level is not in the published app yet. */
-const OFFERED = SOURCES.filter((s) => s.id !== 'fuel_level')
+const fixed = (x) => !x.f.places.length
 const collections = [...GALLERY].sort((a, b) => (b.id === 'animated') - (a.id === 'animated'))
 const faces = collections.flatMap((c) => c.faces.map((f) => ({ c, f, id: `${c.id}-${f.id}` })))
 $('count').textContent = faces.length
@@ -20,17 +18,13 @@ $('count').textContent = faces.length
 let picked = [null, null, null, null]
 let theme = 'day', at = 0, move = 50
 
-/** Faces named after their readings are called by their look once they show something else. */
-const LOOKS = { 'pair-boost-afr': 'Solid', 'pair-oil-water': 'Segments', 'pair-fuel-volts': 'Fine Lines' }
-const nameOf = (x) => (LOOKS[x.id] && picked.some(Boolean) ? LOOKS[x.id] : x.f.name)
-const build = (x) => {
-  if (fixed(x)) return x.f.build('boost')
-  const scene = x.f.build('boost'), sources = fill(activeReadings(scene).map((r) => r.source), picked)
-  return x.c.anyReading ? x.f.build(sources[0]) : withReadings(scene, sources, x.id)
-}
+const shows = (x) => fill(ownOf(x.f), picked)
+/** A pair is named after its readings, so its name follows them. */
+const nameOf = (x) => (x.c.id === 'pair' ? galleryName(x.c, x.f, shows(x)) : x.f.name)
+const build = (x) => x.f.build(shows(x))
 for (const c of collections) {
   const set = document.createElement('section'); set.className = 'set'; set.style.padding = 0
-  set.innerHTML = `<h2>${c.name}</h2><p>${c.about.replace(' Change any of them after adding.', '')}${c.id === 'animated' ? ' Coming to the app soon.' : ''}</p><ul></ul>`
+  set.innerHTML = `<h2>${c.name}</h2><p>${c.about}${c.id === 'animated' ? ' You can try them in the demo. They are still being tested on the gauge itself.' : ''}</p><ul></ul>`
   for (const x of faces.filter((x) => x.c === c)) {
     const li = document.createElement('li'), b = document.createElement('button'), canvas = document.createElement('canvas')
     canvas.dataset.face = x.id; canvas.setAttribute('aria-hidden', true)
@@ -58,24 +52,20 @@ function wear(scene) {
   root.setProperty('--page', dark ? '#0d0d0e' : '#f4f4f0'); root.setProperty('--ink', dark ? '#f4f4f0' : '#101010')
 }
 /** One menu for every reading on the face. */
-function choices(sources) {
+function choices(sources, places) {
   const box = $('picks')
   box.className = sources.length > 1 ? 'many' : ''
   while (box.children.length > sources.length) box.lastChild.remove()
   while (box.children.length < sources.length) {
     const i = box.children.length, menu = document.createElement('select')
-    for (const s of OFFERED) menu.add(new Option(s.name, s.id))
-    menu.setAttribute('aria-label', `Reading ${i + 1}`)
+    for (const s of SOURCES) menu.add(new Option(s.name, s.id))
     menu.onchange = () => {
-      // Taking a reading from another place gives that place the old one.
-      const other = [...box.children].findIndex((m, k) => k !== i && m.value === menu.value)
-      if (other >= 0) picked[other] = menu.dataset.was
-      picked[i] = menu.value
+      picked = choose(ownOf(faces[at].f), picked, i, { source: menu.value })
       rebuild()
     }
     box.append(menu)
   }
-  sources.forEach((s, i) => { box.children[i].value = box.children[i].dataset.was = s })
+  sources.forEach((s, i) => { box.children[i].value = s; box.children[i].setAttribute('aria-label', places[i][0]) })
   $('original').hidden = !picked.some(Boolean)
 }
 
@@ -90,7 +80,7 @@ function show(i, quiet) {
   $('made').textContent = fixed(faces[at]) ? `Made for ${nameInText(getSource(reads[0]))}. Move the slider to see it change.` : ''
   $('picks').hidden = fixed(faces[at])
   if (fixed(faces[at])) $('original').hidden = true
-  else choices(reads)
+  else choices(reads, faces[at].f.places)
   $('big').setAttribute('aria-label', `${c.name}, ${name}`)
   faces.forEach((x, k) => x.button.setAttribute('aria-pressed', k === at))
   wear(scene)
