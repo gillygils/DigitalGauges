@@ -9,3 +9,5 @@ the repo. To see the page, run `python3 -m http.server` in this folder.
 
 `faces.html` and `faces.js` are the gallery page. It lists every face in the app's gallery, so a build picks up new ones. Both pages share
 `common.css` and the live gauge in `gauge.js`.
+
+`picks.js` puts the visitor's own readings on any face. The app's gallery cannot do that yet. When it can, use its way and delete this file.

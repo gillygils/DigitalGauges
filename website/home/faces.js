@@ -2,32 +2,41 @@
 import { FONTS, fontSpec } from '../../app/src/gauge/fonts.ts'
 import { GALLERY } from '../../app/src/gauge/gallery.ts'
 import { activeReadings } from '../../app/src/gauge/scene.ts'
-import { SOURCES, getSource, nameInText } from '../../app/src/gauge/sources.ts'
+import { SOURCES } from '../../app/src/gauge/sources.ts'
 import { Gauge, REST, calm, inView } from './gauge.js'
+import { fill, withReadings } from './picks.js'
 
 const $ = (id) => document.getElementById(id)
 await Promise.allSettled(FONTS.map((f) => document.fonts.load(fontSpec(f.id, 40), '0AZ')))
 
 const faces = GALLERY.flatMap((c) => c.faces.map((f) => ({ c, f, id: `${c.id}-${f.id}` })))
 $('count').textContent = faces.length
-let source = 'boost', theme = 'day', at = 0, move = 50
+/** What the person chose for the first, second, third and fourth place. It stays when they look at another face. */
+let picked = [null, null, null, null]
+let theme = 'day', at = 0, move = 50
 
-for (const s of SOURCES) $('reading').add(new Option(s.name, s.id))
+/** Faces named after their readings are called by their look once they show something else. */
+const LOOKS = { 'pair-boost-afr': 'Solid', 'pair-oil-water': 'Segments', 'pair-fuel-volts': 'Fine Lines' }
+const nameOf = (x) => (LOOKS[x.id] && picked.some(Boolean) ? LOOKS[x.id] : x.f.name)
+const build = (x) => {
+  const scene = x.f.build('boost'), sources = fill(activeReadings(scene).map((r) => r.source), picked)
+  return x.c.anyReading ? x.f.build(sources[0]) : withReadings(scene, sources, x.id)
+}
 for (const c of GALLERY) {
   const set = document.createElement('section'); set.className = 'set'; set.style.padding = 0
   set.innerHTML = `<h2>${c.name}</h2><p>${c.about.replace(' Change any of them after adding.', '')}</p><ul></ul>`
   for (const x of faces.filter((x) => x.c === c)) {
     const li = document.createElement('li'), b = document.createElement('button'), canvas = document.createElement('canvas')
     canvas.dataset.face = x.id; canvas.setAttribute('aria-hidden', true)
-    b.append(canvas, x.f.name); b.setAttribute('aria-label', `${c.name}, ${x.f.name}`)
+    b.append(canvas, nameOf(x)); b.setAttribute('aria-label', `${c.name}, ${nameOf(x)}`)
     b.onclick = () => show(faces.indexOf(x))
     li.append(b); set.lastChild.append(li)
-    x.button = b; x.gauge = new Gauge(canvas, x.f.build(source))
+    x.button = b; x.gauge = new Gauge(canvas, build(x))
   }
   $('list').append(set)
 }
 
-const big = new Gauge($('big'), faces[0].f.build(source))
+const big = new Gauge($('big'), build(faces[0]))
 /** Black or white, whichever reads better on a color. */
 const onColor = (hex) => {
   const [r, g, b] = [1, 3, 5].map((i) => (parseInt(hex.slice(i, i + 2), 16) / 255) ** 2.2)
@@ -42,27 +51,46 @@ function wear(scene) {
   root.setProperty('--stage', dark ? '#000' : color); root.setProperty('--on', dark ? '#fff' : onColor(color))
   root.setProperty('--page', dark ? '#0d0d0e' : '#f4f4f0'); root.setProperty('--ink', dark ? '#f4f4f0' : '#101010')
 }
-const list = (names) => (names.length < 2 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`)
+/** One menu for every reading on the face. */
+function choices(sources) {
+  const box = $('picks')
+  box.className = sources.length > 1 ? 'many' : ''
+  while (box.children.length > sources.length) box.lastChild.remove()
+  while (box.children.length < sources.length) {
+    const i = box.children.length, menu = document.createElement('select')
+    for (const s of SOURCES) menu.add(new Option(s.name, s.id))
+    menu.setAttribute('aria-label', `Reading ${i + 1}`)
+    menu.onchange = () => {
+      // Taking a reading from another place gives that place the old one.
+      const other = [...box.children].findIndex((m, k) => k !== i && m.value === menu.value)
+      if (other >= 0) picked[other] = menu.dataset.was
+      picked[i] = menu.value
+      rebuild()
+    }
+    box.append(menu)
+  }
+  sources.forEach((s, i) => { box.children[i].value = box.children[i].dataset.was = s })
+  $('original').hidden = !picked.some(Boolean)
+}
 
 function show(i, quiet) {
   at = (i + faces.length) % faces.length
-  const { c, f, id } = faces[at], scene = f.build(source)
+  const { c, id } = faces[at], name = nameOf(faces[at]), scene = build(faces[at])
   big.theme = theme; big.use(scene); big.started = calm ? -1e9 : performance.now()
   move = 50; $('move').value = 50
-  $('name').textContent = f.name
-  const names = [...new Set(activeReadings(scene).map((r) => nameInText(getSource(r.source))))]
-  $('shows').textContent = c.anyReading ? `${c.name}. Works with any reading.` : `Shows ${list(names)}.`
-  $('big').setAttribute('aria-label', `${c.name}, ${f.name}`)
-  $('reading').disabled = !c.anyReading; $('reading').style.visibility = c.anyReading ? '' : 'hidden'
+  $('name').textContent = name
+  $('shows').textContent = c.name
+  choices(activeReadings(scene).map((r) => r.source))
+  $('big').setAttribute('aria-label', `${c.name}, ${name}`)
   faces.forEach((x, k) => x.button.setAttribute('aria-pressed', k === at))
   wear(scene)
   if (!quiet) try { history.replaceState(null, '', `#${id}`) } catch { /* the address is only a convenience */ }
 }
-function rebuild() { for (const x of faces) { x.gauge.theme = theme; x.gauge.use(x.f.build(source)) } show(at, true) }
+function rebuild() { for (const x of faces) { x.button.lastChild.textContent = nameOf(x); x.button.setAttribute('aria-label', `${x.c.name}, ${nameOf(x)}`); x.gauge.theme = theme; x.gauge.use(build(x)) } show(at, true) }
 
 $('prev').onclick = () => show(at - 1)
 $('next').onclick = () => show(at + 1)
-$('reading').onchange = (e) => { source = e.target.value; rebuild() }
+$('original').onclick = () => { picked = picked.map(() => null); rebuild() }
 for (const t of ['day', 'night']) $(t).onclick = () => { theme = t; for (const x of ['day', 'night']) $(x).setAttribute('aria-pressed', x === t); rebuild() }
 $('move').oninput = (e) => { move = Number(e.target.value); big.started = -1e9 }
 

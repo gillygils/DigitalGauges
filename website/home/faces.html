@@ -11,11 +11,11 @@ nav a[aria-current]{text-decoration:underline;text-underline-offset:6px;text-dec
 .layout{display:grid;grid-template:"stage head" auto "stage list" 1fr/minmax(0,1fr) minmax(0,1.12fr)}
 .stage{grid-area:stage;background:var(--stage);color:var(--on);transition:background .5s,color .5s}
 .hold{position:sticky;top:0;min-height:calc(min(100svh,900px) - 97px);padding:24px var(--g) 36px;display:grid;align-content:center;gap:20px}
-#big{width:min(100%,50svh);margin:auto}
+#big{width:min(100%,46svh);margin:auto}
 .what{display:flex;justify-content:space-between;align-items:end;gap:16px}.what h2{font-size:clamp(2.2rem,4vw,3.8rem);line-height:.92}.what p{font-size:1.25rem;margin-top:6px}
 .round{flex:none;display:flex;gap:8px}.round button{width:52px;height:52px;border-radius:50%;font-size:1.7rem;line-height:1}
 button,select{font:600 1.25rem 'Barlow Condensed',sans-serif;color:inherit;background:none;border:2px solid;border-color:currentColor;cursor:pointer}
-.tools{display:grid;grid-template-columns:auto minmax(0,1fr);gap:14px 20px;align-items:center}
+.tools{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px 20px;align-items:center}#picks{grid-column:1/-1;display:grid;gap:10px}#picks.many{grid-template-columns:1fr 1fr}#original{justify-self:end;border:0;padding:0;min-height:46px;text-decoration:underline;text-underline-offset:4px}#original[hidden]{display:none}
 .switch{display:flex;border:2px solid;border-radius:4px}.switch button{border:0;min-height:46px;padding:0 18px}.switch button[aria-pressed=true]{background:var(--on);color:var(--stage)}
 select{min-height:50px;padding:0 12px;border-radius:4px;width:100%;color-scheme:light}select option{color:#000;background:#fff}
 .tools label{display:contents}.tools label span{font-weight:600}
@@ -32,16 +32,16 @@ input[type=range]::-webkit-slider-thumb{appearance:none;width:30px;height:30px;m
 @media(max-width:760px){.layout{grid-template:"head" auto "stage" auto "list" auto/minmax(0,1fr)}.head{padding:34px var(--g) 28px}.head h1{font-size:17vw}.head p{margin-top:14px}
 .stage{position:sticky;top:0;z-index:2}.hold{position:static;min-height:0;padding:14px var(--g);gap:10px;grid-template-columns:min(40vw,24svh) minmax(0,1fr);align-items:center}#big{width:100%}
 .what{display:grid;gap:8px}.what h2{font-size:1.8rem}.what p{font-size:1.1rem;margin-top:3px;line-height:1.15}.round button{width:44px;height:44px;font-size:1.4rem}
-.tools{grid-column:1/-1;gap:2px 14px}.switch button{min-height:40px;padding:0 13px}select{min-height:44px}.tools button,select{font-size:1.15rem}
+.tools{grid-column:1/-1;gap:6px 14px}#picks{gap:6px 10px}.switch button{min-height:40px;padding:0 13px}select{min-height:44px}.tools button,select{font-size:1.15rem}
 .set{scroll-margin-top:50svh}.set ul{grid-template-columns:repeat(3,minmax(0,1fr));gap:20px 14px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style></head><body>
 <nav><a class="brand" href="index.html" aria-label="Gauges by Gils Customs"><b>Gauges</b><span>by Gils Customs</span></a><a href="faces.html" aria-current="page">Faces</a><a href="index.html#make">Make a face</a><a href="index.html#readings">Readings</a><a class="btn" href="https://gillygils.github.io/DigitalGauges/?demo">Try the demo</a></nav>
 <main class="layout">
-<div class="head"><h1>Pick a face.</h1><p><span id="count"></span> ready-made faces, and every one is yours to change. Tap one to see it up close.</p></div>
+<div class="head"><h1>Pick a face.</h1><p><span id="count"></span> ready-made faces, and every one is yours to change. Tap one, then choose what it shows.</p></div>
 <div class="stage"><div class="hold"><canvas id="big" role="img"></canvas>
 <div class="what"><div aria-live="polite"><h2 id="name"></h2><p id="shows"></p></div><div class="round"><button id="prev" aria-label="Previous face">&#8592;</button><button id="next" aria-label="Next face">&#8594;</button></div></div>
-<div class="tools"><div class="switch" role="group" aria-label="Colors"><button id="day" aria-pressed="true">Day</button><button id="night" aria-pressed="false">Night</button></div><select id="reading" aria-label="What the face reads"></select>
+<div class="tools"><div class="switch" role="group" aria-label="Colors"><button id="day" aria-pressed="true">Day</button><button id="night" aria-pressed="false">Night</button></div><button id="original" hidden>Original readings</button><div id="picks" role="group" aria-label="What the face shows"></div>
 <label><span>Move it</span><input id="move" type="range" min="0" max="100" value="50"></label></div></div></div>
 <div class="list" id="list"></div>
 </main>
