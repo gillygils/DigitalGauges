@@ -1,0 +1,7 @@
+{
+  "name": "gauges-home",
+  "private": true,
+  "type": "module",
+  "scripts": { "build": "esbuild main.js --bundle --format=esm --target=es2022 --outfile=page.js" },
+  "devDependencies": { "esbuild": "^0.25.0" }
+}

@@ -2,6 +2,10 @@
 
 Design concepts for the product website. Nothing here is published.
 
+## Home page
+
+`home` is the chosen look with live gauges that move as the page scrolls. See its README.
+
 ## Product in 3D
 
 `product-3d` is a page that scrolls through a circuit board, takes it apart and shows how the parts talk to each other.
