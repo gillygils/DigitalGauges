@@ -2,7 +2,8 @@
 // Until a car setup is saved it shows made-up readings.
 //
 // Arduino IDE settings: Board "ESP32S3 Dev Module", Flash Mode "QIO 80MHz",
-// Flash Size "16MB", PSRAM "OPI PSRAM", USB CDC On Boot "Disabled".
+// Flash Size "16MB", PSRAM "OPI PSRAM", Partition Scheme "Custom",
+// USB CDC On Boot "Disabled".
 //
 // Send faces and set up sensors from the PC with firmware/tools/gauge_tool.html,
 // over USB or Wi-Fi, or from the design app over Bluetooth. No extra libraries.
@@ -264,8 +265,9 @@ struct Host : LinkHost {
     // So the app never sends a face this program would refuse.
     printList("parts", PART_NAMES, PART_COUNT);
     printList("sources", SOURCE_NAMES, SOURCE_COUNT);
-    static const char *const EXTRAS[] = {"i4", "show", "backgrounds", "flash", "outline", "custom"};
-    printList("extras", EXTRAS, 6);
+    static const char *const EXTRAS[] = {"i4", "show", "backgrounds", "flash", "outline", "custom", "looks", "reveal", "i4background"};
+    printList("extras", EXTRAS, 9);
+    printList("motions", MOTION_NAMES, MOTION_COUNT);
     out->print("\"faces\":[");
     bool first = true;
     for (int i = 0; i < SLOTS; i++) {

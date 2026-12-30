@@ -1,5 +1,16 @@
 [
   {
+    "version": "1.5.0",
+    "date": "2026-12-30",
+    "notes": [
+      "A needle can be any picture, such as an umbrella handle, a bottle or a wrench.",
+      "Pictures and backgrounds can change color with the reading.",
+      "Numbers can show only where a turning picture covers them.",
+      "Rain and ripples.",
+      "The gauge program is now too big for Arduino's default setting. Set Tools > Partition Scheme to Custom before uploading."
+    ]
+  },
+  {
     "version": "1.4.1",
     "date": "2026-12-30",
     "notes": [

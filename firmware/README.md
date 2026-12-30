@@ -14,7 +14,7 @@
 
 1. Open `gauge/gauge.ino` in Arduino IDE (ESP32 core 3.3.13). It needs no libraries.
 2. Under Tools set Board **ESP32S3 Dev Module**, Flash Mode **QIO 80MHz**, Flash Size **16MB**,
-   PSRAM **OPI PSRAM**, USB CDC On Boot **Disabled**.
+   PSRAM **OPI PSRAM**, Partition Scheme **Custom**, USB CDC On Boot **Disabled**.
 3. Upload through the board's **UART** port.
 4. Open `tools/gauge_tool.html` in Chrome or Edge, click **Connect** and pick a file from `faces`.
 
@@ -77,7 +77,7 @@ Added in firmware 1.3.0. `@GAUGE` lists `parts`, `sources` and `extras`, so chec
 gauge refuses it.
 
 - **`i4` pictures:** 4 bits a pixel, left pixel in the high half, each row rounded up to a whole byte. `"colors": { "day": [...],
-  "night": [...] }` has 1 to 16 colors, `null` for clear (in `day`), and `night` is optional. `"frames"` (up to 64) are stacked
+  "night": [...] }` has 1 to 16 colors, `null` for clear (in `day`), and `night` is optional. `"frames"` (up to 63) are stacked
   below each other, and `h` is the height of one.
 - **`show`** on any part: `{ "from", "to", "gap" }`. It is there while `from` <= reading < `to`. Leave out `from` or `to` for no
   limit. With no data it is not there. To stop flicker at a limit, a rising reading only counts once it is `gap` past it, and
@@ -91,9 +91,19 @@ gauge refuses it.
   `"frameBy": { "from", "to" }` picks the frame by the reading, for things like melting. `"travel": { "x", "y", "seconds" }` moves it
   there from `x`, `y`, over and over.
 - **`fill`:** a liquid across the screen. `min`, `max`, `top`, `bottom` (heights at `max` and `min`), `wave` (0 to 20 pixels), `color`,
-  `zones`, and `bubbles` (how many, up to 24). The rear wave and bubbles take their colors from it. One a face.
-- **`particles`:** `motion` is `"fall"` (snow) or `"burst"` (sparks, from `cx`, `cy`), with `count` up to 24 and `color`. At most 3
-  groups a face, counting a fill's bubbles.
+  `zones`, and `bubbles` (how many, up to 48). The rear wave and bubbles take their colors from it. One a face.
+- **`particles`:** `motion` is `"fall"` (snow), `"burst"` (sparks from `cx`, `cy`, as far as `reach`, normally 300), `"rain"` (slanted
+  streaks) or `"ripple"` (growing rings), with `count` up to 48 and `color`. At most 3 groups a face, counting a fill's
+  bubbles. Ripples cost the most to draw, so use about 10. Parts later in the list cover them, so rain can fall behind.
+- **`pointer`** (1.5.0): a picture that turns with the reading. `image` is an `i4` drawn pointing up, `pivot` `{ "x", "y" }` is the point in it
+  that stays at `cx`, `cy`, and `min`, `max`, `startDeg`, `sweepDeg` work as in a needle. `scale` is 1 or 2. Edges are softened. With
+  no data it is not there. It turns in quarter degrees, so a steady reading costs nothing.
+- **`reveal`** on a pointer (1.5.0): `{ "image", "x", "y" }`, an `i4` that stays still and shows only where the pointer covers it.
+- **`looks`** (1.5.0): other colors for a picture while the reading is in a range: `[{ "from", "to", "gap", "colors": { "day", "night" } }]`, in the
+  same order and number as its own colors. The first that fits is used. For a `sprite`, `pointer`, `reveal`, one of `backgrounds`, or
+  the main background. Up to 3 a picture and 16 a face.
+- **`i4` main background** (1.5.0): `background.day` can name a 480x480 `i4` with no clear color, which saves 345,600 bytes or more. Leave
+  out `night`, since the picture has its own night colors. With `looks` it also needs `channel`.
 - **`flash`** on an alert, sprite or other part: times a second, at most 2. Numbers, needles and bars ignore it.
 - **`outline`:** `{ "font" or "image", "pad", "color" }` on a number, alert or nodata. Its picture has the same shapes drawn thicker,
   and is `pad` larger on every side. In an outline font each digit is `2 * pad` wider.
@@ -101,9 +111,9 @@ gauge refuses it.
 
 A large sprite or background changes over a few frames, from the top down, so the number stays quick. Each picture finishes
 before the next one starts, so if `fps` is more than the gauge can manage, it shows fewer. It uses the time it has to spare. Parts are drawn in list
-order. `tools/make_animated_test.mjs` builds two working examples, `faces/test_coolant.dgf` and `faces/test_fuel.dgf`.
+order. `tools/make_animated_test.mjs` builds working examples, the `faces/test_*.dgf` files.
 
-**Not measured on the hardware:** how a full-screen sprite affects the frame rate.
+**Not measured on the hardware:** how a full-screen sprite or a large pointer affects the frame rate.
 
 A part with an empty or missing `zones` list always keeps its own color. That is how a number, needle or bar is given a
 fixed color.
@@ -201,8 +211,8 @@ One way at a time: Bluetooth (the setting on a new gauge), Wi-Fi or off. Change 
 USB. It comes on each time the gauge starts, and goes off after 3 minutes with nobody connected. Restart the gauge to
 bring it back.
 
-The gauge program fills 98% of the space Arduino IDE allows with its default partition setting. If the IDE says the
-sketch is too big, set Tools > Partition Scheme to **Custom**. The gauge's own `partitions.csv` gives it 2.5 MB either way.
+Since 1.5.0 the gauge program needs Tools > Partition Scheme set to **Custom**, or Arduino IDE says it is too big. The gauge's
+own `partitions.csv` gives it 2.5 MB either way.
 
 ### Bluetooth
 

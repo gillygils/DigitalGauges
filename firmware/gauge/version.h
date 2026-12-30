@@ -5,4 +5,4 @@
 //   second number  something new
 //   third number   a fix
 #pragma once
-static const char FIRMWARE_VERSION[] = "1.4.1";
+static const char FIRMWARE_VERSION[] = "1.5.0";

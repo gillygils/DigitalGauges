@@ -18,8 +18,10 @@ static const int MAX_ZONES = 8;
 static const int MAX_GLYPHS = 16;
 static const int MAX_BACKGROUNDS = 4;  // besides the usual one
 static const int MAX_DOT_GROUPS = 3;   // particles, and the bubbles in a liquid
-static const int MAX_DOTS = 24;        // in one group
-static const int MAX_FRAMES = 64;
+static const int MAX_DOTS = 48;        // in one group
+static const int MAX_FRAMES = 63;
+static const int MAX_LOOKS = 16;       // in one face
+static const int PICTURE_LOOKS = 3;    // for one picture, besides its own colors
 
 static const char *const SOURCE_NAMES[] = {"speed",  "rpm",           "coolant_temp", "boost",
                                            "lambda", "fuel_pressure", "oil_pressure", "battery",
@@ -43,11 +45,13 @@ static bool isCustomId(const char *id) {
   return true;
 }
 
-enum ElementType : uint8_t { NEEDLE, ARC, NUMBER, ALERT, NO_DATA, SPRITE, FILL, PARTICLES };
-static const char *const PART_NAMES[] = {"needle", "arc", "number", "alert", "nodata", "sprite", "fill", "particles"};
-static const int PART_COUNT = 8;
+enum ElementType : uint8_t { NEEDLE, ARC, NUMBER, ALERT, NO_DATA, SPRITE, FILL, PARTICLES, POINTER };
+static const char *const PART_NAMES[] = {"needle", "arc", "number", "alert", "nodata", "sprite", "fill", "particles", "pointer"};
+static const int PART_COUNT = 9;
 
-enum Motion : uint8_t { FALL, BURST, RISE };  // snow, sparks, bubbles
+enum Motion : uint8_t { FALL, BURST, RAIN, RIPPLE, RISE };  // snow, sparks, streaks, rings, bubbles
+static const char *const MOTION_NAMES[] = {"fall", "burst", "rain", "ripple"};
+static const int MOTION_COUNT = 4;
 
 // How a bar shows a zone color. The app calls it "warn".
 enum WarnStyle : uint8_t {
@@ -86,10 +90,20 @@ struct Show {
   float from, to, gap;
 };
 
+// Other colors for a picture while the reading is in a range.
+struct Look {
+  Show when;
+  uint16_t colors[2][16];
+};
+struct Looks {
+  int first, count;  // in Face::looks
+};
+
 struct Background {
   int channel;
   Show show;
   ColorPicture picture;
+  Looks looks;
 };
 
 struct DigitFont {
@@ -147,6 +161,13 @@ struct Element {
   // Fill and particles
   Motion motion;
   int dots, group;
+  float reach;  // how far a burst goes
+  // Pointer: a picture that turns. Also uses the dial fields of a needle, sprite and shift.
+  float pivotX, pivotY;  // in the picture
+  bool reveals;          // shows `under` where the pointer is
+  ColorPicture under;
+  int underX, underY;
+  Looks looks, underLooks;  // looks is also for a sprite
 };
 
 struct Face {
@@ -154,6 +175,10 @@ struct Face {
   const uint16_t *background[2];  // day, night
   Background backgrounds[MAX_BACKGROUNDS];
   int backgroundCount;
+  bool pictureBase;      // the usual background is `base` instead of background[]
+  Background base;
+  Look looks[MAX_LOOKS];
+  int lookCount;
   Channel channels[MAX_CHANNELS];
   char channelNames[MAX_CHANNELS][24];
   int channelCount;
@@ -298,9 +323,50 @@ class FaceReader {
     return (const uint16_t *)p;
   }
 
+  void fullPicture(const char *name, ColorPicture &p) {
+    picture(name, p);
+    if (p.w != SCREEN || p.h != SCREEN || p.clear) fail("a background must be 480x480 with no clear color");
+  }
+
   void mask(const char *name, Mask &m, const cJSON **entry = nullptr) {
     m.data = asset(name, "a4", m.w, m.h, entry);
     m.rowBytes = (m.w + 1) / 2;
+  }
+
+  // Fills day and night colors. Marks the clear ones, if asked.
+  int colorList(const cJSON *colors, const char *name, uint16_t out[2][16], uint16_t *clear) {
+    const cJSON *day = get(colors, "day"), *night = get(colors, "night");
+    if (!night) night = day;
+    int n = cJSON_GetArraySize(day);
+    if (n < 1 || n > 16 || cJSON_GetArraySize(night) != n) {
+      fail("a picture needs 1 to 16 colors", name);
+      return 0;
+    }
+    for (int i = 0; i < n; i++) {
+      const cJSON *d = cJSON_GetArrayItem(day, i), *k = cJSON_GetArrayItem(night, i);
+      if (cJSON_IsNull(d)) {
+        if (clear) *clear |= 1 << i;
+      } else if (!hexColor(d, out[0][i]) || !hexColor(k, out[1][i])) {
+        return 0;
+      }
+    }
+    return n;
+  }
+
+  void looks(const cJSON *o, Looks &l, Face &face) {
+    l = {face.lookCount, 0};
+    const cJSON *v;
+    cJSON_ArrayForEach(v, get(o, "looks")) {
+      if (l.count >= PICTURE_LOOKS || face.lookCount >= MAX_LOOKS) {
+        fail("too many looks");
+        return;
+      }
+      Look &k = face.looks[face.lookCount++];
+      l.count++;
+      range(v, k.when);
+      colorList(get(v, "colors"), "looks", k.colors, nullptr);
+      if (error[0]) return;
+    }
   }
 
   void picture(const char *name, ColorPicture &p) {
@@ -309,28 +375,20 @@ class FaceReader {
     if (!p.data) return;
     p.rowBytes = (p.w + 1) / 2;
     p.frames = (int)num(entry, "frames", 1, MAX_FRAMES, 1);
-    const cJSON *colors = get(entry, "colors"), *day = get(colors, "day"), *night = get(colors, "night");
-    if (!night) night = day;
-    int n = cJSON_GetArraySize(day);
-    if (n < 1 || n > 16 || cJSON_GetArraySize(night) != n) {
-      fail("a picture needs 1 to 16 colors", name);
-      return;
-    }
-    for (int i = 0; i < n; i++) {
-      const cJSON *d = cJSON_GetArrayItem(day, i), *k = cJSON_GetArrayItem(night, i);
-      if (cJSON_IsNull(d)) p.clear |= 1 << i;
-      else if (!hexColor(d, p.colors[0][i]) || !hexColor(k, p.colors[1][i])) return;
-    }
+    colorList(get(entry, "colors"), name, p.colors, &p.clear);
   }
 
-  void show(const cJSON *o, Show &s) {
-    const cJSON *v = get(o, "show");
-    if (!v) return;
+  void range(const cJSON *v, Show &s) {
     s.used = true;
     s.from = num(v, "from", -1e9f, 1e9f, -1e9f);
     s.to = num(v, "to", -1e9f, 1e9f, 1e9f);
     s.gap = num(v, "gap", 0, 1e9f, 0);
-    if (s.to < s.from) fail("show has from above to");
+    if (s.to < s.from) fail("a range has from above to");
+  }
+
+  void show(const cJSON *o, Show &s) {
+    const cJSON *v = get(o, "show");
+    if (v) range(v, s);
   }
 
   void font(const char *name, DigitFont &f) {
@@ -433,11 +491,11 @@ class FaceReader {
     else e.group = dotGroups++;
   }
 
-  void element(const cJSON *o, const Face &face, Element &e) {
+  void element(const cJSON *o, Face &face, Element &e) {
     const char *type = str(o, "type"), *channel = str(o, "channel");
     e.channel = channelIndex(channel, face);
     if (error[0]) return;
-    if (strcmp(type, "sprite")) {
+    if (strcmp(type, "sprite") && strcmp(type, "pointer")) {
       e.color = color(o);
       zones(o, e);
     }
@@ -502,6 +560,7 @@ class FaceReader {
       e.x = (int)lroundf(num(o, "x", -SCREEN, SCREEN * 2));
       e.y = (int)lroundf(num(o, "y", -SCREEN, SCREEN * 2));
       picture(str(o, "image"), e.sprite);
+      looks(o, e.looks, face);
       int scale = (int)num(o, "scale", 1, 4, 1);
       if (scale == 3) fail("scale must be 1, 2 or 4");
       e.shift = scale / 2;
@@ -535,12 +594,31 @@ class FaceReader {
     } else if (!strcmp(type, "particles")) {
       e.type = PARTICLES;
       const char *m = str(o, "motion");
-      if (!strcmp(m, "fall")) e.motion = FALL;
-      else if (!strcmp(m, "burst")) e.motion = BURST;
-      else fail("unknown motion", m);
+      int motion = 0;
+      while (motion < MOTION_COUNT && strcmp(m, MOTION_NAMES[motion])) motion++;
+      if (motion == MOTION_COUNT) fail("unknown motion", m);
+      else e.motion = (Motion)motion;
+      e.reach = num(o, "reach", 5, SCREEN, 300);
       e.cx = num(o, "cx", 0, SCREEN, SCREEN / 2);
       e.cy = num(o, "cy", 0, SCREEN, SCREEN / 2);
       dots(o, "count", e);
+    } else if (!strcmp(type, "pointer")) {
+      e.type = POINTER;
+      dialFields(o, e);
+      picture(str(o, "image"), e.sprite);
+      looks(o, e.looks, face);
+      int scale = (int)num(o, "scale", 1, 2, 1);
+      e.shift = scale / 2;
+      const cJSON *p = get(o, "pivot");
+      e.pivotX = num(p, "x", -SCREEN, SCREEN * 2);
+      e.pivotY = num(p, "y", -SCREEN, SCREEN * 2);
+      if (const cJSON *r = get(o, "reveal")) {
+        e.reveals = true;
+        picture(str(r, "image"), e.under);
+        looks(r, e.underLooks, face);
+        e.underX = (int)lroundf(num(r, "x", -SCREEN, SCREEN * 2, 0));
+        e.underY = (int)lroundf(num(r, "y", -SCREEN, SCREEN * 2, 0));
+      }
     } else {
       fail("unknown element", type);
     }
@@ -552,9 +630,6 @@ class FaceReader {
     if (num(screen, "w", 1, 4096) != SCREEN || num(screen, "h", 1, 4096) != SCREEN) fail("the face is for another screen");
     assetList = get(root, "assets");
 
-    const cJSON *bg = get(root, "background");
-    out.background[0] = backgroundPicture(str(bg, "day"));
-    out.background[1] = get(bg, "night") ? backgroundPicture(str(bg, "night")) : out.background[0];
 
     const cJSON *o;
     cJSON_ArrayForEach(o, get(root, "channels")) {
@@ -583,6 +658,19 @@ class FaceReader {
       c.offset = num(o, "offset", -1e6f, 1e6f, 0);
     }
 
+    const cJSON *bg = get(root, "background");
+    const char *usual = str(bg, "day");
+    const cJSON *format = get(get(assetList, usual), "format");
+    if (cJSON_IsString(format) && !strcmp(format->valuestring, "i4")) {
+      out.pictureBase = true;
+      fullPicture(usual, out.base.picture);
+      looks(bg, out.base.looks, out);
+      if (out.base.looks.count) out.base.channel = channelIndex(str(bg, "channel"), out);
+    } else {
+      out.background[0] = backgroundPicture(usual);
+      out.background[1] = get(bg, "night") ? backgroundPicture(str(bg, "night")) : out.background[0];
+    }
+
     cJSON_ArrayForEach(o, get(root, "backgrounds")) {
       if (out.backgroundCount >= MAX_BACKGROUNDS) {
         fail("too many backgrounds");
@@ -592,8 +680,8 @@ class FaceReader {
       b.channel = channelIndex(str(o, "channel"), out);
       show(o, b.show);
       if (!b.show.used) fail("a background needs show");
-      picture(str(o, "image"), b.picture);
-      if (b.picture.w != SCREEN || b.picture.h != SCREEN || b.picture.clear) fail("a background must be 480x480 with no clear color");
+      fullPicture(str(o, "image"), b.picture);
+      looks(o, b.looks, out);
       if (error[0]) return;
     }
 

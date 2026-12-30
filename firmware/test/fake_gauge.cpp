@@ -18,7 +18,7 @@ struct Host : LinkHost {
   bool isNight = false;
   void send(const char *t) override { printf("%s\n", t); }
   void describe() override {
-    printf("@GAUGE {\"id\":\"A1B2C3D4E5F6\",\"name\":\"%s\",\"version\":\"%s\",\"link\":6,\"deflate\":true,\"warnStyles\":[\"whole\",\"past\",\"fade\",\"bands\"],\"parts\":[\"needle\",\"arc\",\"number\",\"alert\",\"nodata\",\"sprite\",\"fill\",\"particles\"],\"sources\":[\"speed\",\"rpm\",\"coolant_temp\",\"boost\",\"lambda\",\"fuel_pressure\",\"oil_pressure\",\"battery\",\"fuel_level\",\"oil_temp\",\"intake_temp\"],\"extras\":[\"i4\",\"show\",\"backgrounds\",\"flash\",\"outline\",\"custom\"],\"format\":1,\"screen\":[480,480],\"maxBytes\":%u,\"slots\":8,\"current\":%d,\"night\":%s,\"faces\":[",
+    printf("@GAUGE {\"id\":\"A1B2C3D4E5F6\",\"name\":\"%s\",\"version\":\"%s\",\"link\":6,\"deflate\":true,\"warnStyles\":[\"whole\",\"past\",\"fade\",\"bands\"],\"parts\":[\"needle\",\"arc\",\"number\",\"alert\",\"nodata\",\"sprite\",\"fill\",\"particles\",\"pointer\"],\"sources\":[\"speed\",\"rpm\",\"coolant_temp\",\"boost\",\"lambda\",\"fuel_pressure\",\"oil_pressure\",\"battery\",\"fuel_level\",\"oil_temp\",\"intake_temp\"],\"extras\":[\"i4\",\"show\",\"backgrounds\",\"flash\",\"outline\",\"custom\"],\"format\":1,\"screen\":[480,480],\"maxBytes\":%u,\"slots\":8,\"current\":%d,\"night\":%s,\"faces\":[",
            escaped(name).c_str(), FIRMWARE_VERSION, MAX_FACE_BYTES, current, isNight ? "true" : "false");
     const char *comma = "";
     for (auto &f : faces) {

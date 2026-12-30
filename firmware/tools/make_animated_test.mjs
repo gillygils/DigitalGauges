@@ -1,5 +1,5 @@
-// Builds faces/test_coolant.dgf and faces/test_fuel.dgf from the drawing code in
-// animated_mockup.html. They try out every animated part of the face format on the
+// Builds the faces/test_*.dgf files from the drawing code in animated_mockup.html and
+// umbrella_mockup.html. They try out every animated part of the face format on the
 // gauge. The finished faces come from the app. Needs Playwright:
 //   node firmware/tools/make_animated_test.mjs
 import { readFileSync, writeFileSync } from 'node:fs'
@@ -12,6 +12,11 @@ const browser = await chromium.launch()
 const page = await browser.newPage()
 await page.goto('file://' + at('animated_mockup.html'))
 await page.waitForFunction(() => document.fonts.check('600 40px BC'))
+
+// The second mockup's drawing functions, without its page.
+const umbrella = readFileSync(at('umbrella_mockup.html'), 'utf8').match(/<script>([\s\S]*?)const \$=/)[1]
+await page.addScriptTag({ content: `window.U = (() => {${umbrella}
+  return { handle, needle, MA, tipA, ribA, VAL, angA, M, tipB, ribB, NUM, angB, drawC, CREAM, RED, text }})()` })
 
 const faces = await page.evaluate(() => {
   const paper = (w, h) => {
@@ -66,6 +71,27 @@ const faces = await page.evaluate(() => {
     for (let i = 0; i < 460800; i += 2) { bytes[i] = v & 255; bytes[i + 1] = v >> 8 }
     return { format: 'rgb565', w: 480, h: 480, bytes }
   }
+  /** A picture drawn in exact flat colors: every pixel takes the one that covers most of it. Color 0 is clear unless `solid`. */
+  function flat(w, h, keys, draw, solid = false) {
+    const [, g] = paper(w * 4, h * 4)
+    g.scale(4, 4)
+    draw(g)
+    const px = new Uint32Array(g.getImageData(0, 0, w * 4, h * 4).data.buffer), row = Math.ceil(w / 2), bytes = new Array(row * h).fill(0)
+    const known = new Map(keys.map((k, i) => [(0xFF000000 | parseInt(k.slice(5, 7) + k.slice(3, 5) + k.slice(1, 3), 16)) >>> 0, i + (solid ? 0 : 1)]))
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++) {
+        const votes = new Array(17).fill(0)
+        for (let j = 0; j < 16; j++) {
+          const c = px[(y * 4 + (j >> 2)) * w * 4 + x * 4 + (j & 3)], i = known.get(c)
+          if (i !== undefined) votes[i]++
+          else if (!solid && c >>> 24 < 128) votes[0]++
+        }
+        bytes[y * row + (x >> 1)] |= votes.indexOf(Math.max(...votes)) << (x & 1 ? 0 : 4)
+      }
+    return { format: 'i4', w, h, bytes }
+  }
+  const night = (c) => c && hex(((parseInt(c.slice(1, 3), 16) * 0.6) << 16) | ((parseInt(c.slice(3, 5), 16) * 0.5) << 8) | (parseInt(c.slice(5, 7), 16) * 0.45))
+  const lists = (day) => ({ day, night: day.map(night) })
   const pair = (day, night = day) => ({ day, night })
 
   function face(name, source, scale, offset, build) {
@@ -104,8 +130,8 @@ const faces = await page.evaluate(() => {
       return { font: id, x: 240, y: Math.round(y - h / 2), align: 'center', decimals: 0, maxChars: 3, zones: [], color: pair('#FFFFFF', '#E0A080'),
         outline: { font: id + ' outline', pad, color: pair('#000000') } }
     }
-    build({ assets, part, words, digits, backgrounds })
-    return { name, assets, layout: { name, screen: { w: 480, h: 480 }, background: { day: 'bg' }, backgrounds: backgrounds.map((b) => ({ channel: 'r', ...b })),
+    const base = build({ assets, part, words, digits, backgrounds })
+    return { name, assets, layout: { name, screen: { w: 480, h: 480 }, background: { day: 'bg', ...base }, backgrounds: backgrounds.map((b) => ({ channel: 'r', ...b })),
       channels: { r: { source, scale, offset } }, elements } }
   }
 
@@ -168,7 +194,86 @@ const faces = await page.evaluate(() => {
     part('alert', { ...words('LOW', 56, 240, 356, 7), color: pair('#FFFFFF'), below: 12, clearAbove: 13, flash: 2, show: { from: 4, gap: 0.5 } })
     part('alert', { ...words('EMPTY', 44, 240, 184, 6), color: pair('#FFFFFF'), below: 0.5, clearAbove: 1, flash: 2, show: { to: 4, gap: 0.5 } })
   })
-  return { test_coolant: coolant, test_fuel: fuel }
+
+  // Umbrellas. The art is drawn once in stand-in colors, and each stage gives them real ones.
+  const K = { a: '#FF0000', b: '#00FF00', line: '#000000', tip: '#0000FF', ink: '#FFFF00', edge: '#FF00FF', hot: '#00FFFF' }, keys = Object.values(K)
+  const stage = {
+    cold: [null, '#2E7FD0', '#2468B0', '#0A0E16', '#D9DEE4', '#FFFFFF', '#0A0E16', '#FFFFFF'],
+    normal: [null, '#F2E6C8', '#DCCBA0', '#0A0E16', '#D9DEE4', '#14202E', '#F2E6C8', '#B80018'],
+    hot: [null, '#E23A2C', '#BE2A20', '#0A0E16', '#D9DEE4', '#FFFFFF', '#0A0E16', '#FFFFFF'],
+  }
+  const stages = [{ from: 170, to: 230, gap: 2, colors: lists(stage.normal) }, { from: 230, gap: 2, colors: lists(stage.hot) }]
+  const umbrellaFace = (name, build) => face(name, 'coolant_temp', 1.8, 32, (kit) => {
+    const { assets, part, words, digits } = kit
+    assets.bg = { ...flat(480, 480, ['#000000'], (g) => g.fillRect(0, 0, 480, 480), true), colors: lists(['#0A162C']) }
+    kit.after = () => {
+      part('number', { ...digits(76, 428, 7), zones: [{ from: 230, to: 1e9, color: pair('#FF5A48') }] })
+      part('nodata', { ...words('NO DATA', 50, 240, 250), color: pair('#FF5A48') })
+    }
+    return { channel: 'r', looks: [{ from: 230, gap: 2, colors: lists(['#1E242E']) }], ...build(kit) }
+  })
+  const handle = (up, down, radius, draw) => {
+    const x = radius + 14, w = 3 * radius + 40, h = up + down + 12
+    return { image: { ...i4(w, h, 1, 1, (g) => { g.translate(x, up + 6); draw(g) }) }, pivot: { x, y: up + 6 } }
+  }
+  const pointer = (kit, id, h, dial) => { kit.assets[id] = h.image; kit.part('pointer', { image: id, cx: 240, cy: 240, pivot: h.pivot, ...dial }) }
+
+  const side = umbrellaFace('Test umbrella side', (kit) => {
+    kit.assets.dome = { ...flat(456, 262, keys, (g) => {
+      g.translate(-12, -4)
+      g.lineJoin = g.lineCap = 'round'
+      for (let i = 0; i < U.MA; i++) {
+        const [x0, y0] = U.tipA(i), [x1, y1] = U.tipA(i + 1)
+        g.beginPath(); g.moveTo(240, 22); U.ribA(g, i); g.quadraticCurveTo((x0 + x1) / 2, (y0 + y1) / 2 - 24, x1, y1); U.ribA(g, i + 1, 1); g.closePath()
+        g.fillStyle = i % 2 ? K.b : K.a; g.fill(); g.strokeStyle = K.line; g.lineWidth = 3; g.stroke()
+      }
+      g.strokeStyle = K.tip; g.lineWidth = 7; g.beginPath(); g.moveTo(240, 20); g.lineTo(240, 8); g.stroke()
+      for (const n of U.VAL) { const q = U.angA(n); U.text(g, n, 240 + Math.sin(q) * 174, 246 - Math.cos(q) * 174, 42, n >= 230 ? K.hot : K.ink, 8, K.edge) }
+    }), colors: lists(stage.cold) }
+    kit.part('particles', { motion: 'rain', count: 48, color: pair('#9CD0F8', '#4A6478'), show: { from: 230, gap: 2 } })
+    kit.part('sprite', { image: 'dome', x: 12, y: 4, looks: stages })
+    pointer(kit, 'handle', handle(132, 142, 16, (g) => { g.translate(-240, -240); U.needle(g, 0, 104, 138, 16) }), { min: 130, max: 270, startDeg: -177.5, sweepDeg: 175 })
+    kit.after()
+    kit.part('alert', { ...kit.words('HIGH', 50, 360, 338, 6), color: pair('#FF5A48'), above: 230, clearBelow: 228, flash: 2 })
+  })
+
+  const above = umbrellaFace('Test umbrella above', (kit) => {
+    kit.assets.bg = i4(480, 480, 1, 1, (g) => {
+      const real = g.lineTo  // the mockup draws the needle and number too, so keep only the panels
+      const stop = new Error('panels done')
+      g.translate = () => { throw stop }
+      try { U.drawC(g, 0, 0) } catch (e) { if (e !== stop) throw e }
+      g.lineTo = real
+    }, true)
+    pointer(kit, 'handle', handle(136, 78, 14, (g) => { g.translate(-240, -240); U.needle(g, 0, 108, 74, 14) }), { min: 110, max: 290, startDeg: -225, sweepDeg: 270 })
+    kit.part('particles', { motion: 'ripple', count: 10, color: pair('#CDEBFF', '#6A7E8C'), show: { from: 230, gap: 2 } })
+    kit.after()
+    kit.part('alert', { ...kit.words('HIGH', 42, 240, 340, 6), color: pair('#FF5A48'), above: 230, clearBelow: 228, flash: 2 })
+    return { looks: undefined }
+  })
+
+  const turning = umbrellaFace('Test umbrella turning', (kit) => {
+    const dial = { min: 120, max: 280, startDeg: -190, sweepDeg: 200 }
+    kit.assets.canopy = { ...flat(340, 152, keys, (g) => {
+      g.translate(170, 240)
+      g.lineJoin = g.lineCap = 'round'
+      for (let i = 0; i < U.M; i++) {
+        const [x0, y0] = U.tipB(i), [x1, y1] = U.tipB(i + 1)
+        g.beginPath(); g.moveTo(0, -222); U.ribB(g, i); g.quadraticCurveTo((x0 + x1) / 2, (y0 + y1) / 2 - 20, x1, y1); U.ribB(g, i + 1, 1); g.closePath()
+        g.fillStyle = i % 2 ? K.b : K.a; g.fill(); g.strokeStyle = K.line; g.lineWidth = 3; g.stroke()
+      }
+      g.strokeStyle = K.tip; g.lineWidth = 7; g.beginPath(); g.moveTo(0, -222); g.lineTo(0, -234); g.stroke()
+    }), colors: lists(stage.cold) }
+    kit.assets.numbers = { ...flat(480, 320, keys, (g) => {
+      for (const n of U.NUM) { const q = U.angB(n); U.text(g, n, 240 + Math.sin(q) * 156, 240 - Math.cos(q) * 156, 46, n >= 230 ? K.hot : K.ink, 7, K.edge) }
+    }), colors: lists(stage.cold) }
+    kit.part('particles', { motion: 'rain', count: 48, color: pair('#9CD0F8', '#4A6478'), show: { from: 230, gap: 2 } })
+    pointer(kit, 'handle', handle(116, 112, 15, (g) => U.handle(g, -110, 108, 15)), dial)
+    kit.part('pointer', { image: 'canopy', cx: 240, cy: 240, pivot: { x: 170, y: 240 }, ...dial, looks: stages, reveal: { image: 'numbers', x: 0, y: 0, looks: stages } })
+    kit.after()
+    kit.part('alert', { ...kit.words('HIGH', 54, 110, 196, 6), color: pair('#FF5A48'), above: 230, clearBelow: 228, flash: 2 })
+  })
+  return { test_coolant: coolant, test_fuel: fuel, test_umbrella_side: side, test_umbrella_above: above, test_umbrella_turning: turning }
 })
 await browser.close()
 
