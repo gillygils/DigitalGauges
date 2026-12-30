@@ -219,7 +219,8 @@ const tank: Animation = {
   id: 'tank', name: 'Fuel Tank', about: 'The screen is the tank. Nearly empty, someone has a long walk ahead.',
   source: 'fuel_level', font: 'Barlow Condensed', still: 62, gap: 0.5, range: [0, 100],
   colors: { day: palette('#0A0A0C', '#FFFFFF', '#FF3B30'), night: palette('#0A0A0C', '#E0A080', '#FF5A1E') },
-  stages: [{ name: 'Out of gas' }, { name: 'Tank', from: 10 }],
+  // 10.5, so that the desert is there whenever the number says 10.
+  stages: [{ name: 'Out of gas' }, { name: 'Tank', from: 10.5 }],
   build: ({ stage, start, gap }) => [
     { type: 'backdrop', art: desert, show: stage(0) },
     { type: 'fill', top: 10, bottom: 470, wave: 9, bubbles: 14, color: ['#F09A10', '#8A5004'], warn: ['#D42A1C', '#8A1008'], show: stage(1) },
