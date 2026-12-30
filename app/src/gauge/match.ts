@@ -12,11 +12,13 @@ export type SentList = Record<string, Sent>
 
 interface Named { id: string; name: string; scene: Scene }
 
+/** Settings that came later. Unset, they change nothing, so faces from before do not have to be sent again. */
+const unset = (key: string, value: unknown) => ((['animated', 'outline', 'needlePicture'].includes(key) && value === null) || (key === 'clips' && !(value as unknown[]).length) ? undefined : value)
 // Scenes are never changed in place, so each needs only one pass.
 const marks = new WeakMap<Scene, string>()
 function markOf(scene: Scene): string {
   let mark = marks.get(scene)
-  if (!mark) marks.set(scene, mark = `${DRAWING}-${crc32(new TextEncoder().encode(JSON.stringify(scene))).toString(16)}`)
+  if (!mark) marks.set(scene, mark = `${DRAWING}-${crc32(new TextEncoder().encode(JSON.stringify(scene, unset))).toString(16)}`)
   return mark
 }
 export const sentMark = (d: Named): Sent => ({ id: d.id, mark: markOf(d.scene) })

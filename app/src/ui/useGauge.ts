@@ -2,11 +2,14 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { openBluetooth } from '../link/bluetooth.ts'
 import { GaugeLink, LockedError, gaugeName, type GaugeInfo } from '../link/link.ts'
 import { openUsb } from '../link/usb.ts'
-import { exportFace, faceName, faceProblem, olderGauge } from '../gauge/face.ts'
+import { exportFace, faceName, faceProblem, plainBars, plainNumbers, tooNew } from '../gauge/face.ts'
 import { onGauge, sentMark } from '../gauge/match.ts'
 import { decodeImage } from './decode.ts'
 import { firstSetup, meet, readOwned, writeOwned, type Owned } from '../link/owned.ts'
-import { emptySetup, packSetup, unpackSetup, type CarSetup } from '../sensors/setup.ts'
+import { emptySetup, needsBits, packSetup, setupReadings, unpackSetup, whereFrom, type CarSetup } from '../sensors/setup.ts'
+import { activeReadings } from '../gauge/scene.ts'
+import { sourceOf } from '../gauge/sources.ts'
+import { tooOldFor } from '../link/version.ts'
 import { demo } from '../demo/demo.ts'
 import type { Stored } from './store.ts'
 
@@ -181,8 +184,8 @@ export function useGauge() {
       }
       const problem = faceProblem(d.scene)
       if (problem) throw new Error(problem)
-      const older = olderGauge(d.scene, i.warnStyles)
-      if (older === 'refuses') throw new Error('This face has more color ranges than the program on your gauge can take. Update the gauge program, or use fewer ranges.')
+      const old = tooNew(d.scene, i) ?? tooOldFor(i, activeReadings(d.scene))
+      if (old) throw new Error(old)
       // The gauge needs an empty place even to replace a face.
       if (i.faces.length >= i.slots) throw new Error('The gauge is full. Remove a face from it on the Gauge tab first.')
       setNote({ text: `Sending "${d.name}". Keep this page open.`, bad: false })
@@ -190,13 +193,14 @@ export function useGauge() {
       const image = d.scene.image ? await decodeImage(d.scene.image) : null
       // Lets the page show the message before the drawing starts.
       await new Promise((done) => setTimeout(done, 30))
-      await l.sendFace(exportFace(d.name, d.scene, image), i, (share) => {
+      await l.sendFace(exportFace(d.name, d.scene, image, i), i, (share) => {
         progress(share)
         if (share === 1) setNote({ text: 'Saving. The gauge goes dark for a few seconds.', bad: false })
       })
       demo?.keep(faceName(d.name), { scene: d.scene, image })
       change(hereId, (g) => ({ face: d.id, sent: { ...g.sent, [faceName(d.name)]: sentMark(d) } }))
-      return `"${d.name}" is on the gauge.${older === 'plain' ? ' Its program is older, so bars change color all at once. Update the gauge program to see them as in the app.' : ''}`
+      const unset = activeReadings(d.scene).find((r) => r.custom && whereFrom(here?.setup ?? emptySetup(), r.source) === 'Nothing yet')
+      return `"${d.name}" is on the gauge.${unset ? ` It cannot read "${sourceOf(unset).name}" yet. Say where it comes from in this gauge's sensors.` : ''}${plainBars(d.scene, i) ? ' Its program is older, so bars change color all at once. Update the gauge program to see them as in the app.' : ''}${plainNumbers(d.scene, i) ? ' Its program is older, so the live number has no outline. Update the gauge program to see it.' : ''}`
     })
     setMoving(null)
   }
@@ -216,17 +220,38 @@ export function useGauge() {
       return null
     })
   }
+  /** Changes every gauge's sensors, here in the app. */
+  const setAllSetups = (make: (s: CarSetup) => CarSetup) => setOwned((all) => all.map((g) => (g.setup ? { ...g, setup: make(g.setup) } : g)))
   const forget = (id: string) => setOwned((all) => all.filter((g) => g.id !== id))
 
   const setSetup = (id: string, make: (s: CarSetup) => CarSetup) => change(id, (g) => ({ setup: make(g.setup ?? emptySetup()) }))
   /** Puts the connected gauge's own setup on it. */
-  const sendSetup = () => act('Saving the sensors. The gauge goes dark for a moment.', async (l, _i, progress) => {
-    const text = packSetup(here?.setup ?? emptySetup())
-    await l.sendSetup(text, progress)
-    setSetupText(text)
-    return `Saved the sensors on "${here?.name}".`
-  })
+  const sendSetup = () => putSetup(here?.setup ?? emptySetup(), 'Saving the sensors. The gauge goes dark for a moment.', `Saved the sensors on "${here?.name}".`)
+  /** Puts any setup on it. The result says whether it worked. */
+  const putSetup = async (setup: CarSetup, start: string, done: string | null): Promise<boolean> => {
+    let ok = false
+    await act(start, async (l, i, progress) => {
+      const old = tooOldFor(i, setupReadings(setup)) ?? (needsBits(setup) && !i.extras?.includes('canbits') ? 'The program on your gauge is too old for a value of a few bits. It needs version 1.6.0 or newer. Update the gauge program.' : null)
+      if (old) throw new Error(old)
+      const text = packSetup(setup)
+      await l.sendSetup(text, progress)
+      setSetupText(text)
+      ok = true
+      return done
+    })
+    return ok
+  }
+  /** Hears the car's messages until the returned function is called. `live` says whether to ask for the state too. */
+  const hear = useCallback((onLine: (line: string) => void, live: () => boolean) => {
+    const l = link.current
+    if (!l) return () => {}
+    l.onReport = onLine
+    const ask = () => { l.hear(true, live()).catch(() => {}) }
+    ask()
+    const again = setInterval(ask, 2000)
+    return () => { clearInterval(again); l.onReport = () => {}; l.hear(false, false).catch(() => {}) }
+  }, [])
 
-  return { listSaved, setSetup, met, greeted: () => setMet(false), owned, here, sent: here?.sent ?? {}, rename, forget, moving, setupText, showFace, sendSetup, info, locked, unlock, busy, progress, note, setNote, connect, disconnect, act }
+  return { listSaved, setSetup, setAllSetups, met, greeted: () => setMet(false), owned, here, sent: here?.sent ?? {}, rename, forget, putSetup, hear, moving, setupText, showFace, sendSetup, info, locked, unlock, busy, progress, note, setNote, connect, disconnect, act }
 }
 export type Gauge = ReturnType<typeof useGauge>

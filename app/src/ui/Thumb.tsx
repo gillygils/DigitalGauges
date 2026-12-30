@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { SIZE } from '../gauge/layout.ts'
+import { stillValue } from '../gauge/scene.ts'
 import { GaugePainter } from '../gauge/render.ts'
 import { activeReadings, type Scene, type Theme } from '../gauge/scene.ts'
 
@@ -22,7 +23,7 @@ export function Thumb({ scene, theme, image }: { scene: Scene; theme: Theme; ima
     if (!seen) return
     const later = setTimeout(() => {
       const frames = activeReadings(scene).map((r) => {
-        const v = r.min + (r.max - r.min) * 0.6
+        const v = stillValue(scene) ?? r.min + (r.max - r.min) * 0.6
         return { shown: v, value: v, alerts: { high: false, low: false } }
       })
       new GaugePainter(scene, theme, image).paint(ref.current!.getContext('2d', { willReadFrequently: true })!, frames)

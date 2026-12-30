@@ -5,6 +5,7 @@ import { labelsOverlap } from '../src/gauge/checks.ts'
 import { FONTS, getFont, textWidth } from '../src/gauge/fonts.ts'
 import { C, SIZE, buildLayout, formatValue, polar, quarterAt, nextAlerts, ticks, valueToAngle } from '../src/gauge/layout.ts'
 import { BARS, PRESETS, activeReadings, defaultReading, defaultScene, limitError, parseScene, rangeError, withUnit, type Reading, type Scene, type Style } from '../src/gauge/scene.ts'
+import { IDEAS } from '../src/gauge/custom.ts'
 import { SOURCES, convert } from '../src/gauge/sources.ts'
 
 test('angles run clockwise from lower left and stop at the ends', () => {
@@ -59,7 +60,10 @@ function textProblems(scene: Scene, name: string): string[] {
   return out
 }
 
-const everyReading = SOURCES.flatMap((src) => src.units.map((u) => withUnit(defaultReading(src.id), u.id)))
+// The user's own can have long names and units, and any range.
+const made = [IDEAS[0], IDEAS[1], { name: 'Transmission temperature', unit: 'mm/s', min: -500, max: 10000, decimals: 0, warnHigh: 9000, warnLow: 100 }]
+  .map((c) => defaultReading('x_a', { ...c, id: 'x_a' }))
+const everyReading = [...SOURCES.flatMap((src) => src.units.map((u) => withUnit(defaultReading(src.id), u.id))), ...made]
 
 test('every reading is valid and fits every single-gauge style and font', () => {
   const problems: string[] = []

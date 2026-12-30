@@ -1,10 +1,13 @@
 // Draws a scene the way the gauge will: a fixed picture, then the live parts.
+import { dotsAt, flashOn, frameAt, hold, isThere, surfacesAt, type Dot, type Motion, type Show } from './animation.ts'
+import { artFrame } from './art.ts'
+import type { Art } from './animation.ts'
 import { rangeAt, reach } from './bands.ts'
 import { hexToRgb, toScreenColors } from './color.ts'
 import { charWidth, fontSpec, textWidth, type FontId } from './fonts.ts'
 import {
   C, SIZE, buildLayout, formatValue, polar, valueToAngle,
-  type AlertState, type BarLook, type Layout, type Point,
+  type AlertState, type BarLook, type Layout, type LivePart, type Worn, type Point,
 } from './layout.ts'
 import type { Palette, Scene, Theme } from './scene.ts'
 
@@ -75,10 +78,11 @@ export const digitHeight = (ctx: Ctx, font: FontId, size: number): number => {
   return ctx.measureText('0').actualBoundingBoxAscent
 }
 
-function label(ctx: Ctx, font: FontId, text: string, x: number, y: number, size: number) {
+function label(ctx: Ctx, font: FontId, text: string, x: number, y: number, size: number, edged = false) {
   ctx.font = fontSpec(font, size)
   ctx.textAlign = 'center'
-  ctx.fillText(text, x, baseline(ctx, y))
+  if (edged) ctx.strokeText(text, x, baseline(ctx, y))
+  else ctx.fillText(text, x, baseline(ctx, y))
 }
 
 export function drawFace(ctx: Ctx, s: Scene, theme: Theme, image: CanvasImageSource | null) {
@@ -113,16 +117,113 @@ export function drawStatics(ctx: Ctx, layout: Layout, p: Palette, theme: Theme) 
       ctx.lineTo(...polar(part.angle, part.r1, part.center))
       ctx.stroke()
     } else {
-      label(ctx, part.font, part.text, part.x, part.y, part.size)
+      words(ctx, part, part.own?.[theme] ?? p[part.color], theme)
     }
   }
   ctx.globalAlpha = 1
 }
 
-/** `frames` has one entry per reading, in scene order. */
-export function drawLive(ctx: Ctx, layout: Layout, p: Palette, theme: Theme, frames: Frame[]) {
+/** The dial and words as they go on top of an animation. The gauge has no half see-through pixels there, so each is
+ * there or not. Those that are not keep the color of the face, but are see-through. `plain` is the face with them on it. */
+export function drawOver(layout: Layout, p: Palette, theme: Theme, plain: ImageData): ImageData {
+  const [, ctx] = newCanvas()
+  drawStatics(ctx, layout, p, theme)
+  const px = ctx.getImageData(0, 0, SIZE, SIZE), d = px.data
+  for (let i = 0; i < d.length; i += 4) {
+    const a = d[i + 3]
+    // The edges of letters take the letter's color, or they would have a rim. Thin faint lines stay faint.
+    if (a < 110) { d[i] = plain.data[i]; d[i + 1] = plain.data[i + 1]; d[i + 2] = plain.data[i + 2] }
+    d[i + 3] = a < 72 ? 0 : 255
+  }
+  return px
+}
+
+/** What a moving face remembers between two drawings. */
+export interface Moving { time: number; held: (number | null)[] }
+
+const words = (ctx: Ctx, part: { font: FontId; text: string; x: number; y: number; size: number; outline?: number; edge?: Record<Theme, string> }, color: string, theme: Theme) => {
+  if (part.outline) edge(ctx, part.outline, part.edge?.[theme], () => label(ctx, part.font, part.text, part.x, part.y, part.size, true))
+  ctx.fillStyle = color
+  label(ctx, part.font, part.text, part.x, part.y, part.size)
+}
+/** The edge around words and numbers. */
+function edge(ctx: Ctx, pad: number, color = '#000000', draw: () => void) {
+  ctx.strokeStyle = color
+  ctx.lineWidth = pad * 2 - 2
+  ctx.lineJoin = 'round'
+  draw()
+}
+/** What a picture looks like at a reading. */
+const worn = ({ art, looks }: { art: Art; looks: Worn[] }, held: number | null): Art => looks.find((l) => isThere(l.show, held))?.art ?? art
+
+let paper: CanvasRenderingContext2D | undefined
+/** A turning picture. What it reveals stays still. */
+function drawPointer(ctx: Ctx, part: Extract<LivePart, { type: 'pointer' }>, value: number, held: number | null, theme: Theme) {
+  paper ??= newCanvas()[1]
+  const p = paper, size = part.art.scale
+  // The gauge turns it in quarter degrees.
+  const turn = Math.round((valueToAngle(value, part.min, part.max, part.start, part.sweep) + 90) * 4) / 4
+  p.setTransform(1, 0, 0, 1, 0, 0)
+  p.globalCompositeOperation = 'source-over'
+  p.clearRect(0, 0, SIZE, SIZE)
+  p.imageSmoothingEnabled = true
+  p.translate(part.center[0] + 0.5, part.center[1] + 0.5)
+  p.rotate(rad(turn))
+  p.drawImage(artFrame(worn(part, held), 0, theme), -part.pivot.x * size, -part.pivot.y * size, part.art.w * size, part.art.h * size)
+  if (part.reveal) {
+    p.setTransform(1, 0, 0, 1, 0, 0)
+    p.globalCompositeOperation = 'source-atop'
+    p.drawImage(artFrame(worn(part.reveal, held), 0, theme), part.reveal.x, part.reveal.y)
+  }
+  ctx.drawImage(p.canvas, 0, 0)
+}
+function drawDots(ctx: Ctx, dots: Dot[], color: string, motion?: Motion) {
+  ctx.fillStyle = ctx.strokeStyle = color
+  for (const d of dots) {
+    if (!d.alpha) continue
+    ctx.globalAlpha = d.alpha
+    if (motion === 'rain') {
+      // It leans one pixel in twelve.
+      for (let y = 0; y <= d.r; y += 12) ctx.fillRect(d.x - y / 12, d.y + y, 2, Math.min(12, d.r + 1 - y))
+      continue
+    }
+    if (motion === 'ripple') {
+      const out = Math.sqrt(d.r * d.r + d.r), hole = Math.sqrt(Math.max(0, d.r * d.r - 5 * d.r))
+      ctx.lineWidth = out - hole
+      ctx.beginPath()
+      ctx.arc(d.x + 0.5, d.y + 0.5, (out + hole) / 2, 0, Math.PI * 2)
+      ctx.stroke()
+      continue
+    }
+    ctx.beginPath()
+    ctx.arc(d.x + 0.5, d.y + 0.5, d.r + 0.5, 0, Math.PI * 2)
+    ctx.fill()
+  }
+  ctx.globalAlpha = 1
+}
+function drawLiquid(ctx: Ctx, level: number, wave: number, time: number, color: string) {
+  const { front, rear } = surfacesAt(level, wave, time)
+  for (const [line, c] of [[rear, mix('#000000', color, 13 / 32)], [front, color]] as const) {
+    ctx.fillStyle = c
+    ctx.beginPath()
+    ctx.moveTo(0, SIZE)
+    for (let x = 0; x < SIZE; x++) ctx.lineTo(x + 0.5, line[x])
+    ctx.lineTo(SIZE, line[SIZE - 1])
+    ctx.lineTo(SIZE, SIZE)
+    ctx.fill()
+  }
+}
+
+/** `frames` has one entry per reading, in scene order. `moving` is only needed by animated faces. */
+export function drawLive(ctx: Ctx, layout: Layout, p: Palette, theme: Theme, frames: Frame[], moving?: Moving) {
+  const time = moving?.time ?? 0
   for (const part of layout.live) {
     const f = frames[part.reading]
+    const held = moving ? moving.held[part.reading] : f.value
+    if (part.show || part.flash) {
+      const there = isThere(part.show, held)
+      if (!there || !flashOn(part.flash, time)) continue
+    }
     const warn = f.alerts.high || f.alerts.low
     /** A color range wins over a warning. The words HIGH and LOW still show. */
     const colorOf = (m: Mood, own: string) => (part.ranges && m.range !== null ? part.ranges[m.range]?.color[theme] ?? own : m.warn ? p.warn : own)
@@ -184,20 +285,43 @@ export function drawLive(ctx: Ctx, layout: Layout, p: Palette, theme: Theme, fra
       ctx.font = fontSpec(part.font, part.size)
       ctx.textAlign = 'center'
       const y = baseline(ctx, part.y)
-      let x = part.x - textWidth(text, part.size, part.font) / 2
       // Every digit gets the same width, so the number does not jitter.
-      for (const ch of text) {
-        const w = charWidth(ch, part.size, part.font)
-        ctx.fillText(ch, x + w / 2, y)
-        x += w
+      const each = (draw: (ch: string, x: number) => void) => {
+        let x = part.x - textWidth(text, part.size, part.font) / 2
+        for (const ch of text) {
+          const w = charWidth(ch, part.size, part.font)
+          draw(ch, x + w / 2)
+          x += w
+        }
       }
+      if (part.outline) edge(ctx, part.outline, part.edge?.[theme], () => each((ch, x) => ctx.strokeText(ch, x, y)))
+      each((ch, x) => ctx.fillText(ch, x, y))
     } else if (part.type === 'alert') {
       if (part.above !== undefined ? !f.alerts.high : !f.alerts.low) continue
-      ctx.fillStyle = p.warn
-      label(ctx, part.font, part.text, part.x, part.y, part.size)
+      words(ctx, part, part.own?.[theme] ?? p.warn, theme)
+    } else if (part.type === 'nodata') {
+      if (f.value === null) words(ctx, part, part.own?.[theme] ?? p.warn, theme)
     } else if (f.value === null) {
-      ctx.fillStyle = p.warn
-      label(ctx, part.font, part.text, part.x, part.y, part.size)
+      continue // Pictures wait for a reading.
+    } else if (part.type === 'label') {
+      words(ctx, part, part.own?.[theme] ?? p.marks, theme)
+    } else if (part.type === 'sprite') {
+      const { travel } = part, art = worn(part, held)
+      // A moving picture goes on only with its frames.
+      const at = part.fps ? Math.floor(time * part.fps) / part.fps : time
+      const way = travel ? (at % travel.seconds) / travel.seconds : 0
+      ctx.imageSmoothingEnabled = false
+      ctx.drawImage(artFrame(art, frameAt(part, f.value, time), theme), Math.round(part.x + ((travel?.x ?? part.x) - part.x) * way),
+        Math.round(part.y + ((travel?.y ?? part.y) - part.y) * way), art.w * art.scale, art.h * art.scale)
+    } else if (part.type === 'pointer') {
+      drawPointer(ctx, part, f.shown, held, theme)
+    } else if (part.type === 'fill') {
+      const level = part.bottom - Math.min(1, Math.max(0, (f.shown - part.min) / (part.max - part.min))) * (part.bottom - part.top)
+      const color = (warn ? part.warnColor : part.own)![theme]
+      drawLiquid(ctx, level, part.wave, time, color)
+      drawDots(ctx, dotsAt('rise', part.bubbles, time, 0, 0, { surface: level, wave: part.wave }), mix(color, '#FFFFFF', 11 / 32))
+    } else if (part.type === 'particles') {
+      drawDots(ctx, dotsAt(part.motion, part.count, time, part.x, part.y, { reach: part.reach }), part.own![theme], part.motion)
     }
   }
 }
@@ -205,9 +329,14 @@ export function drawLive(ctx: Ctx, layout: Layout, p: Palette, theme: Theme, fra
 /** Keeps the fixed picture, so each frame only draws the live parts. */
 export class GaugePainter {
   private readonly fixed: HTMLCanvasElement
+  /** What is drawn on the face, when something moves behind it. */
+  private readonly over: HTMLCanvasElement | null = null
   private readonly layout: Layout
   private readonly palette: Palette
   private readonly theme: Theme
+  private readonly moving: Moving = { time: 0, held: [] }
+  /** One for each reading, or two parts could change at different values. */
+  private readonly gaps: number[] = []
 
   constructor(scene: Scene, theme: Theme, image: CanvasImageSource | null) {
     const [canvas, ctx] = newCanvas()
@@ -215,13 +344,37 @@ export class GaugePainter {
     this.layout = buildLayout(scene)
     this.palette = scene.colors[theme]
     this.theme = theme
+    const { live, backdrops = [], base, clips = [] } = this.layout
+    const widen = (reading: number, all: { show?: Show }[]) => { for (const { show } of all) this.gaps[reading] = Math.max(this.gaps[reading] ?? 0, show?.gap ?? 0) }
+    for (const p of [...live, ...clips]) widen(p.reading, [p, ...('looks' in p ? p.looks : []), ...('reveal' in p && p.reveal ? p.reveal.looks : [])])
+    for (const b of backdrops) widen(0, [b, ...b.looks])
+    if (base) widen(0, base.looks)
     drawFace(ctx, scene, theme, image)
     drawStatics(ctx, this.layout, this.palette, theme)
+    if (!clips.length) return
+    const [over, top] = newCanvas()
+    top.putImageData(drawOver(this.layout, this.palette, theme, ctx.getImageData(0, 0, SIZE, SIZE)), 0, 0)
+    this.over = over
   }
 
-  paint(ctx: Ctx, frames: Frame[]) {
+  /** `time` is in seconds, for animated faces. */
+  paint(ctx: Ctx, frames: Frame[], time = 0) {
+    const m = this.moving
+    m.time = time
     ctx.drawImage(this.fixed, 0, 0)
-    drawLive(ctx, this.layout, this.palette, this.theme, frames)
+    m.held = frames.map((f, i) => hold(m.held[i] ?? null, f.value, this.gaps[i] ?? 0))
+    const backdrop = this.layout.backdrops?.find((b) => isThere(b.show, m.held[0]))
+    const behind = backdrop ?? this.layout.base
+    if (behind) ctx.drawImage(artFrame(worn(behind, m.held[0]), 0, this.theme), 0, 0)
+    if (this.over) {
+      drawLive(ctx, { statics: [], live: this.layout.clips! }, this.palette, this.theme, frames, m)
+      // Only where an animation covers them. Elsewhere they are part of the face, with smooth edges.
+      for (const c of this.layout.clips!) if (frames[c.reading].value !== null && isThere(c.show, m.held[c.reading])) {
+        const x = Math.max(0, c.x), y = Math.max(0, c.y), w = Math.min(SIZE, c.x + c.art.w * c.art.scale) - x, h = Math.min(SIZE, c.y + c.art.h * c.art.scale) - y
+        if (w > 0 && h > 0) ctx.drawImage(this.over, x, y, w, h, x, y, w, h)
+      }
+    }
+    drawLive(ctx, this.layout, this.palette, this.theme, frames, m)
     const px = ctx.getImageData(0, 0, SIZE, SIZE)
     toScreenColors(px.data)
     ctx.putImageData(px, 0, 0)

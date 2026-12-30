@@ -1,6 +1,6 @@
 import { BANDS_BAR, MAX_RANGES, addRange, exampleBands, rangeNotes, type Bands, type BandsBar, type Range } from '../gauge/bands.ts'
 import type { Reading, Theme } from '../gauge/scene.ts'
-import { getSource, getUnit } from '../gauge/sources.ts'
+import { sourceOf, getUnit } from '../gauge/sources.ts'
 import { NumberColor } from './NumberColor.tsx'
 import { ColorField, NumberField, Section, SelectField, Switch } from './fields.tsx'
 
@@ -18,7 +18,7 @@ interface Props {
 /** Different colors for different parts of a reading, such as rich, good and lean AFR. */
 export function Ranges({ reading: r, title, theme, step, has, onChange, onPatch }: Props) {
   const b = r.bands
-  const unit = getUnit(getSource(r.source), r.unit)
+  const unit = getUnit(sourceOf(r), r.unit)
   const name = unit.id === 'afr' ? 'AFR' : unit.divideLabels ? 'RPM' : unit.label
   const set = (patch: Partial<Bands>, tag?: string) => b && onChange({ ...b, ...patch }, tag)
   const change = (i: number, patch: Partial<Range>, tag?: string) => set({ list: b!.list.map((x, j) => (j === i ? { ...x, ...patch } : x)) }, tag)

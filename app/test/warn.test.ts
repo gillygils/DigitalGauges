@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { addRange, exampleBands, MAX_RANGES, rangeAt, rangeNotes } from '../src/gauge/bands.ts'
-import { olderGauge } from '../src/gauge/face.ts'
+import { plainBars, tooNew } from '../src/gauge/face.ts'
 import { buildLayout } from '../src/gauge/layout.ts'
 import { defaultReading, defaultScene, parseScene, withUnit, type Reading, type Scene } from '../src/gauge/scene.ts'
 
@@ -25,14 +25,12 @@ test('a marker is never split', () => {
 const afr = (): Reading => ({ ...defaultReading('lambda'), bands: exampleBands(defaultReading('lambda')) })
 
 test('an older gauge is noticed only when it matters', () => {
-  assert.equal(olderGauge(digital({})), 'plain')
-  assert.equal(olderGauge(digital({}), ['whole', 'past', 'fade']), 'fine')
-  assert.equal(olderGauge(digital({ warnBar: 'whole' })), 'fine')
-  assert.equal(olderGauge(defaultScene()), 'fine')
-  assert.equal(olderGauge(digital(afr()), ['whole', 'past', 'fade']), 'plain')
+  const v11 = { warnStyles: ['whole', 'past', 'fade'] }, v12 = { warnStyles: [...v11.warnStyles, 'bands'] }
+  assert.deepEqual([plainBars(digital({}), {}), plainBars(digital({}), v11), plainBars(digital({ warnBar: 'whole' }), {}), plainBars(defaultScene(), {})], [true, false, false, false])
+  assert.equal(plainBars(digital(afr()), v11), true)
   const many = { ...afr(), bands: addRange(afr(), afr().bands!) }
-  assert.equal(olderGauge(digital(many), ['whole', 'past', 'fade']), 'refuses')
-  assert.equal(olderGauge(digital(many), ['whole', 'past', 'fade', 'bands']), 'fine')
+  assert.match(tooNew(digital(many), v11)!, /more color ranges/)
+  assert.equal(tooNew(digital(many), v12), null)
 })
 
 test('color ranges save, convert, and reach past the ends of the scale', () => {
