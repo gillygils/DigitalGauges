@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { startsError } from '../gauge/animation.ts'
 import { FONTS } from '../gauge/fonts.ts'
 import { getAnimation } from '../gauge/gallery-animated.ts'
-import { animatedUnit, limitError, stageGap, type Palette, type Reading, type Scene, type Theme } from '../gauge/scene.ts'
+import { animatedUnit, limitError, stageGap, type Reading, type Scene, type Theme } from '../gauge/scene.ts'
 import { setTint, tintOf } from '../gauge/tints.ts'
 import { sourceOf, getUnit, roundTo } from '../gauge/sources.ts'
 import { Choice, ColorField, NumberField, Section, Switch } from './fields.tsx'
@@ -28,7 +28,7 @@ export function AnimatedSettings({ scene, theme, edit, warnings, children }: { s
     if (!error) setReading(patch)
     return error
   }
-  const setColor = (key: keyof Palette, color: string) =>
+  const setColor = (key: 'number', color: string) =>
     edit((s) => ({ ...s, colors: { ...s.colors, [theme]: { ...s.colors[theme], [key]: color } } }), `color-${theme}-${key}`)
 
   return (
@@ -77,7 +77,9 @@ export function AnimatedSettings({ scene, theme, edit, warnings, children }: { s
         <p className="hint">{theme === 'day' ? 'Lighter and darker shades follow by themselves, and so do the night colors you have not chosen.' : 'These follow your day colors until you choose one here.'}</p>
         <div className="colors">
           <ColorField label="Number" value={scene.colors[theme].number} onChange={(v) => setColor('number', v)} />
-          <ColorField label="Background" value={scene.colors[theme].face} onChange={(v) => setColor('face', v)} />
+          {/* A second background would make the file too big for the gauge. */}
+          <ColorField label="Background, day and night" value={scene.colors[theme].face} onChange={(v) => edit((s) => ({ ...s,
+            colors: { day: { ...s.colors.day, face: v }, night: { ...s.colors.night, face: v } } }), 'animated-face')} />
           {Object.entries(made.tints).map(([id, t]) => <ColorField key={id} label={t.name} value={tintOf(made, a.tints, id)[theme === 'day' ? 0 : 1]}
             onChange={(v) => edit((s) => ({ ...s, animated: setTint(s.animated!, id, theme, v) }), `tint-${id}-${theme}`)} />)}
         </div>

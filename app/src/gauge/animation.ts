@@ -66,6 +66,10 @@ export interface AnimationTools {
   stage: (first: number, last?: number) => Show
   /** Where a stage begins, in the unit on screen. */
   start: (stage: number) => number
+  /** The unit on screen. */
+  unit: string
+  /** A picture that depends on the unit, such as one with numbers in it. It is made once for each unit. */
+  picture: (key: string, make: () => Art) => Art
   /** The face's gap, for a `show` written by hand. Going up, everything changes this much later. */
   gap: number
   /** A value of the reading's base unit (such as °C) in the unit on screen. */
@@ -78,7 +82,7 @@ export interface Animation {
   about: string
   source: UsualId
   font: FontId
-  /** `face` is behind everything, and `number` is the big number. The user can change both. */
+  /** `face` is behind everything, the same by day and night, and `number` is the big number. The user can change both. */
   colors: Record<Theme, Palette>
   /** The other colors the user can change, in the order they are listed. `outline` is the edge around numbers and words. */
   tints: Record<string, { name: string; day: string; night: string }>

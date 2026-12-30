@@ -86,3 +86,18 @@ test('no part is left with a backwards range, wherever the stages begin', () => 
     for (const { show } of [...live, ...backdrops]) assert.ok(!show || (show.from ?? -Infinity) < (show.to ?? Infinity), `${start}`)
   }
 })
+
+test('a picture that depends on the unit is made once for each', () => {
+  const thaw = ANIMATIONS.find((a) => a.id === 'thaw')!, build = thaw.build
+  const units: string[] = []
+  try {
+    thaw.build = (t) => [{ type: 'sprite', x: 0, y: 0, art: t.picture('dial', () => { units.push(t.unit); return { w: 2, h: 2, frames: 1, scale: 1, colors: [['#000000', '#000000']], draw: () => {} } }) }]
+    const s = animatedScene('thaw'), c = { ...s, animated: animatedUnit(s.animated!, 'c') }
+    for (const scene of [s, c, s, c]) buildLayout(scene)
+    assert.deepEqual(units, ['f', 'c'])
+  } finally { thaw.build = build }
+})
+
+test('an animated face has one background for day and night, because two do not fit', () => {
+  for (const a of ANIMATIONS) assert.equal(a.colors.day.face, a.colors.night.face, a.id)
+})

@@ -229,6 +229,7 @@ function itemParts(it: Item, readings: Reading[], items: Item[]): Parts {
   return { statics: [], live }
 }
 
+const pictures = new Map<string, Art>()
 /** An animated face, from the parts its animation describes. */
 function animatedLayout({ animated, colors }: Scene): Layout {
   if (!animated) return { statics: [], live: [] }
@@ -238,7 +239,11 @@ function animatedLayout({ animated, colors }: Scene): Layout {
   const gap = stageGap(animated)
   const parts: AnimatedPart[] = made.build({
     stage: (first, last) => stageShow(animated.starts, gap, first, last),
-    gap,
+    gap, unit: unit.id,
+    picture: (key, make) => {
+      const id = `${made.id} ${unit.id} ${key}`
+      return pictures.get(id) ?? pictures.set(id, make()).get(id)!
+    },
     start: (i) => (i ? animated.starts[i - 1] : s.min),
     value: (base) => base * unit.scale + unit.offset,
     // Moving a stage can leave a part no room, and the gauge refuses a range that ends before it begins.
