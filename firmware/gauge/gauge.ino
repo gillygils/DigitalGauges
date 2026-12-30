@@ -620,6 +620,7 @@ void loop() {
   drawer.drawChanges(fb[back], back);
   uint32_t took = micros() - start;
   if (took > worst) worst = took;
+  drawer.pace(took, 600 * 506 / tuning.mhz);  // 600 x 506 clock ticks a frame, borders included
   showBuffer(fb[back]);
 
   frames++;

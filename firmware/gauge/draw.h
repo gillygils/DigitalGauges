@@ -118,6 +118,7 @@ class FaceDrawer {
     for (Fade &f : fades) f = {0, 0, 1e9f};
     numberAge = 1e9f;
     memset(showOn, 0, sizeof showOn);
+    memset(showing, HIDDEN, sizeof showing);
     memset(backgroundOn, 0, sizeof backgroundOn);
     memset(wanted, 0, sizeof wanted);
     memset(&scene, 0, sizeof scene);
@@ -129,7 +130,8 @@ class FaceDrawer {
   void update(const float *readings, float ms, bool night) {
     theme = night ? 1 : 0;
     clock += ms / 1000;
-    allowance = ms >= 1000 ? 1 << 30 : STRIP_PIXELS;
+    allowance = ms >= 1000 ? 1 << 30 : room;
+    bool limited = ms < 1000;
     bool newNumbers = (numberAge += ms) >= 100;  // digits changing faster are unreadable
     if (newNumbers) numberAge = 0;
     float follow = 1 - expf(-ms / 50);
@@ -143,7 +145,17 @@ class FaceDrawer {
     }
     placeBackground();
     for (int i = 0; i < face->elementCount; i++) place(i, ms);
-    firstStrip++;
+    usedAll = limited && allowance <= 0;
+  }
+
+  // Tell it how long the last frame took to draw, out of the time there is for one.
+  // Large pictures then change as fast as this gauge can manage without skipping frames.
+  void pace(uint32_t tookUs, uint32_t frameUs) {
+    if (!usedAll) return;  // the pictures were not what took the time
+    if (tookUs > frameUs * 8 / 10) room -= room / 5;
+    else if (tookUs < frameUs * 6 / 10) room += room / 8;
+    if (room < 8000) room = 8000;
+    if (room > 60000) room = 60000;  // a quarter of the screen, so a change of scene is not one long pause
   }
 
   void drawAll(uint16_t *out, int buffer) {
@@ -153,13 +165,22 @@ class FaceDrawer {
 
   void drawChanges(uint16_t *out, int buffer);
 
+  // Whether a part or background is there. `on` remembers the last answer.
+  static bool shows(const Show &s, float v, bool &on) {
+    if (isnan(v)) return on = false;
+    // Leaving at exactly the reading where the part next to it arrives.
+    if (on && s.gap > 0) return on = v > s.from - s.gap && v < s.to + s.gap;
+    return on = v >= s.from && v <= s.to;
+  }
+
  private:
   const Face *face = nullptr;
   double clock = 0;  // seconds
   // Large pictures change a few strips at a time, so a full-screen fire cannot hold up
-  // the number. This is how many pixels of them may change in one frame.
-  static const int STRIP_PIXELS = 20000;
-  int allowance = 0, firstStrip = 0;
+  // the number. `room` is how many pixels of them may change in one frame.
+  int room = 20000, allowance = 0;
+  bool usedAll = false;
+  uint8_t showing[MAX_ELEMENTS];  // the frame each sprite is changing to
   bool showOn[MAX_ELEMENTS], backgroundOn[MAX_BACKGROUNDS];
   SceneState scene, shownScene[2];
   int theme = 0;
@@ -247,12 +268,6 @@ class FaceDrawer {
     return blend565(f.from, f.to, step * 32 / STEPS);
   }
 
-  // Whether a part or background is there. `on` remembers the last answer.
-  static bool shows(const Show &s, float v, bool &on) {
-    float gap = on ? s.gap : 0;
-    return on = !isnan(v) && v >= s.from - gap && v <= s.to + gap;
-  }
-
   bool flashOn(const Element &e) const {
     if (e.flash <= 0) return true;
     double turns = clock * e.flash;
@@ -271,7 +286,7 @@ class FaceDrawer {
       }
   }
 
-  void placeSprite(const Element &e, PartState &s, float v) {
+  void placeSprite(const Element &e, PartState &s, float v, uint8_t &target) {
     int frame = HIDDEN;
     const ColorPicture &p = e.sprite;
     if (s.visible) {
@@ -294,11 +309,14 @@ class FaceDrawer {
     }
     s.x = e.x;
     s.y = e.y;
-    // Starts at a different strip each time, so every one gets its turn.
+    // Finishes one frame, from the top down, before starting the next. So there is never
+    // more than one line where two frames meet.
+    bool done = true;
+    for (int k = 0; k < count && done; k++) done = s.strips[k] == target;
+    if (done || frame == HIDDEN) target = frame;
     for (int k = 0; k < count && allowance > 0; k++) {
-      uint8_t &strip = s.strips[(k + firstStrip) % count];
-      if (strip == frame) continue;
-      strip = frame;
+      if (s.strips[k] == target) continue;
+      s.strips[k] = target;
       allowance -= 16 * p.w << e.shift;
     }
   }
@@ -439,7 +457,7 @@ class FaceDrawer {
       s.visible = none;
     } else {
       s.visible = there && !none && flashOn(e);
-      if (e.type == SPRITE) placeSprite(e, s, v);
+      if (e.type == SPRITE) placeSprite(e, s, v, showing[i]);
       else if (e.type == FILL) placeFill(e, s, none ? 0 : share(e, shown[e.channel]));
       else placeDots(e, s.visible, 0);
     }

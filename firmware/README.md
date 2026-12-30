@@ -92,7 +92,8 @@ gauge refuses it.
   and is `pad` larger on every side. In an outline font each digit is `2 * pad` wider.
 - A channel still needs a `nodata`, or a `number` without `show`.
 
-A large sprite or background changes over a few frames, a strip at a time, so the number stays quick. Parts are drawn in list
+A large sprite or background changes over a few frames, from the top down, so the number stays quick. Each picture finishes
+before the next one starts, so if `fps` is more than the gauge can manage, it shows fewer. It uses the time it has to spare. Parts are drawn in list
 order. `tools/make_animated_test.mjs` builds two working examples, `faces/test_coolant.dgf` and `faces/test_fuel.dgf`.
 
 **Not measured on the hardware:** how a full-screen sprite affects the frame rate.

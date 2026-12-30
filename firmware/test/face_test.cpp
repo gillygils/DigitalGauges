@@ -256,6 +256,13 @@ static void colorBands(const std::string &dir, const char *saveTo) {
 static void animated(const std::string &dir, const char *saveTo) {
   static Face face;
   static FaceDrawer d;
+  bool low = false, high = false;
+  Show under = {true, -1e9f, 4, 0.5f}, over = {true, 4.5f, 1e9f, 0.5f};
+  for (float v : {9.f, 4.6f, 4.5f, 4.2f, 4.f, 3.f, 4.f, 4.4f, 4.5f, 5.f, 4.f}) {
+    FaceDrawer::shows(under, v, low);
+    FaceDrawer::shows(over, v, high);
+    check(low != high, "both or neither at a hand-over", std::to_string(v));
+  }
   struct { const char *id; int source; float from, to; } runs[] = {{"test_coolant", 2, 4, 132}, {"test_fuel", 8, 100, 0}};
   for (auto &r : runs) {
     std::vector<uint8_t> f = load(dir + "/" + r.id + ".dgf");
@@ -281,6 +288,7 @@ static void animated(const std::string &dir, const char *saveTo) {
       d.update(v, 17, false);
       d.pixels = 0;
       d.drawChanges(buffers[i & 1], i & 1);
+      d.pace(i % 97 < 60 ? 9000 : 18000, 17000);
       total += d.pixels;
       most = std::max(most, d.pixels);
       if (i % 5 == 0) {
