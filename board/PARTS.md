@@ -40,12 +40,11 @@ easier one. Order a solder paste stencil with each board.
 | The computer, with Wi-Fi and Bluetooth | ESP32-S3-WROOM-1U-N16R8 | 1 | Module, 18 x 19.2 mm | Chosen | 16,654, $5.84 |
 | Makes 3.2 V from 5 V | TLV62569DBVR | 1 | SOT-23-5 | Chosen (suffix suggested) | 456,209, $0.08 |
 | Powers the screen's LEDs only | TPS61169DCKR | 1 | SC-70-5 | Chosen | 987, $0.35 (LCSC only 5) |
-| Talks to the car's CAN wires | TCAN3413DR | 1 | SOIC-8 | Chosen (suffix suggested) | 471, $1.63 |
+| Talks to the car's CAN wires | TCAN3413DRBR (the version on the owner's schematic) | 1 | VSON-8 with a ground pad, 3 x 3 mm | Chosen | 6,587, $1.56 |
 | Picks 5 V from the add-on board or USB | TPS2116DRLR | 1 | SOT-583, 8 pins | Suggested | 19,471, $0.38 |
 | Screen ribbon socket | Molex 54104-4031 (0541044031) | 1 | 40 pins, 0.5 mm, 2 mm tall | Suggested | 4,890, $1.13 |
 | USB-C socket | GCT USB4105-GF-A (same as the RGB board) | 1 | USB 2.0, surface mount | Chosen | 1,542, $1.12 |
 | Protects USB from static | USBLC6-2SC6 (ST) | 1 | SOT-23-6 | Suggested | 44,786, $0.17 |
-| Protects the CAN wires from spikes | ESDCAN24-2BLY (ST) | 1 | SOT-23 | Suggested, vehicle unknown | 14,688, $0.18 |
 | Measures light, for auto dimming | VEML7700-TR | 1 | 6.8 x 2.35 x 3 mm | Suggested | 1,787, $1.08 |
 | Measures board temperature | TMP1075DGKR | 1 | VSSOP-8 | Suggested | 25,942, $0.38 |
 | Clips to the add-on board | Amphenol BergStak plug, 61083-044402LF | 1 | 40 pins, 0.8 mm, 21.8 x 6 mm | Type chosen, part suggested | 2,256, $1.44 |
@@ -67,6 +66,10 @@ easier one. Order a solder paste stencil with each board.
 | Tells USB-C chargers to supply 5 V | 5.1k 0.5%, Susumu RR0816P-512-D (same as the RGB board) | 2 | 0603 | Chosen | 0, listed at $0.04 |
 | Clean start-up for the ESP32 | 10k ERA-3ARB103V and 1 uF 25 V X7R GCM188R71E105KA64D, on EN [4] | 1 each | 0603 | Chosen | 741, $0.17 and 206,245, $0.03 |
 | Steady power at the ESP32's 3V3 pin [4] | 22 uF GRM21BR61E226ME44L and 100 nF GRM188R71H104KA93D | 1 each | 0805, 0603 | Values from Espressif | 53,253, $0.09 and 1,226,286, $0.01 |
+| Steady power beside the other chips | 100 nF GRM188R71H104KA93D: CAN chip 2, temperature sensor 1, light sensor 1, screen VDD 1 | 5 | 0603 | Suggested, from their datasheets | 1,226,286, $0.01 |
+| 5 V selector inputs, one each [6] | 1 uF GCM188R71E105KA64D | 2 | 0603 | Value from TI | 206,245, $0.03 |
+| 5 V selector output | About 100 uF, Murata GRM32ER61A107ME20L (10 V) | 1 | 1210 | Suggested | 28,268, $0.44 |
+| Pull-ups for the I2C wires, SDA and SCL | 4.7k 0.1%, ERA-3AEB472V | 2 | 0603 | Suggested | 4,463, $0.09 |
 | Sets when the 5 V selector switches, about 4.3 V | 33k ERA-3AEB333V over 10k ERA-3ARB103V, 0.1%, 0.1 W | 1 each | 0603 | Chosen | 1,962, $0.09 and 741, $0.17 |
 
 ## Add-on board (car side)
@@ -80,6 +83,7 @@ easier one. Order a solder paste stencil with each board.
 | Makes 5 V from car 12 V | LMR36015FSCQRNXRQ1 | 1 | VQFN-12, 2 x 3 mm | Chosen | **0**, listed at $5.62 |
 | Protected 5 V for sensors | TPS7B4250QDBVRQ1 | 1 | SOT-23-5 | Chosen | **3**, $1.28 |
 | Reads the sensors, 4 inputs each | ADS1115IDGSR | 3 | VSSOP-10 | Chosen | 27,355, $1.18 |
+| Protects the CAN wires from spikes | ESDCAN24-2BLY (ST) | 1 | SOT-23 | Suggested, vehicle unknown | 14,688, $0.18 |
 | Clips to the main board | Amphenol BergStak socket, 61082-041402LF | 1 | 40 pins, 0.8 mm, 21.8 x 6 mm | Type chosen, part suggested | 921, $1.26 |
 | Car wiring connector: 12 V, ground, CAN, sensors | - | - | - | **Open:** needs the sensor list | - |
 | Extra clamps on sensor inputs | BAV199 is a candidate | - | SOT-23 | **Open:** see SPEC.md | 67,560 (Nexperia), $0.03 |
@@ -132,8 +136,9 @@ The two temperature inputs need resistors matched to their sensors, so those are
 - **5 V output capacitors:** TI's table asks for 2x 22 uF and prefers X7R [1]. The chosen part is a small
   X5R, and small X5R parts lose capacity at 5 V, so a third one is suggested.
 - **USB static protection, USBLC6-2SC6:** one part covers both data wires and the 5 V pin [7].
-- **CAN protection, ESDCAN24-2BLY:** automotive grade. It ignores up to 24 V and limits spikes to
-  about 43 V, below the CAN chip's 58 V limit [8][9]. A 24 V truck would need another look.
+- **CAN protection, ESDCAN24-2BLY:** it goes on the add-on board, next to the car connector,
+  because TI says to stop spikes where the wires enter [9]. It is automotive grade. It ignores up
+  to 24 V and limits spikes to about 43 V, below the CAN chip's 58 V limit [8][9]. A 24 V truck would need another look.
 - **Board link, BergStak mezzanine pair:** this pair holds the boards **8 mm** apart [13]. The
   tallest known part is the ESP32 module at 3.1 mm, plus its antenna plug. Its housing stops it
   being plugged in backwards, and it is rated 0.8 A per pin from -40 to +125 C [14].
@@ -197,8 +202,7 @@ around this screen was found, so the ring itself would be custom or 3D printed.
 
 ## Left out on purpose
 
-These wait for the schematic: the small capacitors beside each chip, I2C pull-up resistors,
-the CAN filter, and any ferrite beads, indicator lights and mounting hardware.
+These wait for the schematic: the small capacitors beside the add-on board's ADCs, the CAN filter, and any ferrite beads, indicator lights and mounting hardware.
 
 ## Sources
 
