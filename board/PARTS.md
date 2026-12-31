@@ -47,6 +47,7 @@ easier one. Order a solder paste stencil with each board.
 | Protects USB from static | USBLC6-2SC6 (ST) | 1 | SOT-23-6 | Suggested | 44,786, $0.17 |
 | Measures light, for auto dimming | VEML7700-TR | 1 | 6.8 x 2.35 x 3 mm | Suggested | 1,787, $1.08 |
 | Measures board temperature | TMP1075DGKR | 1 | VSSOP-8 | Suggested | 25,942, $0.38 |
+| Spare I2C socket, for a light sensor or ring sensor board | JST SM04B-SRSS-TB(LF)(SN) | 1 | 4 pins, 1 mm, side entry | Suggested | 50,991, $0.23 |
 | Clips to the add-on board | Amphenol BergStak plug, 61083-044402LF | 1 | 40 pins, 0.8 mm, 21.8 x 6 mm | Type chosen, part suggested | 2,256, $1.44 |
 | BOOT and RESET buttons | XKB TS-1187A-B-A-B (on the owner's schematic) | 2 | 5.1 x 5.1 mm | Chosen | 1,058,059, $0.02 |
 | Rescue pads: TX, RX, GPIO 0, EN, 3.2 V, GND | Bare copper, nothing to buy | 6 | - | Chosen | - |
@@ -274,7 +275,9 @@ while cranking could switch the gauge off with no USB connected. With 15k it hol
 
 - **BOOT button (SW1):** one side to BOOT, the other to GND.
 - **RESET button (SW2):** one side to EN, the other to GND.
-- On the TS-1187A symbol, use pin 1 for the signal and pin 3 for GND.
+- On the TS-1187A, use the diagonal pins: **1 for the signal, 4 for GND**. Its drawing shows 1 and 2
+  joined inside, and 3 and 4 joined, so diagonal pins are always on opposite sides of the switch.
+- **Rescue pads:** TX (pin 37), RX (pin 36), BOOT, EN, 3.2V and GND. Label each one on the board.
 
 ### Sensors and CAN
 
@@ -283,6 +286,11 @@ while cranking could switch the gauge off with no USB connected. With 15k it hol
 | **LED1** VEML7700 | 1 SCL, 4 SDA | SCL, SDA, with R9 and R10 (4.7k) to 3.2V |
 | | 2 VDD | 3.2V, with 100 nF to GND |
 | | 3 GND | GND |
+| **Spare I2C socket** (new) | 1 | GND |
+| | 2 | 3.2V |
+| | 3 | SDA |
+| | 4 | SCL |
+| | Metal tabs | GND |
 | **TMP1075** | 1 SDA, 2 SCL | SDA, SCL. No more pull-ups |
 | | 3 ALERT | - |
 | | 4 GND and 5 A2 | GND |
@@ -292,6 +300,10 @@ while cranking could switch the gauge off with no USB connected. With 15k it hol
 | | 3 VCC and 5 VIO | 3.2V, with 100 nF to GND at each pin |
 | | 4 RXD | CAN_RX |
 | | 6 CANL, 7 CANH | CANL, CANH |
+
+The light sensor cannot see cabin light on the main board, because the parts face the add-on board. The
+suggestion is to move LED1 and its 100 nF to a small board that plugs into the spare I2C socket. Keep
+R9 and R10 on the main board. The owner has not decided yet.
 
 ### Screen socket (FPC1)
 
