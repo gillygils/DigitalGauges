@@ -8,7 +8,7 @@ Nothing here has been bought, built or tested.
 - **Open:** cannot be picked yet.
 
 **Stock and price** are for JLCPCB's assembly parts library, one piece, in US dollars, seen
-**2026-12-30**. LCSC, its sister shop, was also checked, and is mentioned where it differs in a
+**2026-12-30**. The parts the owner changed, and the 33k and 10k, were seen **2026-12-31**. LCSC, its sister shop, was also checked, and is mentioned where it differs in a
 way that matters. Both change daily. This workspace's network settings do not allow DigiKey or
 Mouser, so they are **not checked**.
 
@@ -32,13 +32,13 @@ Mouser, so they are **not checked**.
 | Talks to the car's CAN wires | TCAN3413DR | 1 | SOIC-8 | Chosen (suffix suggested) | 471, $1.63 |
 | Picks 5 V from the add-on board or USB | TPS2116DRLR | 1 | SOT-583, 8 pins | Suggested | 19,471, $0.38 |
 | Screen ribbon socket | Molex 54104-4031 (0541044031) | 1 | 40 pins, 0.5 mm, 2 mm tall | Suggested | 4,890, $1.13 |
-| USB-C socket | HRO TYPE-C-31-M-12 | 1 | 16 pins, surface mount | Suggested | 149,052, $0.19 |
+| USB-C socket | GCT USB4105-GF-A (same as the RGB board) | 1 | USB 2.0, surface mount | Chosen | 1,542, $1.12 |
 | Protects USB from static | USBLC6-2SC6 (ST) | 1 | SOT-23-6 | Suggested | 44,786, $0.17 |
 | Protects the CAN wires from spikes | ESDCAN24-2BLY (ST) | 1 | SOT-23 | Suggested, vehicle unknown | 14,688, $0.18 |
 | Measures light, for auto dimming | VEML7700-TR | 1 | 6.8 x 2.35 x 3 mm | Suggested | 1,787, $1.08 |
 | Measures board temperature | TMP1075DGKR | 1 | VSSOP-8 | Suggested | 25,942, $0.38 |
 | Clips to the add-on board | Amphenol BergStak plug, 61083-044402LF | 1 | 40 pins, 0.8 mm, 21.8 x 6 mm | Type chosen, part suggested | 2,256, $1.44 |
-| BOOT and RESET buttons | XKB TS-1187A-B-A-B | 2 | 5.1 x 5.1 mm | Suggested | 1,058,059, $0.02 |
+| BOOT and RESET buttons | C&K PTS810SJM250SMTRLFS (same as the RGB board) | 2 | 4.2 x 3.2 mm | Chosen | 4,410, $0.58 |
 | Rescue pads: TX, RX, GPIO 0, EN, 3.2 V, GND | Bare copper, nothing to buy | 6 | - | Chosen | - |
 
 ### Supporting parts
@@ -48,14 +48,14 @@ Mouser, so they are **not checked**.
 | Coil for 3.2 V | 2.2 uH, Coilcraft XAL4020-222MEC | 1 | 4 x 4 mm | Suggested, used in TI's example [2] | 8,276, $1.48 |
 | Coil for the backlight | 4.7 uH, Coilcraft LPS4018-472MRC | 1 | 4 x 4 mm | Suggested, on TI's list [3] | 5,398, $0.76 |
 | Backlight diode | 40 V 0.5 A, MBR0540T1G | 1 | SOD-123 | Suggested | 208,103, $0.05 |
-| Sets backlight to about 102 mA | 2.0 ohm 1%, FRC0805F2R00TS | 1 | 0805 | Chosen (part suggested) | 511,985, under $0.01 |
-| Sets 3.2 V, top | 130k 0.1%, ERA3AEB134V | 1 | 0603 | Suggested | 2,087, $0.12 |
-| Sets 3.2 V, bottom | 30k 0.1%, ERA3AEB303V | 1 | 0603 | Suggested | 4,147, $0.11 |
+| Sets backlight to about 102 mA | 2.0 ohm 1%, KOA RK73H1JTTD2R00F | 1 | 0603 | Chosen | **0** at JLCPCB |
+| Sets 3.2 V, top | 130k 0.1%, ERA-3AEB134V | 1 | 0603 | Chosen | 2,081, $0.12 |
+| Sets 3.2 V, bottom | 30k 0.1%, ERA-3AEB303V | 1 | 0603 | Chosen | 4,147, $0.11 |
 | Capacitors: backlight in, backlight out, 3.2 V in | 4.7 uF 50 V X7R, CC1206KKX7R9BB475 | 3 | 1206 | Suggested | 57,340, $0.14 |
 | Capacitor: 3.2 V out | 22 uF 25 V X7R, CS3225X7R226K250NRL | 1 | 1210 | Suggested | 95,992, $0.14 |
-| Tells USB-C chargers to supply 5 V | 5.1k 1%, 0603WAF5101T5E | 2 | 0603 | Chosen (part suggested) | 11,244,292, under $0.01 |
+| Tells USB-C chargers to supply 5 V | 5.1k 1%, same part as the RGB board. **Part number needed** | 2 | - | Chosen | Not checked |
 | Clean start-up for the ESP32 | 10k and 1 uF on EN [4] | 1 each | Any small size | Chosen by Espressif | Not checked |
-| Sets when the 5 V selector switches | 33k over 10k, about 4.3 V | 1 each | Any small size | Suggested | Not checked |
+| Sets when the 5 V selector switches, about 4.3 V | 33k 1% 0603WAF3302T5E over 10k 1% 0603WAF1002T5E, 0.1 W | 1 each | 0603 | Suggested | 1,616,444 and 46,784,239, under $0.01 |
 
 ## Add-on board (car side)
 
@@ -77,7 +77,7 @@ Mouser, so they are **not checked**.
 | What it does | Value and part number | Qty | Package | Status | Stock, price |
 | --- | --- | --- | --- | --- | --- |
 | Coil for 5 V | 2.2 uH, Coilcraft XAL4020-222MEC (same as main board) | 1 | 4 x 4 mm | Suggested | 8,276, $1.48 |
-| 5 V converter input | 4.7 uF 100 V X7R, TCC1210X7R475K101MT | 1 | 1210 | Suggested | 28,619, $0.15 |
+| 5 V converter input | 4.7 uF 100 V X7R, 12101C475K4T2A | 1 | 1210 | Chosen | 499, $1.13 |
 | 5 V converter input, close to chip | 220 nF 100 V X7R, CC0805KKX7R0BB224 | 2 | 0805 | Suggested | 111,116, $0.03 |
 | 5 V converter output | 22 uF 25 V X7R, CS3225X7R226K250NRL | 2 | 1210 | Suggested | 95,992, $0.14 |
 | Sets 5.0 V | 100k over 24.9k, 1% | 1 each | 0603 | Chosen | Not checked |
@@ -113,8 +113,10 @@ The two temperature inputs need resistors matched to their sensors, so those are
   when the output is higher, and carries 2.5 A, against under 1 A here [6]. A diode would waste
   more voltage. Add-on 5 V goes to VIN1 and USB to VIN2, so the car supply wins when both are
   present. TI suggests about 100 uF on its output if back-flow is expected.
-- **USB-C socket:** it carries USB 2.0 data, which is all the ESP32-S3 has. JLCPCB lists it for
-  -30 to +80 C, above the screen's 70 C limit.
+- **USB-C socket:** the owner's choice, to match the RGB board. It carries USB 2.0 data, which is
+  all the ESP32-S3 has, and JLCPCB lists it for -40 to +85 C.
+- **3.2 V output capacitor:** TI allows 10 to 47 uF here and marks 22 uF as the standard value with a
+  2.2 uH coil [2]. The 4.7 uF and 220 nF pair in TI's LMR36015 circuit is for that chip's **input** [1].
 - **USB static protection, USBLC6-2SC6:** one part covers both data wires and the 5 V pin [7].
 - **CAN protection, ESDCAN24-2BLY:** automotive grade. It ignores up to 24 V and limits spikes to
   about 43 V, below the CAN chip's 58 V limit [8][9]. A 24 V truck would need another look.
