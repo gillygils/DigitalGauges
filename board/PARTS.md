@@ -65,7 +65,7 @@ easier one. Order a solder paste stencil with each board.
 | Capacitors: backlight in, backlight out, 3.2 V in | 4.7 uF 50 V X7R, Murata GRM31CR71H475KA12L | 3 | 1206 | Suggested | 992,781, $0.08 |
 | Capacitor: 3.2 V out | 22 uF 25 V X5R, Murata GRM21BR61E226ME44L | 1 | 0805 | Chosen | 53,253, $0.09 |
 | Tells USB-C chargers to supply 5 V | 5.1k 0.5%, Susumu RR0816P-512-D (same as the RGB board) | 2 | 0603 | Chosen | 0, listed at $0.04 |
-| Clean start-up for the ESP32 | 10k ERA-3ARB103V and 1 uF 25 V X7R GRM188R71E105KA12D, on EN [4] | 1 each | 0603 | Values from Espressif, parts suggested | 741, $0.17 and 239,888, $0.03 |
+| Clean start-up for the ESP32 | 10k ERA-3ARB103V and 1 uF 25 V X7R GCM188R71E105KA64D, on EN [4] | 1 each | 0603 | Chosen | 741, $0.17 and 206,245, $0.03 |
 | Steady power at the ESP32's 3V3 pin [4] | 22 uF GRM21BR61E226ME44L and 100 nF GRM188R71H104KA93D | 1 each | 0805, 0603 | Values from Espressif | 53,253, $0.09 and 1,226,286, $0.01 |
 | Sets when the 5 V selector switches, about 4.3 V | 33k ERA-3AEB333V over 10k ERA-3ARB103V, 0.1%, 0.1 W | 1 each | 0603 | Chosen | 1,962, $0.09 and 741, $0.17 |
 
@@ -93,7 +93,7 @@ easier one. Order a solder paste stencil with each board.
 | 5 V converter input, close to chip | 220 nF 100 V X7R, Murata GRM21AR72A224KAC5L | 2 | 0805 | Suggested | 848, $0.13 |
 | 5 V converter output | 22 uF 25 V X5R, Murata GRM21BR61E226ME44L | **3** | 0805 | Part chosen, third one suggested | 53,253, $0.09 |
 | Sets 5.0 V | 100k RK73H1JTTD1003F over 24.9k RK73H1JTTD2492F, 1% | 1 each | 0603 | Values chosen, parts suggested | 27,686 and 0, $0.01 |
-| Small capacitors the 5 V converter needs [1] | 1 uF GRM188R71E105KA12D, 100 nF GRM188R71H104KA93D, 20 pF GRM1885C1H200JA01D | 1 each | 0603 | Values from TI, parts suggested | In stock, $0.03 or less |
+| Small capacitors the 5 V converter needs [1] | 1 uF GCM188R71E105KA64D, 100 nF GRM188R71H104KA93D, 20 pF GRM1885C1H200JA01D | 1 each | 0603 | Values from TI, parts suggested | In stock, $0.03 or less |
 | Softens spikes into the sensor supply | 22 ohm (part and rating open) and 10 uF 50 V X7R, Murata GRM32ER71H106KA12L | 1 each | Resistor open, capacitor 1210 | Values chosen, still to be tested | Capacitor 105,327, $0.22 |
 | Sensor supply output | 2.2 uF 25 V X7R, Murata GRM21BR71E225KA73L, 1 to 50 uF allowed [5] | 1 | 0805 | Suggested | 0, listed at $0.08 |
 | Sensor dividers, 10k | 0.1%, ERA-3AEB103V | 10 | 0603 | Chosen (part suggested) | 55,092, $0.12 |
