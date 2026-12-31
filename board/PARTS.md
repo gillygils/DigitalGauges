@@ -20,15 +20,16 @@ Nothing here has been bought, built or tested.
 | LMR36015FSCQRNXRQ1, 5 V converter | JLCPCB and LCSC had none. LMR36015FSCQRNXTQ1 is the same chip on a smaller reel [1] |
 | TPS7B4250QDBVRQ1, sensor supply | JLCPCB had only 3 |
 
-## Hard to solder by hand
+## Building the boards
 
-| Part | Why |
-| --- | --- |
-| LMR36015 (2 x 3 mm, no legs) and TPS2116 (tiny, 8 pins) | Need solder paste and hot air or a hot plate. An iron alone will not reach the pads |
-| ESP32 module | Its edge pads can be soldered with an iron, but the ground pad underneath cannot |
-| Screen socket, mezzanine pair, USB-C | Very close pins. Use flux and a magnifier, and check for bridges |
+The owner has a hot plate and can do full surface-mount soldering, so no part needs swapping for an
+easier one. Order a solder paste stencil with each board.
 
-A solder paste stencil for each board makes all of these much easier.
+- **Keep the surface-mount parts on one side of each board**, so each needs only one pass on the hot
+  plate. On both boards that is the side facing the other board, where the mezzanine pair must be.
+  The screen socket already belongs on that side of the main board.
+- Check the combined height of parts that face each other against the 8 mm gap.
+- Check for solder bridges on the screen socket, mezzanine pair, USB-C and TPS2116.
 
 ## Main board (behind the screen)
 
