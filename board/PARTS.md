@@ -70,7 +70,7 @@ easier one. Order a solder paste stencil with each board.
 | 5 V selector inputs, one each [6] | 1 uF 16 V X7R, KEMET C0603C105K4RACTU | 2 | 0603 | Chosen | 1,187, $0.09 |
 | 5 V selector output | About 100 uF, Murata GRM32ER61A107ME20L (10 V) | 1 | 1210 | Suggested | 28,268, $0.44 |
 | Pull-ups for the I2C wires, SDA and SCL | 4.7k 0.1%, ERA-3AEB472V | 2 | 0603 | Suggested | 4,463, $0.09 |
-| Sets when the 5 V selector switches, about 4.3 V | 33k ERA-3AEB333V over 10k ERA-3ARB103V, 0.1%, 0.1 W | 1 each | 0603 | Chosen | 1,962, $0.09 and 741, $0.17 |
+| Sets when the 5 V selector switches, about 3.2 V | 33k ERA-3AEB333V over **15k ERA-3AEB153V**, 0.1%, 0.1 W | 1 each | 0603 | 33k chosen, 15k suggested in place of 10k | 1,962, $0.09 and 13,578, $0.07 |
 
 ## Add-on board (car side)
 
@@ -199,6 +199,148 @@ around this screen was found, so the ring itself would be custom or 3D printed.
   A ring sitting in front of the screen can be smaller. Calculated from the drawing [12].
 - **One board for both versions:** put the sensor near the edge of the main board, or add a 4-pin I2C
   socket, and leave it unfitted when there is no ring.
+
+## Main board wiring
+
+Draft net list for the schematic, from datasheets and
+[board_pins.h](../firmware/display_test/board_pins.h). Not built or tested. Nets with the same
+name connect. Part labels such as U5 and R7 are from the owner's schematic. "-" means leave it unconnected.
+
+### Power
+
+| Part | Pin | Net |
+| --- | --- | --- |
+| **U5** TPS2116 | 1 GND | GND |
+| | 2 and 7 VOUT | 5V, with 100 uF to GND |
+| | 3 VIN1 | CAR_5V, with 1 uF to GND |
+| | 4 PR1 | PR1: R6 (33k) to CAR_5V, R7 (**15k**) to GND |
+| | 5 MODE | CAR_5V |
+| | 6 VIN2 | USB_5V, with 1 uF to GND |
+| | 8 ST | - |
+| **U2** TLV62569 | 1 EN and 4 VIN | 5V, with 4.7 uF to GND |
+| | 2 GND | GND |
+| | 3 SW | One end of the 2.2 uH coil. Its other end is 3.2V, with 22 uF to GND |
+| | 5 FB | FB_3V2: R2 (130k) to 3.2V, R3 (30k) to GND |
+| **U3** TPS61169 | 1 SW | BL_SW: L1 (4.7 uH) to 5V, and D3's anode |
+| | 2 GND | GND |
+| | 3 FB | LED_K, with R1 (2 ohm) to GND |
+| | 4 CTRL | BL_PWM |
+| | 5 VIN | 5V, with 4.7 uF to GND |
+| **D3** MBR0540 | Cathode (the bar) | LED_A, with 4.7 uF 50 V to GND |
+
+R7 changed from 10k to 15k. With 10k the selector dropped the car's 5 V below about 4.3 V, so a dip
+while cranking could switch the gauge off with no USB connected. With 15k it holds on to about 3.2 V.
+
+### USB
+
+| Part | Pin | Net |
+| --- | --- | --- |
+| **USB1** | A4, A9, B4, B9 VBUS | USB_5V |
+| | A1, A12, B1, B12 GND and the EH shell pins | GND |
+| | A5 CC1 | R4 (5.1k) to GND |
+| | B5 CC2 | R5 (5.1k) to GND. Keep it separate from CC1 |
+| | A6 DP1 and B6 DP2 | USB_DP |
+| | A7 DN1 and B7 DN2 | USB_DN |
+| | A8 and B8 SBU | - |
+| **D1** USBLC6 | 1 and 6 | USB_DP |
+| | 3 and 4 | USB_DN |
+| | 2 | GND |
+| | 5 | USB_5V |
+
+### ESP32 (U1)
+
+| Pin | Net | Pin | Net |
+| --- | --- | --- | --- |
+| 1, 40, 41 GND | GND | 21 IO13 | R1_LCD |
+| 2 3V3 | 3.2V, with 22 uF and 100 nF to GND | 22 IO14 | R2_LCD |
+| 3 EN | EN: R8 to 3.2V, C5 to GND, RESET button | 23 IO21 | BL_PWM |
+| 4 IO4 | LCD_VS | 24 IO47 | SCL |
+| 5 IO5 | LCD_HS | 25 IO48 | LCD_RST |
+| 6 IO6 | LCD_PCLK | 26 IO45 | - |
+| 7 IO7 | LCD_DE | 27 IO0 | BOOT |
+| 8 IO15 | B1_LCD | 28, 29, 30 IO35 to IO37 | - |
+| 9 IO16 | B2_LCD | 31 IO38 | LCD_CS |
+| 10 IO17 | B3_LCD | 32 IO39 | SDA |
+| 11 IO18 | B4_LCD | 33 IO40 | CAN_RX |
+| 12 IO8 | B5_LCD | 34 IO41 | CAN_TX |
+| 13 IO19 | USB_DN | 35 IO42 | R5_LCD |
+| 14 IO20 | USB_DP | 36 RXD0 | RX test pad |
+| 15 IO3 | G0_LCD | 37 TXD0 | TX test pad |
+| 16 IO46 | G1_LCD | 38 IO2 | R4_LCD |
+| 17 IO9 | G2_LCD | 39 IO1 | R3_LCD |
+| 18 IO10 | G3_LCD | | |
+| 19 IO11 | G4_LCD | | |
+| 20 IO12 | G5_LCD | | |
+
+- **BOOT button (SW1):** one side to BOOT, the other to GND.
+- **RESET button (SW2):** one side to EN, the other to GND.
+- On the TS-1187A symbol, use pin 1 for the signal and pin 3 for GND.
+
+### Sensors and CAN
+
+| Part | Pin | Net |
+| --- | --- | --- |
+| **LED1** VEML7700 | 1 SCL, 4 SDA | SCL, SDA, with R9 and R10 (4.7k) to 3.2V |
+| | 2 VDD | 3.2V, with 100 nF to GND |
+| | 3 GND | GND |
+| **TMP1075** | 1 SDA, 2 SCL | SDA, SCL. No more pull-ups |
+| | 3 ALERT | - |
+| | 4 GND and 5 A2 | GND |
+| | 6 A1, 7 A0 and 8 V+ | 3.2V, with 100 nF to GND |
+| **U4** TCAN3413 | 1 TXD | CAN_TX |
+| | 2 GND, 8 STB and 9 PAD | GND |
+| | 3 VCC and 5 VIO | 3.2V, with 100 nF to GND at each pin |
+| | 4 RXD | CAN_RX |
+| | 6 CANL, 7 CANH | CANL, CANH |
+
+### Screen socket (FPC1)
+
+These are the **ribbon's** pin numbers. Check them against the socket first, as explained below.
+
+| Ribbon pin | Net | Ribbon pin | Net |
+| --- | --- | --- | --- |
+| 1 LED_K | LED_K, **not GND** | 21 G0 | G0_LCD |
+| 2 LED_A | LED_A | 22 G1 | G1_LCD |
+| 3 VDD | 3.2V, with 100 nF to GND | 23 G2 | G2_LCD |
+| 4, 7, 10 GND | GND | 24 G3 | G3_LCD |
+| 5, 6, 8, 9 | - | 25 G4 | G4_LCD |
+| 11 VS | LCD_VS | 26 G5 | G5_LCD |
+| 12 HS | LCD_HS | 27 R0 | GND |
+| 13 PCLK | LCD_PCLK | 28 R1 | R1_LCD |
+| 14 DE | LCD_DE | 29 R2 | R2_LCD |
+| 15 B0 | GND | 30 R3 | R3_LCD |
+| 16 B1 | B1_LCD | 31 R4 and 35 SCL | R4_LCD |
+| 17 B2 | B2_LCD | 32 R5 and 37 SDA | R5_LCD |
+| 18 B3 | B3_LCD | 33 RESET | LCD_RST |
+| 19 B4 | B4_LCD | 34 CS | LCD_CS |
+| 20 B5 | B5_LCD | 36 DCX, 38 IM0, 40 IM2 | GND |
+| Socket tabs 41, 42 | GND | 39 IM1 | 3.2V |
+
+**Pin 1 check, before the board is ordered.** Look at the back of the main board, with the socket's
+opening facing down and the ribbon folded up behind the screen. Ribbon pin 1 should then be on the
+**right**. If the footprint's pin 1 is on the left, the order is reversed: ribbon pin 1 goes to socket
+pin 40, 2 to 39, and so on. This is worked out from the screen's drawing [12], so confirm it with the
+real ribbon.
+
+### Mezzanine connector (FPC2)
+
+A suggested order. Amphenol's drawings show pin 1 meeting pin 1 [13], but confirm it on the real pair.
+
+| Pins | Main board net | Add-on board net |
+| --- | --- | --- |
+| 1 to 6 | CAR_5V | A_5V |
+| 7, 8 | - | - |
+| 9 to 14 | GND | A_GND |
+| 15 to 18 | 3.2V | A_3V2 |
+| 19 to 22 | GND | A_GND |
+| 23 | SDA | A_SDA |
+| 24, 25 | GND | A_GND |
+| 26 | SCL | A_SCL |
+| 27 to 30 | GND | A_GND |
+| 31 | CANH | A_CANH |
+| 32 | GND | A_GND |
+| 33 | CANL | A_CANL |
+| 34 to 40 | GND | A_GND |
 
 ## Left out on purpose
 
