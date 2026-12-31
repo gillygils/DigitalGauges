@@ -284,7 +284,7 @@ Prices and stock have not been checked.
 | 5 V | Automotive 12 V to 5 V module **[OPEN]** | LMR36015FSCQRNXRQ1 |
 | Logic rail | Dev board's 3.3 V | TLV62569 at 3.2 V |
 | Backlight | Adafruit 6354 (TPS61169 board), set to 100 mA | TPS61169, 2.0 ohm 1% |
-| CAN | SN65HVD230 board, 120 ohm removed | TCAN3413, plus bus spike clamp **[OPEN]** |
+| CAN | SN65HVD230 board, 120 ohm removed | TCAN3413 on the main board. Spike clamp (ESDCAN24-2BLY suggested) on the add-on, beside the car connector |
 | ADC | 2x or 3x ADS1115 board | 3x ADS1115 |
 | USB-C | On the dev board | Connector, 2x 5.1k, ESD protection **[OPEN]** |
 | 5 V source select | Not needed | **[OPEN]** |
