@@ -7,18 +7,28 @@ Nothing here has been bought, built or tested.
 - **Suggested:** picked here because a datasheet supports it. Please confirm.
 - **Open:** cannot be picked yet.
 
-**Stock and price** are for JLCPCB's assembly parts library, one piece, in US dollars, seen
-**2026-12-30**. The parts the owner changed, and the 33k and 10k, were seen **2026-12-31**. LCSC, its sister shop, was also checked, and is mentioned where it differs in a
-way that matters. Both change daily. This workspace's network settings do not allow DigiKey or
-Mouser, so they are **not checked**.
+**Buying and building:** the owner will buy from Mouser and solder the boards by hand.
+**Mouser stock is not checked**, because its site blocks automated visitors.
 
-## Buy these first
+**Stock and price** below are from JLCPCB, one piece, in US dollars, seen 2026-12-30 or
+2026-12-31. Use them only as a rough guide.
 
-| Part | Problem | Way round it |
-| --- | --- | --- |
-| 5 V converter, LMR36015FSCQRNX**R**Q1 | 0 in stock at JLCPCB and LCSC | LMR36015FSCQRNX**T**Q1 is the same chip on a smaller reel [1]. JLCPCB had 23 at $4.82, LCSC 0 |
-| Sensor supply, TPS7B4250QDBVRQ1 | Only 3 in stock | Buy early, or from DigiKey or Mouser (live stock not checked) |
-| CAN chip, TCAN3413DR | 471 at JLCPCB, only 10 at LCSC | Enough for now |
+## Check these first at Mouser
+
+| Part | Why |
+| --- | --- |
+| LMR36015FSCQRNXRQ1, 5 V converter | JLCPCB and LCSC had none. LMR36015FSCQRNXTQ1 is the same chip on a smaller reel [1] |
+| TPS7B4250QDBVRQ1, sensor supply | JLCPCB had only 3 |
+
+## Hard to solder by hand
+
+| Part | Why |
+| --- | --- |
+| LMR36015 (2 x 3 mm, no legs) and TPS2116 (tiny, 8 pins) | Need solder paste and hot air or a hot plate. An iron alone will not reach the pads |
+| ESP32 module | Its edge pads can be soldered with an iron, but the ground pad underneath cannot |
+| Screen socket, mezzanine pair, USB-C | Very close pins. Use flux and a magnifier, and check for bridges |
+
+A solder paste stencil for each board makes all of these much easier.
 
 ## Main board (behind the screen)
 
@@ -51,11 +61,11 @@ Mouser, so they are **not checked**.
 | Sets backlight to about 102 mA | 2.0 ohm 1%, KOA RK73H1JTTD2R00F | 1 | 0603 | Chosen | **0** at JLCPCB |
 | Sets 3.2 V, top | 130k 0.1%, ERA-3AEB134V | 1 | 0603 | Chosen | 2,081, $0.12 |
 | Sets 3.2 V, bottom | 30k 0.1%, ERA-3AEB303V | 1 | 0603 | Chosen | 4,147, $0.11 |
-| Capacitors: backlight in, backlight out, 3.2 V in | 4.7 uF 50 V X7R, CC1206KKX7R9BB475 | 3 | 1206 | Suggested | 57,340, $0.14 |
-| Capacitor: 3.2 V out | 22 uF 25 V X7R, CS3225X7R226K250NRL | 1 | 1210 | Suggested | 95,992, $0.14 |
-| Tells USB-C chargers to supply 5 V | 5.1k 0.5%, Susumu RR0816P-512-D (same as the RGB board) | 2 | 0603 | Chosen | **0** at JLCPCB, listed at $0.04. 0603WAF5101T5E is an in-stock match |
-| Clean start-up for the ESP32 | 10k and 1 uF on EN [4] | 1 each | Any small size | Chosen by Espressif | Not checked |
-| Sets when the 5 V selector switches, about 4.3 V | 33k 1% 0603WAF3302T5E over 10k 1% 0603WAF1002T5E, 0.1 W | 1 each | 0603 | Suggested | 1,616,444 and 46,784,239, under $0.01 |
+| Capacitors: backlight in, backlight out, 3.2 V in | 4.7 uF 50 V X7R, Murata GRM31CR71H475KA12L | 3 | 1206 | Suggested | 992,781, $0.08 |
+| Capacitor: 3.2 V out | 22 uF 25 V X5R, Murata GRM21BR61E226ME44L | 1 | 0805 | Chosen | 53,253, $0.09 |
+| Tells USB-C chargers to supply 5 V | 5.1k 0.5%, Susumu RR0816P-512-D (same as the RGB board) | 2 | 0603 | Chosen | 0, listed at $0.04 |
+| Clean start-up for the ESP32 | 10k ERA-3ARB103V and 1 uF 25 V X7R GRM188R71E105KA12D, on EN [4] | 1 each | 0603 | Values from Espressif, parts suggested | 741, $0.17 and 239,888, $0.03 |
+| Sets when the 5 V selector switches, about 4.3 V | 33k ERA-3AEB333V over 10k ERA-3ARB103V, 0.1%, 0.1 W | 1 each | 0603 | Chosen | 1,962, $0.09 and 741, $0.17 |
 
 ## Add-on board (car side)
 
@@ -78,16 +88,16 @@ Mouser, so they are **not checked**.
 | --- | --- | --- | --- | --- | --- |
 | Coil for 5 V | 2.2 uH, Coilcraft XAL4020-222MEC (same as main board) | 1 | 4 x 4 mm | Suggested | 8,276, $1.48 |
 | 5 V converter input | 4.7 uF 100 V X7R, 12101C475K4T2A | 1 | 1210 | Chosen | 499, $1.13 |
-| 5 V converter input, close to chip | 220 nF 100 V X7R, CC0805KKX7R0BB224 | 2 | 0805 | Suggested | 111,116, $0.03 |
-| 5 V converter output | 22 uF 25 V X7R, CS3225X7R226K250NRL | 2 | 1210 | Suggested | 95,992, $0.14 |
-| Sets 5.0 V | 100k over 24.9k, 1% | 1 each | 0603 | Chosen | Not checked |
-| Small capacitors the 5 V converter needs [1] | 1 uF 16 V, 100 nF, 20 pF | 1 each | Any small size | Values from TI | Not checked |
-| Softens spikes into the sensor supply | 22 ohm (rating open) and 10 uF 50 V, CC1210KKX7R9BB106 | 1 each | Resistor open, capacitor 1210 | Values chosen, still to be tested | Capacitor 21,148, $0.49 |
-| Sensor supply output | 2.2 uF ceramic, 1 to 50 uF allowed [5] | 1 | Any small size | Value from TI | Not checked |
-| Sensor dividers, 10k | 0.1%, RT0603BRD0710KL | 10 | 0603 | Chosen (part suggested) | 1,556,957, $0.03 |
-| Sensor dividers, 15k | 0.1%, AR03BTCX1502 | 9 | 0603 | Chosen (part suggested) | 7,086, $0.03 |
-| Battery divider, 47k | 0.1%, RT0603BRD0747KL | 1 | 0603 | Chosen (part suggested) | 33,051, $0.03 |
-| Smooths each sensor input | 100 nF | 12 | 0603 | Chosen | Not checked |
+| 5 V converter input, close to chip | 220 nF 100 V X7R, Murata GRM21AR72A224KAC5L | 2 | 0805 | Suggested | 848, $0.13 |
+| 5 V converter output | 22 uF 25 V X5R, Murata GRM21BR61E226ME44L | **3** | 0805 | Part chosen, third one suggested | 53,253, $0.09 |
+| Sets 5.0 V | 100k RK73H1JTTD1003F over 24.9k RK73H1JTTD2492F, 1% | 1 each | 0603 | Values chosen, parts suggested | 27,686 and 0, $0.01 |
+| Small capacitors the 5 V converter needs [1] | 1 uF GRM188R71E105KA12D, 100 nF GRM188R71H104KA93D, 20 pF GRM1885C1H200JA01D | 1 each | 0603 | Values from TI, parts suggested | In stock, $0.03 or less |
+| Softens spikes into the sensor supply | 22 ohm (part and rating open) and 10 uF 50 V X7R, Murata GRM32ER71H106KA12L | 1 each | Resistor open, capacitor 1210 | Values chosen, still to be tested | Capacitor 105,327, $0.22 |
+| Sensor supply output | 2.2 uF 25 V X7R, Murata GRM21BR71E225KA73L, 1 to 50 uF allowed [5] | 1 | 0805 | Suggested | 0, listed at $0.08 |
+| Sensor dividers, 10k | 0.1%, ERA-3AEB103V | 10 | 0603 | Chosen (part suggested) | 55,092, $0.12 |
+| Sensor dividers, 15k | 0.1%, ERA-3AEB153V | 9 | 0603 | Chosen (part suggested) | 13,578, $0.07 |
+| Battery divider, 47k | 0.1%, ERA-3AEB473V | 1 | 0603 | Chosen (part suggested) | 3,902, $0.10 |
+| Smooths each sensor input | 100 nF 50 V X7R, Murata GRM188R71H104KA93D | 12 | 0603 | Chosen (part suggested) | 1,226,286, $0.01 |
 
 Divider quantities cover four 0-5 V inputs, the sensor supply check, the battery and four spares.
 The two temperature inputs need resistors matched to their sensors, so those are open.
@@ -117,6 +127,8 @@ The two temperature inputs need resistors matched to their sensors, so those are
   all the ESP32-S3 has, and JLCPCB lists it for -40 to +85 C.
 - **3.2 V output capacitor:** TI allows 10 to 47 uF here and marks 22 uF as the standard value with a
   2.2 uH coil [2]. The 4.7 uF and 220 nF pair in TI's LMR36015 circuit is for that chip's **input** [1].
+- **5 V output capacitors:** TI's table asks for 2x 22 uF and prefers X7R [1]. The chosen part is a small
+  X5R, and small X5R parts lose capacity at 5 V, so a third one is suggested.
 - **USB static protection, USBLC6-2SC6:** one part covers both data wires and the 5 V pin [7].
 - **CAN protection, ESDCAN24-2BLY:** automotive grade. It ignores up to 24 V and limits spikes to
   about 43 V, below the CAN chip's 58 V limit [8][9]. A 24 V truck would need another look.
