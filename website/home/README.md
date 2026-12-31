@@ -14,8 +14,8 @@ the repo. To see the page, run `python3 -m http.server` in this folder.
 `how.html` and `how.js` are the How it works page. `how-shots.mjs` takes its phone pictures from the app's demo.
 
 
-`waitlist.html` and `waitlist.js` are the waitlist. It is **not connected**: `ENDPOINT` in `waitlist.js` is empty, so the page says that nothing
-was sent. Set it to an address that saves sign-ups, then build. The comment there says what is sent.
+`waitlist.html` and `waitlist.js` are the waitlist, and `privacy.html` says what it keeps. Sign-ups go to the server in `../server`, which puts its address
+in the page. Without that server the page says that nothing was sent, and keeps nothing.
 
 `nav.js` keeps the bar at the top in view on every page and colors it like the section under it. It needs no build.
 

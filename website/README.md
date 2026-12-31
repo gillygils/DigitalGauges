@@ -1,10 +1,14 @@
 # Website
 
-Design concepts for the product website. Nothing here is published.
+The product website, and the design concepts it came from.
 
 ## Logo
 
 `logo` has the draft Gilwerks logo as shapes, and `make.py`, which draws it and puts it in the pages of `home`.
+
+## Server
+
+`server` sends the pages of `home` as gilwerks.com and keeps the waitlist. `server/SETUP.md` has the steps. Test it with `node --test server/server.test.mjs`.
 
 ## Home page
 

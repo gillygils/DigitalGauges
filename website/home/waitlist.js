@@ -4,9 +4,14 @@ import { GALLERY } from '../../app/src/gauge/gallery.ts'
 import { SOURCES } from '../../app/src/gauge/sources.ts'
 import { Gauge, REST, build, calm } from './gauge.js'
 
-/** Where sign-ups go. Empty means not connected: the page then says so and keeps nothing.
- *  It gets JSON with email, face, reading and website (a trap for robots: refuse it when filled in), and answers 2xx when saved. */
-const ENDPOINT = ''
+/** Where sign-ups go. The server in ../server puts it in the page. Without it the page says that nothing was sent, and keeps nothing. */
+const ENDPOINT = document.querySelector('meta[name=waitlist]')?.content ?? ''
+const post = async (data) => {
+  const res = await fetch(ENDPOINT, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) })
+  if (!res.ok) throw new Error(String(res.status))
+  return res.json()
+}
+let id
 
 const $ = (id) => document.getElementById(id)
 await Promise.allSettled(FONTS.map((f) => document.fonts.load(fontSpec(f.id, 40), '0AZ')))
@@ -35,13 +40,19 @@ $('form').onsubmit = async (e) => {
   if (!ENDPOINT) { say.textContent = 'This is a preview. Nothing was sent or saved.'; return }
   $('send').disabled = true; say.textContent = ''
   try {
-    const res = await fetch(ENDPOINT, { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: email.value, website: e.target.elements.website.value, ...(chose ? { face, reading } : {}) }) })
-    if (!res.ok) throw new Error(String(res.status))
+    const { website, other } = e.target.elements
+    ;({ id } = await post({ email: email.value, website: website.value, other: other.checked, ...(chose ? { face, reading } : {}) }))
     $('form').hidden = true; $('done').hidden = false; $('done').focus()
     big.started = performance.now()
   } catch { say.textContent = 'That did not go through, so you are not on the list yet. Try again in a moment.' }
   $('send').disabled = false
+}
+$('more').onsubmit = async (e) => {
+  e.preventDefault()
+  const count = $('count').value, car = $('car').value.trim(), say = $('say-more')
+  if (!count && !car) { say.textContent = 'Answer either one, or skip both. You are already on the list.'; return }
+  $('send-more').disabled = true; say.textContent = ''
+  try { await post({ id, count, car }); $('more').innerHTML = '<p>Thanks, that helps.</p>' } catch { say.textContent = 'Your answers did not go through. You are still on the list.'; $('send-more').disabled = false }
 }
 function frame(now) {
   requestAnimationFrame(frame)

@@ -8,14 +8,14 @@ var FONTS = [
   { id: "Racing Sans One", name: "Racing", weight: 400, digit: 0.68, dot: 0.29, minus: 0.44, height: 0.64, capital: 0.63 },
   { id: "DSEG7", name: "Segment", weight: 700, digit: 0.82, dot: 0.14, minus: 0.82, height: 1, capital: 0.48, words: "Barlow Condensed" }
 ];
-var getFont = (id) => FONTS.find((f) => f.id === id);
-var wordsFont = (id) => getFont(id).words ?? id;
-var fontSpec = (id, size) => `${getFont(id).weight} ${size}px "${id}"`;
-var charWidth = (ch, size, id) => {
-  const f = getFont(id);
+var getFont = (id2) => FONTS.find((f) => f.id === id2);
+var wordsFont = (id2) => getFont(id2).words ?? id2;
+var fontSpec = (id2, size) => `${getFont(id2).weight} ${size}px "${id2}"`;
+var charWidth = (ch, size, id2) => {
+  const f = getFont(id2);
   return Math.round(size * (ch === "." ? f.dot : ch === "-" ? f.minus : f.digit));
 };
-var textWidth = (text, size, id) => [...text].reduce((w, ch) => w + charWidth(ch, size, id), 0);
+var textWidth = (text, size, id2) => [...text].reduce((w, ch) => w + charWidth(ch, size, id2), 0);
 
 // ../../app/src/gauge/gallery-umbrella.ts
 var C = 240;
@@ -766,7 +766,7 @@ var tank = {
   ]
 };
 var ANIMATIONS = [thaw, tank, ...UMBRELLAS];
-var getAnimation = (id) => ANIMATIONS.find((a) => a.id === id);
+var getAnimation = (id2) => ANIMATIONS.find((a) => a.id === id2);
 
 // ../../app/src/gauge/color.ts
 function toScreenColors(px) {
@@ -1010,11 +1010,11 @@ var SHAPES = [
 var NEEDLES = [{ id: "plain", name: "Plain" }, ...SHAPES];
 var SHAPED = 0.7;
 var drawn = /* @__PURE__ */ new Map();
-function needleArt(id, length) {
-  const key = `${id} ${length}`;
+function needleArt(id2, length) {
+  const key = `${id2} ${length}`;
   const old = drawn.get(key);
   if (old) return old;
-  const s = SHAPES.find((n) => n.id === id);
+  const s = SHAPES.find((n) => n.id === id2);
   const k = length / LENGTH;
   const [side2, up, down] = s.box.map((v) => Math.ceil(v * k) + 1);
   const art = {
@@ -1034,8 +1034,8 @@ function needleArt(id, length) {
   drawn.set(key, out);
   return out;
 }
-function paintNeedle(id, art, [day, night]) {
-  const { colors } = SHAPES.find((n) => n.id === id);
+function paintNeedle(id2, art, [day, night]) {
+  const { colors } = SHAPES.find((n) => n.id === id2);
   const main = colors[0][0];
   return { ...art, base: art.base ?? art, colors: colors.map(([c, follows], i) => {
     const dim = shadeOf(c, "#FFFFFF", "#A09080");
@@ -1569,8 +1569,8 @@ var SOURCES = [
     units: [{ id: "percent", label: "%", scale: 1, offset: 0, decimals: 0, min: 0, max: 100, step: 20 }]
   }
 ];
-var getSource = (id) => SOURCES.find((s) => s.id === id);
-var isCustom = (id) => id.startsWith("x_");
+var getSource = (id2) => SOURCES.find((s) => s.id === id2);
+var isCustom = (id2) => id2.startsWith("x_");
 var CUSTOM_UNIT = "own";
 var sourceOf = ({ source, custom: c }) => !isCustom(source) ? getSource(source) : {
   id: source,
@@ -1586,7 +1586,7 @@ function niceStep(min, max2) {
   const unit = 10 ** Math.floor(Math.log10(rough));
   return Number(([1, 2, 5, 10].find((k) => k * unit >= rough * 0.999) * unit).toPrecision(6));
 }
-var getUnit = (source, id) => source.units.find((u) => u.id === id) ?? source.units[0];
+var getUnit = (source, id2) => source.units.find((u) => u.id === id2) ?? source.units[0];
 var roundTo = (v, decimals) => Number(v.toFixed(decimals));
 var convert = (v, from, to) => roundTo((v - from.offset) / from.scale * to.scale + to.offset, to.decimals);
 
@@ -1689,19 +1689,19 @@ function ownNeedle(p, length) {
 }
 
 // ../../app/src/gauge/tints.ts
-function tintOf(made, tints, id) {
-  const { day, night } = made.tints[id];
-  const mine = Object.hasOwn(tints, id) ? tints[id] : {};
+function tintOf(made, tints, id2) {
+  const { day, night } = made.tints[id2];
+  const mine = Object.hasOwn(tints, id2) ? tints[id2] : {};
   const now = mine.day ?? day;
   return [now, mine.night ?? shadeOf(night, day, now)];
 }
 function resolve(made, tints, [day, night, tint]) {
   if (!tint) return [day, night];
-  const shade = (id) => {
-    const was = made.tints[id], now = tintOf(made, tints, id);
+  const shade = (id2) => {
+    const was = made.tints[id2], now = tintOf(made, tints, id2);
     return [shadeOf(day, was.day, now[0]), shadeOf(night, was.night, now[1])];
   };
-  const same = (id) => !Object.hasOwn(tints, id) || !(tints[id].day || tints[id].night);
+  const same = (id2) => !Object.hasOwn(tints, id2) || !(tints[id2].day || tints[id2].night);
   if (typeof tint === "string") return same(tint) ? [day, night] : shade(tint);
   if ("on" in tint) {
     const back = tintOf(made, tints, tint.on);
@@ -1754,11 +1754,11 @@ var PRESETS = [
     night: { face: "#000410", marks: "#6888C0", live: "#C8A020", number: "#90A8D8", warn: "#FF5040" }
   } }
 ];
-function defaultReading(id, custom) {
-  const s = sourceOf({ source: id, custom });
+function defaultReading(id2, custom) {
+  const s = sourceOf({ source: id2, custom });
   const u = s.units[0];
   return {
-    source: id,
+    source: id2,
     ...custom ? { custom } : {},
     unit: u.id,
     label: s.label,
@@ -1782,7 +1782,7 @@ function defaultScene() {
     kind: "single",
     style: "combo",
     single: defaultReading("boost"),
-    quad: ["speed", "rpm", "boost", "oil_pressure"].map((id) => defaultReading(id)),
+    quad: ["speed", "rpm", "boost", "oil_pressure"].map((id2) => defaultReading(id2)),
     quadStyles: ["digital", "digital", "digital", "digital"],
     custom: null,
     animated: null,
@@ -1797,25 +1797,25 @@ function defaultScene() {
 var stageGap = (a) => Number((getAnimation(a.id).gap * Math.abs(getUnit(sourceOf(a.reading), a.reading.unit).scale)).toFixed(3));
 function stillValue(s) {
   if (s.kind !== "animated" || !s.animated) return null;
-  const { reading: reading3, id } = s.animated;
+  const { reading: reading3, id: id2 } = s.animated;
   const u = getUnit(sourceOf(reading3), reading3.unit);
-  return getAnimation(id).still * u.scale + u.offset;
+  return getAnimation(id2).still * u.scale + u.offset;
 }
-function inRange(id, r) {
-  const made = getAnimation(id);
+function inRange(id2, r) {
+  const made = getAnimation(id2);
   const u = getUnit(sourceOf(r), r.unit);
   const [min, max2] = made.range.map((v) => roundTo(v * u.scale + u.offset, 0));
   return { ...r, min, max: max2 };
 }
-function animatedScene(id) {
-  const made = getAnimation(id);
-  const reading3 = inRange(id, { ...defaultReading(made.source), font: made.font });
+function animatedScene(id2) {
+  const made = getAnimation(id2);
+  const reading3 = inRange(id2, { ...defaultReading(made.source), font: made.font });
   const u = getUnit(getSource(made.source), reading3.unit);
   return {
     ...defaultScene(),
     kind: "animated",
     colors: structuredClone(made.colors),
-    animated: { id, reading: reading3, tints: {}, starts: made.stages.slice(1).map((x) => roundTo(x.from * u.scale + u.offset, 1)) }
+    animated: { id: id2, reading: reading3, tints: {}, starts: made.stages.slice(1).map((x) => roundTo(x.from * u.scale + u.offset, 1)) }
   };
 }
 
@@ -1868,11 +1868,11 @@ function needleShape(length) {
 var NEEDLE_LOOKS = 3;
 var needleOf = (s, length) => !s.needle || s.needle === "plain" ? { needle: length } : { needle: Math.round(length * SHAPED), shape: s.needle };
 function shapedNeedle(it, s, { colors: { day, night }, needlePicture }) {
-  const id = it.shape;
+  const id2 = it.shape;
   const turns = { reading: it.reading, center: [it.x, it.y], min: s.min, max: s.max, start: it.start, sweep: it.sweep };
-  if (id === "own") return { type: "pointer", ...turns, ...ownNeedle(needlePicture, it.needle), looks: [] };
-  const { art, pivot } = needleArt(id, it.needle);
-  const paint = (c) => paintNeedle(id, art, [c.day, c.night]);
+  if (id2 === "own") return { type: "pointer", ...turns, ...ownNeedle(needlePicture, it.needle), looks: [] };
+  const { art, pivot } = needleArt(id2, it.needle);
+  const paint = (c) => paintNeedle(id2, art, [c.day, c.night]);
   const warn = { day: day.warn, night: night.warn };
   const past = (v) => v + Math.max(1, Math.abs(v)) * 1e-6;
   const looks2 = [
@@ -2030,8 +2030,8 @@ function animatedLayout({ animated, colors }) {
     gap,
     unit: unit.id,
     picture: (key, make) => {
-      const id = `${made.id} ${unit.id} ${key}`;
-      return pictures.get(id) ?? pictures.set(id, make()).get(id);
+      const id2 = `${made.id} ${unit.id} ${key}`;
+      return pictures.get(id2) ?? pictures.set(id2, make()).get(id2);
     },
     start: (i) => i ? animated.starts[i - 1] : s.min,
     value: (base2) => base2 * unit.scale + unit.offset
@@ -2193,8 +2193,8 @@ function singleItems({ single: s, style }) {
     if (s.bar !== "none") {
       items.push({ ...base, type: "bar", reading: 0, x: C2, y: C2, r: 230, thick: 30, start: START, sweep: SWEEP, look: s.bar, marks: true });
       const endSize = Math.min(26, Math.round(17.7 / digit));
-      for (const [id, side2] of [["min", -1], ["max", 1]])
-        items.push(words4(id, C2 + side2 * (118 - textWidth(String(s[id]), endSize, font) / 2), 386, endSize));
+      for (const [id2, side2] of [["min", -1], ["max", 1]])
+        items.push(words4(id2, C2 + side2 * (118 - textWidth(String(s[id2]), endSize, font) / 2), 386, endSize));
     }
     items.push(words4("name", C2, 126, nameSize(40, 190)));
     if (!unit.divideLabels) items.push(words4("unit", C2, 340, 34));
@@ -2249,9 +2249,9 @@ var tag = (r) => r.source === "speed" ? { show: "unit", text: unitOf(r).label } 
 // ../../app/src/gauge/picks.ts
 function fill(own2, picks) {
   const out = own2.map((_, i) => picks[i] ?? null);
-  const free = (id) => !out.some((s) => s?.source === id);
-  own2.forEach((id, i) => {
-    if (!out[i] && free(id)) out[i] = { source: id };
+  const free = (id2) => !out.some((s) => s?.source === id2);
+  own2.forEach((id2, i) => {
+    if (!out[i] && free(id2)) out[i] = { source: id2 };
   });
   return out.map((s, i) => s ?? (out[i] = { source: [...own2, ...SOURCES.map((x) => x.id)].find(free) }));
 }
@@ -2260,8 +2260,8 @@ function fill(own2, picks) {
 var palette2 = (face3, marks, live, number2, warn) => ({ face: face3, marks, live, number: number2, warn });
 var own = (day, night) => ({ day, night });
 var ONE = [["Reading", "boost"]];
-var face = (id, name, colors, places, look, items) => ({
-  id,
+var face = (id2, name, colors, places, look, items) => ({
+  id: id2,
   name,
   colors: "own",
   places,
@@ -2535,26 +2535,26 @@ var MORE = [
 ];
 
 // ../../app/src/gauge/gallery.ts
-var ownOf = (f) => f.places.map(([, id]) => id);
-var colorSet = (id) => structuredClone(PRESETS.find((p) => p.id === id).colors);
+var ownOf = (f) => f.places.map(([, id2]) => id2);
+var colorSet = (id2) => structuredClone(PRESETS.find((p) => p.id === id2).colors);
 var ONE2 = [["Reading", "boost"]];
-var single = (id, name, style, colors, font = "Barlow Condensed", bar3 = "solid") => ({
-  id,
+var single = (id2, name, style, colors, font = "Barlow Condensed", bar3 = "solid") => ({
+  id: id2,
   name,
   colors,
   places: ONE2,
   build: ([s]) => ({ ...defaultScene(), style, colors: colorSet(colors), single: reading(s, { font, bar: bar3 }) })
 });
-var four = (id, name, colors, styles, font = "Barlow Condensed", bar3 = "solid") => ({
-  id,
+var four = (id2, name, colors, styles, font = "Barlow Condensed", bar3 = "solid") => ({
+  id: id2,
   name,
   colors,
   places: [["Top left", "speed"], ["Top right", "rpm"], ["Bottom left", "boost"], ["Bottom right", "oil_pressure"]],
   build: (shows) => ({ ...defaultScene(), kind: "quad", colors: colorSet(colors), quadStyles: styles, quad: shows.map((s) => reading(s, { font, bar: bar3 })) })
 });
 var all = (style) => [style, style, style, style];
-var placed = (id, name, colors, font, places, items) => ({
-  id,
+var placed = (id2, name, colors, font, places, items) => ({
+  id: id2,
   name,
   colors,
   places,
@@ -2569,7 +2569,7 @@ var placed = (id, name, colors, font, places, items) => ({
   }
 });
 var EDGE = [["Edge", "rpm"], ["Middle", "speed"]];
-var tachArc = (id, name, colors, font, look, size) => placed(id, name, colors, font, EDGE, ([rim, mid]) => [
+var tachArc = (id2, name, colors, font, look, size) => placed(id2, name, colors, font, EDGE, ([rim, mid]) => [
   { type: "bar", reading: 0, x: C2, y: C2, r: 232, thick: 34, start: 135, sweep: 270, look, marks: true },
   { type: "number", reading: 1, x: C2, y: 226, size: fitNumber2(mid, font, size, 340), font },
   { type: "words", reading: 1, x: C2, y: 330, size: fitWords(tag(mid).text, font, 36, 270), show: tag(mid).show, text: "", font },
@@ -2578,8 +2578,8 @@ var tachArc = (id, name, colors, font, look, size) => placed(id, name, colors, f
   // Speed comes without limits, and anything else needs its own warning word.
   ...mid.source === "speed" ? [] : [{ type: "alert", reading: 1, x: C2, y: 370, size: 28, lost: "", lostSize: 24, font }]
 ]);
-var tachDial = (id, name, colors, font) => ({
-  id,
+var tachDial = (id2, name, colors, font) => ({
+  id: id2,
   name,
   colors,
   places: EDGE,
@@ -2593,7 +2593,7 @@ var tachDial = (id, name, colors, font) => ({
     return { ...from, kind: "custom", colors: colorSet(colors), custom: { readings: [...readings, mid], items: next } };
   }
 });
-var pair = (id, name, colors, a, b, font, look, size) => placed(id, name, colors, font, [["Top", a], ["Bottom", b]], (all3) => [
+var pair = (id2, name, colors, a, b, font, look, size) => placed(id2, name, colors, font, [["Top", a], ["Bottom", b]], (all3) => [
   { type: "line", reading: 0, x: C2, y: C2, length: 360, angle: 0, width: 2 },
   ...all3.flatMap((r, i) => {
     const up = i ? 1 : -1;
@@ -3169,12 +3169,18 @@ var seen = new IntersectionObserver((list) => {
 }, { threshold: 0.15 });
 
 // waitlist.js
-var ENDPOINT = "";
-var $ = (id) => document.getElementById(id);
+var ENDPOINT = document.querySelector("meta[name=waitlist]")?.content ?? "";
+var post = async (data) => {
+  const res = await fetch(ENDPOINT, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
+  if (!res.ok) throw new Error(String(res.status));
+  return res.json();
+};
+var id;
+var $ = (id2) => document.getElementById(id2);
 await Promise.allSettled(FONTS.map((f) => document.fonts.load(fontSpec(f.id, 40), "0AZ")));
 var LOOK = { "digital-solid": ["#ff6e00", "#000"], "combo-cream": ["#8e1b12", "#fff"], "digital-segments": ["#ffd028", "#000"], "digital-fine": ["#30f090", "#000"], "character-stripe": ["#38b6ff", "#000"] };
-var faceOf = (id, source) => {
-  const [c, f] = id.split("-");
+var faceOf = (id2, source) => {
+  const [c, f] = id2.split("-");
   return build(GALLERY.find((x) => x.id === c).faces.find((x) => x.id === f), [source]);
 };
 var face2 = "digital-solid";
@@ -3221,12 +3227,8 @@ $("form").onsubmit = async (e) => {
   $("send").disabled = true;
   say2.textContent = "";
   try {
-    const res = await fetch(ENDPOINT, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email: email.value, website: e.target.elements.website.value, ...chose ? { face: face2, reading: reading2 } : {} })
-    });
-    if (!res.ok) throw new Error(String(res.status));
+    const { website, other } = e.target.elements;
+    ({ id } = await post({ email: email.value, website: website.value, other: other.checked, ...chose ? { face: face2, reading: reading2 } : {} }));
     $("form").hidden = true;
     $("done").hidden = false;
     $("done").focus();
@@ -3235,6 +3237,23 @@ $("form").onsubmit = async (e) => {
     say2.textContent = "That did not go through, so you are not on the list yet. Try again in a moment.";
   }
   $("send").disabled = false;
+};
+$("more").onsubmit = async (e) => {
+  e.preventDefault();
+  const count = $("count").value, car2 = $("car").value.trim(), say2 = $("say-more");
+  if (!count && !car2) {
+    say2.textContent = "Answer either one, or skip both. You are already on the list.";
+    return;
+  }
+  $("send-more").disabled = true;
+  say2.textContent = "";
+  try {
+    await post({ id, count, car: car2 });
+    $("more").innerHTML = "<p>Thanks, that helps.</p>";
+  } catch {
+    say2.textContent = "Your answers did not go through. You are still on the list.";
+    $("send-more").disabled = false;
+  }
 };
 function frame(now) {
   requestAnimationFrame(frame);

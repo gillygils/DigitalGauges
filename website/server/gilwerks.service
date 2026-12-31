@@ -1,0 +1,26 @@
+# Runs gilwerks.com as a system service. SETUP.md has the steps.
+[Unit]
+Description=Gilwerks website and waitlist
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=gilwerks
+Group=gilwerks
+WorkingDirectory=/opt/gilwerks/website/server
+Environment=NODE_ENV=production
+Environment=PORT=3000
+Environment=DATA_DIR=/var/lib/gilwerks
+EnvironmentFile=-/etc/gilwerks.env
+ExecStart=/usr/bin/node server.mjs
+Restart=always
+RestartSec=5
+StateDirectory=gilwerks
+StateDirectoryMode=0700
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target
