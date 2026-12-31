@@ -66,6 +66,7 @@ easier one. Order a solder paste stencil with each board.
 | Capacitor: 3.2 V out | 22 uF 25 V X5R, Murata GRM21BR61E226ME44L | 1 | 0805 | Chosen | 53,253, $0.09 |
 | Tells USB-C chargers to supply 5 V | 5.1k 0.5%, Susumu RR0816P-512-D (same as the RGB board) | 2 | 0603 | Chosen | 0, listed at $0.04 |
 | Clean start-up for the ESP32 | 10k ERA-3ARB103V and 1 uF 25 V X7R GRM188R71E105KA12D, on EN [4] | 1 each | 0603 | Values from Espressif, parts suggested | 741, $0.17 and 239,888, $0.03 |
+| Steady power at the ESP32's 3V3 pin [4] | 22 uF GRM21BR61E226ME44L and 100 nF GRM188R71H104KA93D | 1 each | 0805, 0603 | Values from Espressif | 53,253, $0.09 and 1,226,286, $0.01 |
 | Sets when the 5 V selector switches, about 4.3 V | 33k ERA-3AEB333V over 10k ERA-3ARB103V, 0.1%, 0.1 W | 1 each | 0603 | Chosen | 1,962, $0.09 and 741, $0.17 |
 
 ## Add-on board (car side)
