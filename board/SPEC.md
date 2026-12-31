@@ -63,7 +63,9 @@ The owner buys the parts and solders the boards on a hot plate. For the layout:
   main board before connecting the screen.
 
 **Source select:** USB-C and the add-on both supply 5 V, so the main board needs a power
-switch chip or diodes to stop one feeding the other. **[OPEN]** Part not chosen.
+switch chip to stop one feeding the other. Suggested: TPS2116, with the car supply first. Its
+divider (33k over 15k) keeps the car supply selected down to about 3.2 V, so a cranking dip does
+not switch the gauge off.
 
 ### USB-C (decided)
 
