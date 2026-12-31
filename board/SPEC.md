@@ -38,6 +38,20 @@ eight signals: 5 V, 3.2 V (for the ADCs), GND x2, CAN High, CAN Low, I2C SDA and
 - **Room on the back of the main board:** the link, ESP32, USB-C and perhaps the screen socket all
   share it. The ribbon, USB cable and antenna plug must fit within the board gap or at the edge.
 
+### Building it
+
+The owner buys the parts and solders the boards on a hot plate. For the layout:
+
+- Put all surface-mount parts on **one side** of each board, the side facing the other board, so
+  each board needs one pass. Order a solder paste stencil with each.
+- Through-hole parts, such as the car wiring connector, can go on the outer side and are soldered
+  by hand afterwards. The USB-C socket's metal tabs may need this too.
+- Facing parts must fit together in the 8 mm gap.
+- The BOOT and RESET buttons, USB-C and rescue pads end up between the boards. Put USB-C at the edge.
+  Make the buttons reachable from the edge too, or accept unclipping the boards to press them.
+- Test each board alone before clipping them together: check 5 V on the add-on and 3.2 V on the
+  main board before connecting the screen.
+
 **Source select:** USB-C and the add-on both supply 5 V, so the main board needs a power
 switch chip or diodes to stop one feeding the other. **[OPEN]** Part not chosen.
 
