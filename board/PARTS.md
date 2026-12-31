@@ -53,7 +53,7 @@ Mouser, so they are **not checked**.
 | Sets 3.2 V, bottom | 30k 0.1%, ERA-3AEB303V | 1 | 0603 | Chosen | 4,147, $0.11 |
 | Capacitors: backlight in, backlight out, 3.2 V in | 4.7 uF 50 V X7R, CC1206KKX7R9BB475 | 3 | 1206 | Suggested | 57,340, $0.14 |
 | Capacitor: 3.2 V out | 22 uF 25 V X7R, CS3225X7R226K250NRL | 1 | 1210 | Suggested | 95,992, $0.14 |
-| Tells USB-C chargers to supply 5 V | 5.1k 1%, same part as the RGB board. **Part number needed** | 2 | - | Chosen | Not checked |
+| Tells USB-C chargers to supply 5 V | 5.1k 0.5%, Susumu RR0816P-512-D (same as the RGB board) | 2 | 0603 | Chosen | **0** at JLCPCB, listed at $0.04. 0603WAF5101T5E is an in-stock match |
 | Clean start-up for the ESP32 | 10k and 1 uF on EN [4] | 1 each | Any small size | Chosen by Espressif | Not checked |
 | Sets when the 5 V selector switches, about 4.3 V | 33k 1% 0603WAF3302T5E over 10k 1% 0603WAF1002T5E, 0.1 W | 1 each | 0603 | Suggested | 1,616,444 and 46,784,239, under $0.01 |
 
