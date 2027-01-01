@@ -47,7 +47,7 @@ easier one. Order a solder paste stencil with each board.
 | Protects USB from static | USBLC6-2SC6 (ST) | 1 | SOT-23-6 | Suggested | 44,786, $0.17 |
 | Measures board temperature | TMP1075DGKR | 1 | VSSOP-8 | Suggested | 25,942, $0.38 |
 | Socket for the light sensor's cable, or a ring sensor later | JST SM04B-SRSS-TB(LF)(SN) | 1 | 4 pins, 1 mm, side entry | Chosen | 50,991, $0.23 |
-| Clips to the add-on board | Amphenol BergStak plug, 61083-044402LF | 1 | 40 pins, 0.8 mm, 21.8 x 6 mm | Type chosen, part suggested | 2,256, $1.44 |
+| Clips to the add-on board | Amphenol BergStak plug, 61083-044402LF | 1 | 40 pins, 0.8 mm, 21.8 x 6 mm | **On hold:** too big for a 50 mm board. A 12-pin, 1.27 mm header and socket is proposed | 2,256, $1.44 |
 | BOOT and RESET buttons | XKB TS-1187A-B-A-B (on the owner's schematic) | 2 | 5.1 x 5.1 mm | Chosen | 1,058,059, $0.02 |
 | Rescue pads: TX, RX, GPIO 0, EN, 3.2 V, GND | Bare copper, nothing to buy | 6 | - | Chosen | - |
 
@@ -84,8 +84,9 @@ easier one. Order a solder paste stencil with each board.
 | Protected 5 V for sensors | TPS7B4250QDBVRQ1 | 1 | SOT-23-5 | Chosen | **3**, $1.28 |
 | Reads the sensors, 4 inputs each | ADS1115IDGSR | 3 | VSSOP-10 | Chosen | 27,355, $1.18 |
 | Protects the CAN wires from spikes | ESDCAN24-2BLY (ST) | 1 | SOT-23 | Suggested, vehicle unknown | 14,688, $0.18 |
-| Clips to the main board | Amphenol BergStak socket, 61082-041402LF | 1 | 40 pins, 0.8 mm, 21.8 x 6 mm | Type chosen, part suggested | 921, $1.26 |
-| Main car connector: 12 V, ground, CAN High, CAN Low | Molex Micro-Fit 3.0, 43650-0400 | 1 | 4 pins, 3 mm, side entry, through-hole | Chosen | 4,545, $0.56 |
+| Clips to the main board | Amphenol BergStak socket, 61082-041402LF | 1 | 40 pins, 0.8 mm, 21.8 x 6 mm | **On hold:** too big for a 50 mm board. A 12-pin, 1.27 mm header and socket is proposed | 921, $1.26 |
+| Main car connector: 12 V, ground, CAN High, CAN Low, K-line, spare | Molex Micro-Fit 3.0, 43650-0600 | 1 | 6 pins, 3 mm, 21.65 mm wide, side entry, through-hole | Chosen type, 6 pins needed for K-line | 237, $1.00 |
+| Talks to older cars over K-line | TLIN1027DRQ1 (TI) | 1 | SO-8 | Chosen | 162, $1.20 |
 | Sensor connectors: 5 V, ground, signal | JST PA, S03B-PASK-2(LF)(SN) | One per sensor | 3 pins, 2 mm, side entry, through-hole | Suggested, count **open** | 11,063, $0.17 |
 | Extra clamps on sensor inputs | BAV199 is a candidate | - | SOT-23 | **Open:** see SPEC.md | 67,560 (Nexperia), $0.03 |
 
@@ -105,6 +106,11 @@ easier one. Order a solder paste stencil with each board.
 | Sensor dividers, 15k | 0.1%, ERA-3AEB153V | 9 | 0603 | Chosen (part suggested) | 13,578, $0.07 |
 | Battery divider, 47k | 0.1%, ERA-3AEB473V | 1 | 0603 | Chosen (part suggested) | 3,902, $0.10 |
 | Smooths each sensor input | 100 nF 100 V X7R, Murata GRM188R72A104KA35D | 12 | 0603 | Chosen (part suggested) | 193,944, $0.03 |
+| K-line pull-ups on the chip's RXD and TXD | 4.7k 0.1%, ERA-3AEB472V | 2 | 0603 | Chosen value | 4,463, $0.09 |
+| K-line pull-up to protected 12 V | 510 ohm 0.66 W, ERJ-P08F5100V | 1 | 1206 | Suggested. It can reach about 0.4 W | 0 |
+| Stops the gauge loading the K-line when off | 100 V diode, 1N4148W-7-F, in series with the 510 ohm | 1 | SOD-123 | Suggested | 84,628, $0.03 |
+| Steady power at the K-line chip | 100 nF 100 V, GRM188R72A104KA35D | 1 | 0603 | Suggested | 193,944, $0.03 |
+| Spike protection for the K-line chip and wire | - | - | - | **Open:** must stay below the chip's 45 V limit | - |
 
 Divider quantities cover four 0-5 V inputs, the sensor supply check, the battery and four spares.
 The two temperature inputs need resistors matched to their sensors, so those are open.
@@ -130,7 +136,7 @@ is made on the same PCB as the other two and cut off.
 | Fuse holder, in-line, for a MINI blade fuse | - | 1 | Open | Not checked |
 | Spacers and screws to hold the boards together | 8 mm tall spacers | 3 or 4 | Suggested, screw size open | Not checked |
 | Cable from the main board to the light sensor | 4-wire JST SH, 1 mm, plug on both ends, pin 1 to pin 1 (sold as Qwiic or STEMMA QT) | 1 | Suggested, length depends on the case | Not checked |
-| Plug for the main car connector | Molex 43645-0400, with 4 crimp pins from the 43030 series sized for the wire | 1 | Chosen, crimp pin open | 14,593, $0.17 for the plug |
+| Plug for the main car connector | Molex 43645-0600, with 5 crimp pins, 43030-0007 for 20 to 24 AWG wire | 1 | Chosen type | 1,912, $0.19 for the plug |
 | OBD2 cable, for data only | 16-pin male plug to loose wires. Uses pins 4, 5, 6 and 14 | 1 | Open: length and plug shape depend on the car | Not checked |
 | AFR | Existing gauge | - | Already owned | - |
 | Boost sensor | On order, details unknown | 1 | **Open. Do not connect it to 12 V** | - |
@@ -278,8 +284,8 @@ while cranking could switch the gauge off with no USB connected. With 15k it hol
 | 11 IO18 | B4_LCD | 33 IO40 | CAN_RX |
 | 12 IO8 | B5_LCD | 34 IO41 | CAN_TX |
 | 13 IO19 | USB_DN | 35 IO42 | R5_LCD |
-| 14 IO20 | USB_DP | 36 RXD0 | RX test pad |
-| 15 IO3 | G0_LCD | 37 TXD0 | TX test pad |
+| 14 IO20 | USB_DP | 36 RXD0 | K_TX, and the RX test pad |
+| 15 IO3 | G0_LCD | 37 TXD0 | 1k (RK73H1JTTD1001F) to K_RX, and the TX test pad on the ESP32 side |
 | 16 IO46 | G1_LCD | 38 IO2 | R4_LCD |
 | 17 IO9 | G2_LCD | 39 IO1 | R3_LCD |
 | 18 IO10 | G3_LCD | | |
@@ -366,12 +372,30 @@ real ribbon.
 | 2 | A_GND |
 | 3 | A_CANH, with the spike protection D2 right beside the connector |
 | 4 | A_CANL, same |
+| 5 | A_KLINE, OBD2 pin 7 |
+| 6 | Spare, no connect |
+
+### K-line chip (add-on board)
+
+Pins checked against TI's datasheet [16].
+
+| TLIN1027 pin | Net |
+| --- | --- |
+| 1 RXD | A_K_RX, with 4.7k to A_3V2 |
+| 2 EN | A_3V2 |
+| 4 TXD | A_K_TX, with 4.7k to A_3V2. Needed, or the chip holds the car's K-line low |
+| 5 GND | A_GND |
+| 6 LIN | A_KLINE. Also the bar end of the diode, whose other end goes through 510 ohm to VSUP |
+| 7 VSUP | Protected 12 V, below 45 V, with 100 nF to A_GND. **Protection open** |
+| 3, 8 | No connect |
 
 It is a different type from every other connector, so nobody can plug 12 V into a sensor or I2C socket
 by mistake. Listings put it about 5.6 mm tall, so keep tall main board parts away from it. Check
 Molex's drawing before layout.
 
-### Mezzanine connector (FPC2)
+### Mezzanine connector (FPC2): on hold, do not draw
+
+The owner wants a smaller connector, and K_TX and K_RX must be added. This table will be replaced.
 
 A suggested order. Amphenol's drawings show pin 1 meeting pin 1 [13], but confirm it on the real pair.
 
@@ -412,6 +436,7 @@ These wait for the schematic: the small capacitors beside the add-on board's ADC
 13. [Amphenol 61082 socket drawing](https://www.lcsc.com/product-detail/C464607.html), mated height table (LCSC copy)
 14. [Amphenol BergStak 0.8 mm](https://www.lcsc.com/product-detail/C254694.html) (LCSC copy)
 15. [TI TMAG5273](https://www.ti.com/lit/ds/symlink/tmag5273.pdf)
+16. [TI TLIN1027-Q1](https://www.ti.com/lit/ds/symlink/tlin1027-q1.pdf)
 
 The Alps encoder's hole size and clicks come from a search summary of Alps' site and shop listings.
 Ratings for the Molex 54104, USB-C socket, coils and antenna come from shop listings.
