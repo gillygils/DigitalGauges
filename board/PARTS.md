@@ -115,7 +115,7 @@ is made on the same PCB as the other two and cut off.
 
 | What it does | Part number | Qty | Package | Status | Stock, price |
 | --- | --- | --- | --- | --- | --- |
-| Measures light | VEML7700-TT looks up from the board, VEML7700-TR looks sideways [10] | 1 | 6.8 x 2.35 x 3 mm | Version **open**, depends on how the board is mounted | 2,391, $1.20 or 1,787, $1.08 |
+| Measures light from straight above the board | VEML7700-TT, the top view version [10] | 1 | 6.8 mm long, top view footprint | Chosen: the board sits flat, facing the cabin | 2,391, $1.20 |
 | Steady power | 100 nF GRM188R72A104KA35D | 1 | 0603 | Chosen | 193,944, $0.03 |
 | Cable socket | JST SM04B-SRSS-TB(LF)(SN) | 1 | 4 pins, 1 mm, side entry | Chosen | 50,991, $0.23 |
 
