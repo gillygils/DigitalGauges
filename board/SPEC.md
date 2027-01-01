@@ -114,6 +114,9 @@ says alternator clamps typically hold it to 30 to 40 V, but 79 to 101 V without 
 so its energy rating needs checking. **[OPEN]** An older car, or one with a replacement
 alternator, may need a cutoff circuit.
 
+**[OPEN] Other people's cars:** if the gauge goes into cars we have not checked, assume some have no clamp
+in the alternator. The input protection should then handle the unclamped case too.
+
 ### Regulators
 
 | Rail | Part | Key facts | Estimated load |
@@ -209,23 +212,36 @@ the backlight [10].
   data at the port. **[OPEN]** Depends on the vehicle.
 - Standard OBD2 data must be requested, so the gauge has to transmit, not just listen.
 
-### K-line for older VWs (wanted, details proposed)
+### K-line for older cars (decided)
 
-The owner wants fuel level from their VW (section 8). Many older VWs put diagnostics
-on **K-line, OBD2 pin 7**, a single 12 V wire. The CAN chip cannot read it.
+The boards include K-line, because the owner wants fuel level from their VW (section 8) and expects
+other people with older cars to use the gauge. K-line is a single 12 V wire on **OBD2 pin 7**, and the
+CAN chip cannot read it. Before 2008 it was common on European, Asian and Chrysler cars. Most GM and Ford
+cars of that time used J1850 instead, which this design does **not** read.
 
-- **Chip:** L9637D (ST, order E-L9637D013TR) on the add-on board. Logic supply 3 to 7 V, so 3.2 V suits it.
-  Its TX needs at least 2.5 V to read high, so 3.2 V works with a small margin. Car side 4.5 to 36 V, 40 V
-  for short spikes [16]. Our clamp allows about 53 V, so its supply needs its own extra protection.
-  **[OPEN]** Design that, and the K-line pin's spike protection.
-- **Pull-up:** 510 ohm, 0.5 W or larger, from K-line to the chip's protected 12 V. ST shows this without a
-  diode. A series diode is our addition, so the gauge does not load the wire when off. **[OPEN]** Test it.
-- **ESP32 pins (the Firmware chat agrees):** GPIO 44 to the chip's TX, with a pull-up to 3.2 V so it
-  rests high. GPIO 43 from its RX through 1k. GPIO 43 prints messages at startup, so it must not be
+- **Chip:** TLIN1027DRQ1 (TI), on the add-on board. TI lists K-line support, and it has no timeout that
+  would cut off K-line's slow start-up signal [16]. 4 to 36 V supply, 45 V absolute maximum, up to 20 kbit/s
+  sending. It replaces the L9637D, whose original order codes are obsolete. **The pins are different.**
+
+  | Pin | Connect to |
+  | --- | --- |
+  | 1 RXD | 4.7k pull-up to 3.2 V, then K_RX |
+  | 2 EN | 3.2 V |
+  | 4 TXD | K_TX, with a 4.7k pull-up to 3.2 V. **Needed:** without it the chip pulls the car's K-line low |
+  | 5 GND | Ground |
+  | 6 LIN | The K-line wire |
+  | 7 VSUP | Protected 12 V |
+  | 3, 8 | Nothing |
+
+- **Protection:** our clamp allows about 53 V, above this chip's 45 V, so its supply needs extra
+  protection. **[OPEN]** Design that, and the K-line wire's spike protection.
+- **Pull-up:** 510 ohm, 0.5 W or larger, from K-line to the chip's protected 12 V, through a diode so the
+  gauge does not load the wire when off. **[OPEN]** Test it on a real K-line.
+- **ESP32 pins (the Firmware chat agrees):** GPIO 44 to the chip's TXD, which
+  rests high. GPIO 43 from its RXD through 1k. GPIO 43 prints messages at startup, so it must not be
   the pin that drives the car.
 - **Rescue pads** share these pins. The chip is on the add-on board, so unclip that board before using them.
-- **Link between boards (proposed):** two extra pins, K_TX and K_RX.
-- **Leave the chip's place on the board but do not fit it** until the CAN test below is done.
+- **Link between boards:** two extra pins, K_TX and K_RX.
 - **Safety rules:** off until the owner turns it on. Only read values, never log in, code, adapt or clear
   anything, because this car's cluster is also part of its immobilizer. Never use it with a scan tool connected.
 - **Firmware:** needs VW's own protocols (KWP1281, KWP2000). Readings are slow, which is fine for fuel
@@ -238,8 +254,8 @@ on **K-line, OBD2 pin 7**, a single 12 V wire. The CAN chip cannot read it.
 
 ### Car connectors on the add-on board
 
-**Main plug:** Molex Micro-Fit 3.0. The owner chose the 4-pin 43650-0400. K-line needs a fifth wire, so a
-**6-pin** version is proposed: pins 1 to 4 as below, 5 for K-line (OBD2 pin 7), 6 spare. Nothing else on the gauge uses this type, so
+**Main plug:** Molex Micro-Fit 3.0. The owner chose the 4-pin 43650-0400. K-line needs a fifth wire, so
+use the **6-pin** version: pins 1 to 4 as below, 5 for K-line (OBD2 pin 7), 6 spare. Nothing else on the gauge uses this type, so
 12 V cannot be plugged into a sensor or I2C socket by mistake.
 
 | Pin | Wire |
@@ -386,6 +402,6 @@ currents are calculated from them.
 13. [40 CFR 86.1806-05](https://www.govinfo.gov/content/pkg/CFR-2012-title40-vol20/pdf/CFR-2012-title40-vol20-sec86-1806-05.pdf) and [California OBD II rule](https://arb.ca.gov/msprog/obdprog/1968.2_feb072006.pdf), section (g)(3.4)
 14. [ESP32-S3 chip](https://documentation.espressif.com/esp32-s3_datasheet_en.pdf)
 15. [TI ADS1115](https://www.ti.com/lit/ds/symlink/ads1115.pdf)
-16. ST L9637D datasheet, Doc 1765 Rev 8 (read by the Parts List chat)
+16. [TI TLIN1027-Q1](https://www.ti.com/lit/ds/symlink/tlin1027-q1.pdf)
 
 OBD2 pins 4, 5 and 16 come from general pinout references, not the paid SAE J1962 standard.
