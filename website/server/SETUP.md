@@ -82,10 +82,32 @@ runuser -u gilwerks -- env DATA_DIR=/var/lib/gilwerks node /opt/gilwerks/website
 
 The list is one file, `/var/lib/gilwerks/signups.jsonl`. Include this container in your Proxmox backups.
 
+## Emails
+
+Two emails are built in: a confirmation for each new sign-up, and one summary a day for you. They are off until a mail account is set.
+
+1. Install the mail part: `cd /opt/gilwerks/website/server && npm ci --omit=dev`
+2. Make an app password for your Google Workspace account at https://myaccount.google.com/apppasswords. 2-Step Verification has to be on.
+3. Open the settings with `nano /etc/gilwerks.env` and fill these in. Write the app password without spaces:
+
+```
+CONTACT_EMAIL=the address emails come from
+SMTP_HOST=smtp.gmail.com
+SMTP_PORT=587
+SMTP_USER=the account you sign in to Google with
+SMTP_PASS=the app password
+SIGNATURE="Your name, Gils Customs"
+```
+
+4. `chmod 600 /etc/gilwerks.env && systemctl restart gilwerks`, then `journalctl -u gilwerks -n 5 --no-pager` should say `[mail] ready`.
+
+The address in CONTACT_EMAIL has to be under "Send mail as" in that Gmail account, or Google replaces it. `SUMMARY_TO` sends the summary somewhere else.
+The summary goes out after 8 in the morning by the container's clock: `timedatectl set-timezone America/New_York`, for example.
+
 ## Updating the site
 
 ```bash
-cd /opt/gilwerks && git pull && systemctl restart gilwerks
+cd /opt/gilwerks && git pull && cd website/server && npm ci --omit=dev && systemctl restart gilwerks
 ```
 
 If something is wrong, this shows the last messages:
