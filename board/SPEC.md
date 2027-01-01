@@ -244,13 +244,13 @@ cars of that time used J1850 instead, which this design does **not** read.
 - **Link between boards:** two extra pins, K_TX and K_RX.
 - **Safety rules:** off until the owner turns it on. Only read values, never log in, code, adapt or clear
   anything, because this car's cluster is also part of its immobilizer. Never use it with a scan tool connected.
-- **Firmware:** needs VW's own protocols (KWP1281, KWP2000). Readings are slow, which is fine for fuel
+- **Firmware:** needs standard OBD2 over K-line (ISO 9141-2, KWP2000) and VW's own KWP1281 for the cluster. Readings are slow, which is fine for fuel
   level but not for boost or RPM.
-- **Try first: the car's internal CAN.** A 2002 GTI predates the 2008 CAN rule [13], so its OBD2 pins 6
-  and 14 probably carry nothing. **[OPEN]** Check whether those pins are fitted. The car's own CAN wires,
-  between the engine computer and cluster, would then need a careful tap, listening only, with the branch
-  kept as short as possible. Fuel level may be in message 0x320, byte 2, according to community notes for
-  another VW platform. **[OPEN]** Prove it on the car.
+- **Test cars:** the owner reports that the 2002 GTI and a 2004 Camry both use K-line at the OBD2 plug,
+  with no CAN there. So K-line is the first connection to get working. CAN stays for 2008 and newer cars.
+- **Optional for the GTI: its internal CAN.** It may carry faster readings between the engine computer
+  and cluster, and perhaps fuel level in message 0x320, byte 2, according to community notes for another
+  VW platform. It would need a careful, short, listen-only tap. **[OPEN]** Not proven on this car.
 
 ### Car connectors on the add-on board
 

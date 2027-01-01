@@ -174,6 +174,29 @@ Not tried yet. The wideband gauge's 0-5 V output goes through two resistors, the
 
 CAN is not needed for this test.
 
+## 8. K-line test circuit
+
+Not tried yet, and the gauge program cannot read K-line yet. Chip: TLIN1027DRQ1 on a SOIC-8 to DIP
+adapter. Do not use TJA1020 or TJA1021 "LIN" boards: they cut off K-line's slow start-up signal.
+
+| From | To |
+| --- | --- |
+| OBD2 pin 16 (always 12 V) | 1 A fuse, then the plain end of a 1N4148 diode |
+| Diode's striped end | Chip pin 7 (VSUP), 100 nF to GND, and one end of the 510 ohm, 0.5 W resistor |
+| Other end of the 510 ohm | Chip pin 6 (LIN) and OBD2 pin 7 (K-line) |
+| OBD2 pin 4 or 5 | Dev board GND and chip pin 5 |
+| Chip pin 2 (EN) | 3V3 |
+| Chip pin 4 (TXD) | GPIO 41, with 4.7k to 3V3 |
+| Chip pin 1 (RXD) | 4.7k to 3V3, and through 1k to GPIO 40 |
+| Chip pins 3, 8 | nothing |
+
+- This borrows the CAN pins, so unplug the CAN board. On this dev board GPIO 43 and 44, which the custom
+  board uses for K-line, are taken by the USB-to-serial chip. The firmware must allow for both.
+- **Before connecting the ESP32 or OBD2 pin 7,** power the circuit and check that 12 V reaches only chip
+  pin 7, chip pin 6, the 510 ohm resistor and the diode. Chip pins 1, 2 and 4 must never be above 3.3 V.
+- There is no spike protection here. Test with the ignition on and the engine off.
+- No scan tool may be connected at the same time.
+
 ## Sources
 
 
