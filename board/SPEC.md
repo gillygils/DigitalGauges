@@ -46,15 +46,15 @@ The owner buys the parts and solders the boards on a hot plate. For the layout:
   each board needs one pass. Order a solder paste stencil with each.
 - Through-hole parts, such as the car wiring connector, can go on the outer side and are soldered
   by hand afterwards. The USB-C socket's metal tabs may need this too.
-- **One PCB, two boards:** both are drawn on one sheet and made as one PCB joined by a small bridge
-  that is cut off. Use separate net names for the add-on (A_GND, A_5V, A_3V2, A_SDA and so on), and
-  run no copper across the bridge.
+- **One PCB, three boards:** the main, add-on and light sensor boards are drawn on one sheet and made
+  as one PCB, joined by small bridges that are cut off. Use separate net names for the add-on (A_GND, A_5V, A_3V2, A_SDA and so on), and
+  run no copper across the bridges.
 - With both boards' parts on the same face of that PCB, one hot plate pass does everything. One
   board is then **flipped over** onto the other, which mirrors it. Check that connector pins, screw
   holes and outline still line up, using a 1:1 paper print cut out and folded face to face.
 - Use small break-off tabs (rows of tiny holes) for curved edges. Keep ceramic capacitors and
   connectors at least 5 mm from them, since bending can crack capacitors.
-- **[OPEN]** Ask the PCB maker for the price first. Some charge extra for two designs on one PCB.
+- **[OPEN]** Ask the PCB maker for the price first. Some charge extra for several designs on one PCB.
 - Fit the two I2C pull-up resistors once, on the main board.
 - Facing parts must fit together in the 8 mm gap.
 - The BOOT and RESET buttons, USB-C and rescue pads end up between the boards. Put USB-C at the edge.
@@ -279,7 +279,9 @@ when hot. **[OPEN]** Parts not chosen.
 **Spare I2C socket on the main board:** a 4-pin socket (3.2 V, GND, SDA, SCL) near the edge. It
 costs little and needs no new ESP32 pins. It lets one board serve:
 
-- A light sensor on its own small board, placed where it can see the cabin.
+- **Light sensor (decided):** a VEML7700 on its own small board, placed where it can see the cabin,
+  joined by a short 4-wire JST SH cable. Both ends use the order GND, 3.2 V, SDA, SCL, so the cable
+  must connect pin 1 to pin 1. Its net names are L_GND, L_3V2, L_SDA and L_SCL.
 - **Idea, not decided:** a ring that turns around the screen to change faces, using magnets in the
   ring and a TMAG5273A1 magnetic sensor. **[OPEN]** Untested, and the firmware would need support.
 
