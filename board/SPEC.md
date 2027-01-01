@@ -28,10 +28,10 @@ Car voltage, its heat and all car wiring stay on the add-on board. The main boar
 **Link (decided):** the boards clip together with mezzanine connectors, with no cable. It carries
 eight signals: 5 V, 3.2 V (for the ADCs), GND x2, CAN High, CAN Low, I2C SDA and I2C SCL.
 
-- Suggested by the Parts List chat: Amphenol BergStak 0.8 mm, 40 pins, 8 mm between boards. Plug
-  61083-044402LF on the main board, socket 61082-041402LF on the add-on. **[OPEN]** Confirm
-  the part and the height before drawing either board.
-- Share 5 V, 3.2 V and ground across several pins, with ground pins between CAN and I2C.
+- **[OPEN] Size and connector:** the owner wants a 50 mm round main board and a smaller second board, and
+  finds the 40-pin BergStak pair too big. Proposed instead: a 1.27 mm pitch, 12-pin header and socket.
+  Twelve pins fit the eight signals above plus K_TX, K_RX and two more grounds. The pin order and the
+  gap between boards are on hold until this is settled.
 - Hold the boards with spacers and screws. The connector must not carry vibration.
 - **Heat:** stacking puts the 5 V buck close to the ESP32 module and its 65 C limit. Place them at
   opposite edges and leave air gaps. **[OPEN]** Measure the temperature on the first boards.
@@ -56,7 +56,7 @@ The owner buys the parts and solders the boards on a hot plate. For the layout:
   connectors at least 5 mm from them, since bending can crack capacitors.
 - **[OPEN]** Ask the PCB maker for the price first. Some charge extra for several designs on one PCB.
 - Fit the two I2C pull-up resistors once, on the main board.
-- Facing parts must fit together in the 8 mm gap.
+- Facing parts must fit together in the gap between the boards.
 - The BOOT and RESET buttons, USB-C and rescue pads end up between the boards. Put USB-C at the edge.
   Make the buttons reachable from the edge too, or accept unclipping the boards to press them.
 - Test each board alone before clipping them together: check 5 V on the add-on and 3.2 V on the
@@ -214,16 +214,17 @@ the backlight [10].
 The owner wants fuel level from their VW (section 8). Many older VWs put diagnostics
 on **K-line, OBD2 pin 7**, a single 12 V wire. The CAN chip cannot read it.
 
-- **Chip:** L9637D (ST) on the add-on board. Logic supply 3 to 7 V, so 3.2 V suits it. Car side 4.5 to
-  36 V, 40 V for short spikes [16]. Our clamp allows about 53 V, so its supply needs its own extra
-  protection. **[OPEN]** Design that, and the K-line pin's spike protection.
-- **Pull-up:** 510 ohm from K-line to the chip's protected 12 V, through a diode so the gauge does not
-  load the wire when off. **[OPEN]** Check against ST's datasheet.
+- **Chip:** L9637D (ST, order E-L9637D013TR) on the add-on board. Logic supply 3 to 7 V, so 3.2 V suits it.
+  Its TX needs at least 2.5 V to read high, so 3.2 V works with a small margin. Car side 4.5 to 36 V, 40 V
+  for short spikes [16]. Our clamp allows about 53 V, so its supply needs its own extra protection.
+  **[OPEN]** Design that, and the K-line pin's spike protection.
+- **Pull-up:** 510 ohm, 0.5 W or larger, from K-line to the chip's protected 12 V. ST shows this without a
+  diode. A series diode is our addition, so the gauge does not load the wire when off. **[OPEN]** Test it.
 - **ESP32 pins (the Firmware chat agrees):** GPIO 44 to the chip's TX, with a pull-up to 3.2 V so it
   rests high. GPIO 43 from its RX through 1k. GPIO 43 prints messages at startup, so it must not be
   the pin that drives the car.
 - **Rescue pads** share these pins. The chip is on the add-on board, so unclip that board before using them.
-- **Link between boards (proposed):** pins 36 and 39, now ground, become K_TX and K_RX.
+- **Link between boards (proposed):** two extra pins, K_TX and K_RX.
 - **Leave the chip's place on the board but do not fit it** until the CAN test below is done.
 - **Safety rules:** off until the owner turns it on. Only read values, never log in, code, adapt or clear
   anything, because this car's cluster is also part of its immobilizer. Never use it with a scan tool connected.
@@ -253,7 +254,7 @@ Twist the two CAN wires together. If the OBD2 ground wires are used, splice them
 **Sensor plugs (suggested, not confirmed):** one 3-pin JST PA, S03B-PASK-2, per sensor, for 5 V, ground
 and signal. The AFR gauge uses only ground and signal, so leave its 5 V pin empty. **[OPEN]** How many.
 
-**[OPEN]** Check that the plugs fit the 8 mm gap, or put them on the outer side or past the edge.
+**[OPEN]** Check that the plugs fit the gap between the boards, or put them on the outer side or past the edge.
 
 ## 5. Sensor inputs
 
@@ -385,6 +386,6 @@ currents are calculated from them.
 13. [40 CFR 86.1806-05](https://www.govinfo.gov/content/pkg/CFR-2012-title40-vol20/pdf/CFR-2012-title40-vol20-sec86-1806-05.pdf) and [California OBD II rule](https://arb.ca.gov/msprog/obdprog/1968.2_feb072006.pdf), section (g)(3.4)
 14. [ESP32-S3 chip](https://documentation.espressif.com/esp32-s3_datasheet_en.pdf)
 15. [TI ADS1115](https://www.ti.com/lit/ds/symlink/ads1115.pdf)
-16. ST L9637D datasheet, supply ranges only, from a search summary. Read the full datasheet before drawing.
+16. ST L9637D datasheet, Doc 1765 Rev 8 (read by the Parts List chat)
 
 OBD2 pins 4, 5 and 16 come from general pinout references, not the paid SAE J1962 standard.
