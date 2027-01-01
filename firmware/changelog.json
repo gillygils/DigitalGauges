@@ -15,7 +15,7 @@
       "Pictures and backgrounds can change color with the reading.",
       "Numbers can show only where a turning picture covers them.",
       "Rain and ripples.",
-      "The gauge program is now too big for Arduino's default setting. Set Tools > Partition Scheme to Custom before uploading."
+      "The gauge program is now too big for Arduino's default setting. Set Tools > Partition Scheme to 16M Flash (3MB APP/9.9MB FATFS) before uploading."
     ]
   },
   {

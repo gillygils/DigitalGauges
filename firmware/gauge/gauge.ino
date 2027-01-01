@@ -2,8 +2,8 @@
 // Until a car setup is saved it shows made-up readings.
 //
 // Arduino IDE settings: Board "ESP32S3 Dev Module", Flash Mode "QIO 80MHz",
-// Flash Size "16MB", PSRAM "OPI PSRAM", Partition Scheme "Custom",
-// USB CDC On Boot "Disabled".
+// Flash Size "16MB", PSRAM "OPI PSRAM", USB CDC On Boot "Disabled",
+// Partition Scheme "16M Flash (3MB APP/9.9MB FATFS)".
 //
 // Send faces and set up sensors from the PC with firmware/tools/gauge_tool.html,
 // over USB or Wi-Fi, or from the design app over Bluetooth. No extra libraries.

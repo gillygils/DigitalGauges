@@ -14,7 +14,7 @@
 
 1. Open `gauge/gauge.ino` in Arduino IDE (ESP32 core 3.3.13). It needs no libraries.
 2. Under Tools set Board **ESP32S3 Dev Module**, Flash Mode **QIO 80MHz**, Flash Size **16MB**,
-   PSRAM **OPI PSRAM**, Partition Scheme **Custom**, USB CDC On Boot **Disabled**.
+   PSRAM **OPI PSRAM**, Partition Scheme **16M Flash (3MB APP/9.9MB FATFS)**, USB CDC On Boot **Disabled**.
 3. Upload through the board's **UART** port.
 4. Open `tools/gauge_tool.html` in Chrome or Edge, click **Connect** and pick a file from `faces`.
 
@@ -229,7 +229,8 @@ One way at a time: Bluetooth (the setting on a new gauge), Wi-Fi or off. Change 
 USB. It comes on each time the gauge starts, and goes off after 3 minutes with nobody connected. Restart the gauge to
 bring it back.
 
-Since 1.5.0 the gauge program needs Tools > Partition Scheme set to **Custom**, or Arduino IDE says it is too big. The gauge's
+Since 1.5.0 the gauge program needs Tools > Partition Scheme set to **16M Flash (3MB APP/9.9MB FATFS)** (or Custom), or Arduino IDE says it is too
+big. The gauge's
 own `partitions.csv` gives it 2.5 MB either way.
 
 ### Bluetooth
