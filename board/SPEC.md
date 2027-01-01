@@ -209,9 +209,30 @@ the backlight [10].
   data at the port. **[OPEN]** Depends on the vehicle.
 - Standard OBD2 data must be requested, so the gauge has to transmit, not just listen.
 
+### K-line for older VWs (wanted, details proposed)
+
+The owner wants fuel level from a VW (exact model and year **[OPEN]**). Many older VWs put diagnostics
+on **K-line, OBD2 pin 7**, a single 12 V wire. The CAN chip cannot read it.
+
+- **Chip:** L9637D (ST) on the add-on board. Logic supply 3 to 7 V, so 3.2 V suits it. Car side 4.5 to
+  36 V, 40 V for short spikes [16]. Our clamp allows about 53 V, so its supply needs its own extra
+  protection. **[OPEN]** Design that, and the K-line pin's spike protection.
+- **Pull-up:** 510 ohm from K-line to the chip's protected 12 V, through a diode so the gauge does not
+  load the wire when off. **[OPEN]** Check against ST's datasheet.
+- **ESP32 pins (proposed, needs the Firmware chat's agreement):** GPIO 44 to the chip's TX, GPIO 43 from
+  its RX through 1k. GPIO 43 prints messages at startup, so it must not be the pin that drives the
+  car. These are also the rescue pads, which still work with the car unplugged.
+- **Link between boards (proposed):** pins 36 and 39, now ground, become K_TX and K_RX.
+- **Firmware:** needs VW's own protocols (KWP1281, KWP2000). Readings are slow, which is fine for fuel
+  level but not for boost or RPM.
+- **Alternatives by car:** later VWs use CAN at the port, which the CAN chip already handles. On some
+  VWs the car's internal CAN carries fuel level in message 0x320, byte 2, according to community notes
+  for another VW platform. **[OPEN]** Check on the actual car.
+
 ### Car connectors on the add-on board
 
-**Main plug (decided):** Molex Micro-Fit 3.0, 43650-0400. Nothing else on the gauge uses this type, so
+**Main plug:** Molex Micro-Fit 3.0. The owner chose the 4-pin 43650-0400. K-line needs a fifth wire, so a
+**6-pin** version is proposed: pins 1 to 4 as below, 5 for K-line (OBD2 pin 7), 6 spare. Nothing else on the gauge uses this type, so
 12 V cannot be plugged into a sensor or I2C socket by mistake.
 
 | Pin | Wire |
@@ -357,5 +378,6 @@ currents are calculated from them.
 13. [40 CFR 86.1806-05](https://www.govinfo.gov/content/pkg/CFR-2012-title40-vol20/pdf/CFR-2012-title40-vol20-sec86-1806-05.pdf) and [California OBD II rule](https://arb.ca.gov/msprog/obdprog/1968.2_feb072006.pdf), section (g)(3.4)
 14. [ESP32-S3 chip](https://documentation.espressif.com/esp32-s3_datasheet_en.pdf)
 15. [TI ADS1115](https://www.ti.com/lit/ds/symlink/ads1115.pdf)
+16. ST L9637D datasheet, supply ranges only, from a search summary. Read the full datasheet before drawing.
 
 OBD2 pins 4, 5 and 16 come from general pinout references, not the paid SAE J1962 standard.
