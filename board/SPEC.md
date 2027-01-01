@@ -374,8 +374,7 @@ Inductors, capacitors and connectors come with the schematic.
 
 ## 8. Questions that change the design
 
-1. **Vehicle:** 2002 VW GTI 1.8T, as told to the Firmware chat. **[OPEN]** Owner to confirm, and
-   whether the alternator is original.
+1. **Vehicle:** 2002 VW GTI 1.8T (confirmed). **[OPEN]** Whether the alternator is original.
 2. **Sensors:** which do you own, with part numbers? If none yet, 0-5 V types fit this design.
 3. **Build:** leaning straight to the two custom boards (section 1), ordered together with the
    owner's RGB controller board to share shipping. The screen's pin map already works on the dev board. Before ordering, also try

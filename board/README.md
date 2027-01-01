@@ -16,5 +16,5 @@
 
 - Exact sensors and their output ranges
 - Number of analog inputs
-- Vehicle: reported as a 2002 VW GTI 1.8T, to be confirmed
+- First vehicle: 2002 VW GTI 1.8T. Is its alternator original?
 - Build order: leaning straight to the two-board custom design
