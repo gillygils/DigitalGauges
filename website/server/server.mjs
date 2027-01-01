@@ -1,10 +1,12 @@
-// The gilwerks.com server: sends the pages in ../home and keeps the waitlist. It needs Node 20 or newer and nothing else.
+// The gilwerks.com server: sends the pages in ../home and keeps the waitlist. It needs Node 20 or newer, and nodemailer to send emails.
 import { createServer } from 'node:http'
 import { randomBytes } from 'node:crypto'
 import { readFileSync, readdirSync, mkdirSync } from 'node:fs'
-import { appendFile } from 'node:fs/promises'
+import { appendFile, readFile } from 'node:fs/promises'
 import { join, extname, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { people } from './signups.mjs'
+import { mailFromEnv } from './mail.mjs'
 
 const HOME = join(dirname(fileURLToPath(import.meta.url)), '../home')
 const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.jpg': 'image/jpeg', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8' }
@@ -37,7 +39,7 @@ function load({ siteUrl, contact }) {
   return files
 }
 
-export function makeServer({ dataDir, siteUrl = 'https://gilwerks.com', contact = '', now = Date.now }) {
+export function makeServer({ dataDir, siteUrl = 'https://gilwerks.com', contact = '', mail = null, now = Date.now }) {
   mkdirSync(dataDir, { recursive: true, mode: 0o700 })
   const store = join(dataDir, 'signups.jsonl'), files = load({ siteUrl, contact }), host = new URL(siteUrl).host
   const seen = new Map()
@@ -74,8 +76,11 @@ export function makeServer({ dataDir, siteUrl = 'https://gilwerks.com', contact 
     if (b.website) return send(200, { ok: true, id })   // a robot filled in the hidden box
     const email = text(b.email, 255).toLowerCase()
     if (email.length > 254 || !EMAIL.test(email)) return send(400, { error: 'Enter an email address, such as name@example.com.' })
+    // Only the first time, so that nobody can fill someone's inbox by signing them up again and again.
+    const isNew = mail && !people(await readFile(store, 'utf8').catch(() => '')).some((p) => p.email === email)
     await save({ id, at, email, other: b.other === true, face: text(b.face, 40), reading: text(b.reading, 40) })
     send(200, { ok: true, id })
+    if (isNew) mail.welcome(email)
   }
 
   return createServer(async (req, res) => {
@@ -101,6 +106,8 @@ export function makeServer({ dataDir, siteUrl = 'https://gilwerks.com', contact 
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const { PORT = '3000', HOST = '0.0.0.0', DATA_DIR = join(dirname(fileURLToPath(import.meta.url)), 'data'), SITE_URL, CONTACT_EMAIL } = process.env
-  makeServer({ dataDir: DATA_DIR, siteUrl: SITE_URL || undefined, contact: CONTACT_EMAIL }).listen(Number(PORT), HOST, () => console.log(`gilwerks.com is running on port ${PORT}`))
+  const { PORT = '3000', HOST = '0.0.0.0', DATA_DIR = join(dirname(fileURLToPath(import.meta.url)), 'data'), SITE_URL = 'https://gilwerks.com', CONTACT_EMAIL } = process.env
+  const mail = await mailFromEnv(process.env, { dataDir: DATA_DIR, siteUrl: SITE_URL })
+  if (mail) setInterval(() => mail.summary(), 5 * 60 * 1000)
+  makeServer({ dataDir: DATA_DIR, siteUrl: SITE_URL, contact: CONTACT_EMAIL, mail }).listen(Number(PORT), HOST, () => console.log(`gilwerks.com is running on port ${PORT}`))
 }
