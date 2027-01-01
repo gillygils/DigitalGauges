@@ -197,6 +197,25 @@ adapter. Do not use TJA1020 or TJA1021 "LIN" boards: they cut off K-line's slow 
 - There is no spike protection here. Test with the ignition on and the engine off.
 - No scan tool may be connected at the same time.
 
+## 9. Proof of concept running from the OBD2 plug
+
+Not tried yet. The whole gauge runs from OBD2 pin 16, with no USB cable.
+
+| From | To |
+| --- | --- |
+| OBD2 pin 16 | 2 A fuse close to the plug, then the 5 V module's VIN and the K-line circuit's diode |
+| OBD2 pins 4 and 5 | 5 V module GND, dev board GND, K-line circuit ground |
+| 5 V module VOUT | Dev board 5V pin, and IN on the Adafruit 6354 backlight board |
+| OBD2 pin 7 | K-line circuit (section 8) |
+
+- **5 V module:** Pololu D36V28F5, 5.3 to 50 V in, 5 V out. Add a 33 V two-way spike clamp, such as
+  P6KE33CA, from the fused 12 V to ground.
+- Set up the module alone first and check it gives 5 V.
+- **Never connect USB and the 5 V module together.** Unplug OBD2 before plugging in a laptop.
+- Pin 16 is always live. Unplug the gauge when you leave the car, or it will drain the battery.
+- **Do not use the Adafruit Qualia ESP32-S3 board with this screen.** Its 40-pin socket has backlight
+  positive on pin 1 and 3.3 V on pin 5. Ours has backlight negative on pin 1 and VDD on pin 3.
+
 ## Sources
 
 

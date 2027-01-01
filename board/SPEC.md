@@ -158,6 +158,9 @@ The gauge runs from a **fused, ignition-switched 12 V wire**, so it is fully off
 car is off. OBD2 carries data only, and its pin 16 (always live) stays unconnected. No sleep
 mode is needed.
 
+- **Seen on the test car:** the prototype restarted 2 or 3 times while cranking. Its power source and
+  the cause are not confirmed yet. **[OPEN]**
+- **On VWs,** terminal 15 is ignition power, while terminal 75 or X is switched off during cranking. Use 15.
 - **Choosing the wire:** it must be live with the key on **and while cranking**. Many
   accessory circuits switch off during cranking, which would restart the gauge. Check with
   a multimeter. **[OPEN]** Depends on the vehicle.
