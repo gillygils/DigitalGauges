@@ -211,7 +211,7 @@ the backlight [10].
 
 ### K-line for older VWs (wanted, details proposed)
 
-The owner wants fuel level from a VW (exact model and year **[OPEN]**). Many older VWs put diagnostics
+The owner wants fuel level from their VW (section 8). Many older VWs put diagnostics
 on **K-line, OBD2 pin 7**, a single 12 V wire. The CAN chip cannot read it.
 
 - **Chip:** L9637D (ST) on the add-on board. Logic supply 3 to 7 V, so 3.2 V suits it. Car side 4.5 to
@@ -219,15 +219,21 @@ on **K-line, OBD2 pin 7**, a single 12 V wire. The CAN chip cannot read it.
   protection. **[OPEN]** Design that, and the K-line pin's spike protection.
 - **Pull-up:** 510 ohm from K-line to the chip's protected 12 V, through a diode so the gauge does not
   load the wire when off. **[OPEN]** Check against ST's datasheet.
-- **ESP32 pins (proposed, needs the Firmware chat's agreement):** GPIO 44 to the chip's TX, GPIO 43 from
-  its RX through 1k. GPIO 43 prints messages at startup, so it must not be the pin that drives the
-  car. These are also the rescue pads, which still work with the car unplugged.
+- **ESP32 pins (the Firmware chat agrees):** GPIO 44 to the chip's TX, with a pull-up to 3.2 V so it
+  rests high. GPIO 43 from its RX through 1k. GPIO 43 prints messages at startup, so it must not be
+  the pin that drives the car.
+- **Rescue pads** share these pins. The chip is on the add-on board, so unclip that board before using them.
 - **Link between boards (proposed):** pins 36 and 39, now ground, become K_TX and K_RX.
+- **Leave the chip's place on the board but do not fit it** until the CAN test below is done.
+- **Safety rules:** off until the owner turns it on. Only read values, never log in, code, adapt or clear
+  anything, because this car's cluster is also part of its immobilizer. Never use it with a scan tool connected.
 - **Firmware:** needs VW's own protocols (KWP1281, KWP2000). Readings are slow, which is fine for fuel
   level but not for boost or RPM.
-- **Alternatives by car:** later VWs use CAN at the port, which the CAN chip already handles. On some
-  VWs the car's internal CAN carries fuel level in message 0x320, byte 2, according to community notes
-  for another VW platform. **[OPEN]** Check on the actual car.
+- **Try first: the car's internal CAN.** A 2002 GTI predates the 2008 CAN rule [13], so its OBD2 pins 6
+  and 14 probably carry nothing. **[OPEN]** Check whether those pins are fitted. The car's own CAN wires,
+  between the engine computer and cluster, would then need a careful tap, listening only, with the branch
+  kept as short as possible. Fuel level may be in message 0x320, byte 2, according to community notes for
+  another VW platform. **[OPEN]** Prove it on the car.
 
 ### Car connectors on the add-on board
 
@@ -239,8 +245,8 @@ on **K-line, OBD2 pin 7**, a single 12 V wire. The CAN chip cannot read it.
 | --- | --- |
 | 1 | Ignition 12 V. The fuse goes in the wire, close to the 12 V source |
 | 2 | Car ground |
-| 3 | CAN High (OBD2 pin 6) |
-| 4 | CAN Low (OBD2 pin 14) |
+| 3 | CAN High (from the car's internal CAN, or OBD2 pin 6 on newer cars) |
+| 4 | CAN Low (from the car's internal CAN, or OBD2 pin 14 on newer cars) |
 
 Twist the two CAN wires together. If the OBD2 ground wires are used, splice them into the pin 2 wire.
 
@@ -351,7 +357,8 @@ Inductors, capacitors and connectors come with the schematic.
 
 ## 8. Questions that change the design
 
-1. **Vehicle:** make, model, year, and whether the alternator is original.
+1. **Vehicle:** 2002 VW GTI 1.8T, as told to the Firmware chat. **[OPEN]** Owner to confirm, and
+   whether the alternator is original.
 2. **Sensors:** which do you own, with part numbers? If none yet, 0-5 V types fit this design.
 3. **Build:** leaning straight to the two custom boards (section 1), ordered together with the
    owner's RGB controller board to share shipping. The screen's pin map already works on the dev board. Before ordering, also try
