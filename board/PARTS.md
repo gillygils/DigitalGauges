@@ -45,9 +45,8 @@ easier one. Order a solder paste stencil with each board.
 | Screen ribbon socket | Molex 54104-4031 (0541044031) | 1 | 40 pins, 0.5 mm, 2 mm tall | Suggested | 4,890, $1.13 |
 | USB-C socket | GCT USB4105-GF-A (same as the RGB board) | 1 | USB 2.0, surface mount | Chosen | 1,542, $1.12 |
 | Protects USB from static | USBLC6-2SC6 (ST) | 1 | SOT-23-6 | Suggested | 44,786, $0.17 |
-| Measures light, for auto dimming | VEML7700-TR | 1 | 6.8 x 2.35 x 3 mm | Suggested | 1,787, $1.08 |
 | Measures board temperature | TMP1075DGKR | 1 | VSSOP-8 | Suggested | 25,942, $0.38 |
-| Spare I2C socket, for a light sensor or ring sensor board | JST SM04B-SRSS-TB(LF)(SN) | 1 | 4 pins, 1 mm, side entry | Suggested | 50,991, $0.23 |
+| Socket for the light sensor's cable, or a ring sensor later | JST SM04B-SRSS-TB(LF)(SN) | 1 | 4 pins, 1 mm, side entry | Chosen | 50,991, $0.23 |
 | Clips to the add-on board | Amphenol BergStak plug, 61083-044402LF | 1 | 40 pins, 0.8 mm, 21.8 x 6 mm | Type chosen, part suggested | 2,256, $1.44 |
 | BOOT and RESET buttons | XKB TS-1187A-B-A-B (on the owner's schematic) | 2 | 5.1 x 5.1 mm | Chosen | 1,058,059, $0.02 |
 | Rescue pads: TX, RX, GPIO 0, EN, 3.2 V, GND | Bare copper, nothing to buy | 6 | - | Chosen | - |
@@ -67,7 +66,7 @@ easier one. Order a solder paste stencil with each board.
 | Tells USB-C chargers to supply 5 V | 5.1k 0.5%, Susumu RR0816P-512-D (same as the RGB board) | 2 | 0603 | Chosen | 0, listed at $0.04 |
 | Clean start-up for the ESP32 | 10k ERA-3ARB103V and 1 uF 25 V X7R GCM188R71E105KA64D, on EN [4] | 1 each | 0603 | Chosen | 741, $0.17 and 206,245, $0.03 |
 | Steady power at the ESP32's 3V3 pin [4] | 22 uF GRM21BR61E226ME44L and 100 nF GRM188R72A104KA35D | 1 each | 0805, 0603 | Values from Espressif | 53,253, $0.09 and 193,944, $0.03 |
-| Steady power beside the other chips | 100 nF GRM188R72A104KA35D: CAN chip 2, temperature sensor 1, light sensor 1, screen VDD 1 | 5 | 0603 | Suggested, from their datasheets | 193,944, $0.03 |
+| Steady power beside the other chips | 100 nF GRM188R72A104KA35D: CAN chip 2, temperature sensor 1, screen VDD 1 | 4 | 0603 | Suggested, from their datasheets | 193,944, $0.03 |
 | 5 V selector inputs, one each [6] | 1 uF 16 V X7R, KEMET C0603C105K4RACTU | 2 | 0603 | Chosen | 1,187, $0.09 |
 | 5 V selector output | About 100 uF, Murata GRM32ER61A107ME20L (10 V) | 1 | 1210 | Suggested | 28,268, $0.44 |
 | Pull-ups for the I2C wires, SDA and SCL | 4.7k 0.1%, ERA-3AEB472V | 2 | 0603 | Suggested | 4,463, $0.09 |
@@ -109,6 +108,17 @@ easier one. Order a solder paste stencil with each board.
 Divider quantities cover four 0-5 V inputs, the sensor supply check, the battery and four spares.
 The two temperature inputs need resistors matched to their sensors, so those are open.
 
+## Light sensor board (small, on a cable)
+
+Decided by the owner: the light sensor gets its own small board, placed where it can see the cabin. It
+is made on the same PCB as the other two and cut off.
+
+| What it does | Part number | Qty | Package | Status | Stock, price |
+| --- | --- | --- | --- | --- | --- |
+| Measures light | VEML7700-TT looks up from the board, VEML7700-TR looks sideways [10] | 1 | 6.8 x 2.35 x 3 mm | Version **open**, depends on how the board is mounted | 2,391, $1.20 or 1,787, $1.08 |
+| Steady power | 100 nF GRM188R72A104KA35D | 1 | 0603 | Chosen | 193,944, $0.03 |
+| Cable socket | JST SM04B-SRSS-TB(LF)(SN) | 1 | 4 pins, 1 mm, side entry | Chosen | 50,991, $0.23 |
+
 ## Off the boards
 
 | What it does | Part number | Qty | Status | Stock, price |
@@ -118,6 +128,7 @@ The two temperature inputs need resistors matched to their sensors, so those are
 | Fuse | 2 A MINI blade, Littelfuse 0297002.WXNV | 1 | Rating chosen, part suggested | 1,546, $0.11 |
 | Fuse holder, in-line, for a MINI blade fuse | - | 1 | Open | Not checked |
 | Spacers and screws to hold the boards together | 8 mm tall spacers | 3 or 4 | Suggested, screw size open | Not checked |
+| Cable from the main board to the light sensor | 4-wire JST SH, 1 mm, plug on both ends, pin 1 to pin 1 (sold as Qwiic or STEMMA QT) | 1 | Suggested, length depends on the case | Not checked |
 | OBD2 cable, for data only | 16-pin male plug to loose wires. Uses pins 4, 5, 6 and 14 | 1 | Open: length and plug shape depend on the car | Not checked |
 | AFR | Existing gauge | - | Already owned | - |
 | Boost sensor | On order, details unknown | 1 | **Open. Do not connect it to 12 V** | - |
@@ -283,10 +294,8 @@ while cranking could switch the gauge off with no USB connected. With 15k it hol
 
 | Part | Pin | Net |
 | --- | --- | --- |
-| **LED1** VEML7700 | 1 SCL, 4 SDA | SCL, SDA, with R9 and R10 (4.7k) to 3.2V |
-| | 2 VDD | 3.2V, with 100 nF to GND |
-| | 3 GND | GND |
-| **Spare I2C socket** (new) | 1 | GND |
+| **R9, R10** (4.7k) | - | SCL to 3.2V, SDA to 3.2V |
+| **Light sensor socket** | 1 | GND |
 | | 2 | 3.2V |
 | | 3 | SDA |
 | | 4 | SCL |
@@ -301,9 +310,22 @@ while cranking could switch the gauge off with no USB connected. With 15k it hol
 | | 4 RXD | CAN_RX |
 | | 6 CANL, 7 CANH | CANL, CANH |
 
-The light sensor cannot see cabin light on the main board, because the parts face the add-on board. The
-suggestion is to move LED1 and its 100 nF to a small board that plugs into the spare I2C socket. Keep
-R9 and R10 on the main board. The owner has not decided yet.
+### Light sensor board
+
+Its nets have their own names, so this board stays separate from the main board on the shared schematic.
+
+| Part | Pin | Net |
+| --- | --- | --- |
+| **Socket** | 1 and the metal tabs | L_GND |
+| | 2 | L_3V2 |
+| | 3 | L_SDA |
+| | 4 | L_SCL |
+| **LED1** VEML7700 | 1 SCL | L_SCL |
+| | 2 VDD | L_3V2, with C14 (100 nF) to L_GND |
+| | 3 GND | L_GND |
+| | 4 SDA | L_SDA |
+
+The cable must join pin 1 to pin 1. Check it with a multimeter before connecting power.
 
 ### Screen socket (FPC1)
 
