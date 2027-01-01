@@ -329,7 +329,7 @@ Matches [board_pins.h](../firmware/display_test/board_pins.h). **This draft need
 | Do not use | 26-32 flash, 33-37 PSRAM |
 | USB-C data | 19 (D-), 20 (D+) |
 | BOOT button | 0 |
-| Serial test pads | 43 (TX), 44 (RX) |
+| K-line TX, RX | 44, 43. Also the serial test pads, with the add-on board unclipped |
 
 There is effectively **no spare pin**. Buttons or a buzzer would need an I2C expander chip.
 An SD card is not practical, because an expander is too slow for it.
