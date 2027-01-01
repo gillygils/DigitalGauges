@@ -85,7 +85,8 @@ easier one. Order a solder paste stencil with each board.
 | Reads the sensors, 4 inputs each | ADS1115IDGSR | 3 | VSSOP-10 | Chosen | 27,355, $1.18 |
 | Protects the CAN wires from spikes | ESDCAN24-2BLY (ST) | 1 | SOT-23 | Suggested, vehicle unknown | 14,688, $0.18 |
 | Clips to the main board | Amphenol BergStak socket, 61082-041402LF | 1 | 40 pins, 0.8 mm, 21.8 x 6 mm | Type chosen, part suggested | 921, $1.26 |
-| Car wiring connector: 12 V, ground, CAN, sensors | - | - | - | **Open:** needs the sensor list | - |
+| Main car connector: 12 V, ground, CAN High, CAN Low | Molex Micro-Fit 3.0, 43650-0400 | 1 | 4 pins, 3 mm, side entry, through-hole | Chosen | 4,545, $0.56 |
+| Sensor connectors: 5 V, ground, signal | JST PA, S03B-PASK-2(LF)(SN) | One per sensor | 3 pins, 2 mm, side entry, through-hole | Suggested, count **open** | 11,063, $0.17 |
 | Extra clamps on sensor inputs | BAV199 is a candidate | - | SOT-23 | **Open:** see SPEC.md | 67,560 (Nexperia), $0.03 |
 
 ### Supporting parts
@@ -129,6 +130,7 @@ is made on the same PCB as the other two and cut off.
 | Fuse holder, in-line, for a MINI blade fuse | - | 1 | Open | Not checked |
 | Spacers and screws to hold the boards together | 8 mm tall spacers | 3 or 4 | Suggested, screw size open | Not checked |
 | Cable from the main board to the light sensor | 4-wire JST SH, 1 mm, plug on both ends, pin 1 to pin 1 (sold as Qwiic or STEMMA QT) | 1 | Suggested, length depends on the case | Not checked |
+| Plug for the main car connector | Molex 43645-0400, with 4 crimp pins from the 43030 series sized for the wire | 1 | Chosen, crimp pin open | 14,593, $0.17 for the plug |
 | OBD2 cable, for data only | 16-pin male plug to loose wires. Uses pins 4, 5, 6 and 14 | 1 | Open: length and plug shape depend on the car | Not checked |
 | AFR | Existing gauge | - | Already owned | - |
 | Boost sensor | On order, details unknown | 1 | **Open. Do not connect it to 12 V** | - |
@@ -355,6 +357,19 @@ opening facing down and the ribbon folded up behind the screen. Ribbon pin 1 sho
 **right**. If the footprint's pin 1 is on the left, the order is reversed: ribbon pin 1 goes to socket
 pin 40, 2 to 39, and so on. This is worked out from the screen's drawing [12], so confirm it with the
 real ribbon.
+
+### Main car connector (add-on board)
+
+| Pin | Net |
+| --- | --- |
+| 1 | A_12V_IN, the ignition wire after its fuse |
+| 2 | A_GND |
+| 3 | A_CANH, with the spike protection D2 right beside the connector |
+| 4 | A_CANL, same |
+
+It is a different type from every other connector, so nobody can plug 12 V into a sensor or I2C socket
+by mistake. Listings put it about 5.6 mm tall, so keep tall main board parts away from it. Check
+Molex's drawing before layout.
 
 ### Mezzanine connector (FPC2)
 
