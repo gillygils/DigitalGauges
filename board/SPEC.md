@@ -209,6 +209,25 @@ the backlight [10].
   data at the port. **[OPEN]** Depends on the vehicle.
 - Standard OBD2 data must be requested, so the gauge has to transmit, not just listen.
 
+### Car connectors on the add-on board
+
+**Main plug (decided):** Molex Micro-Fit 3.0, 43650-0400. Nothing else on the gauge uses this type, so
+12 V cannot be plugged into a sensor or I2C socket by mistake.
+
+| Pin | Wire |
+| --- | --- |
+| 1 | Ignition 12 V. The fuse goes in the wire, close to the 12 V source |
+| 2 | Car ground |
+| 3 | CAN High (OBD2 pin 6) |
+| 4 | CAN Low (OBD2 pin 14) |
+
+Twist the two CAN wires together. If the OBD2 ground wires are used, splice them into the pin 2 wire.
+
+**Sensor plugs (suggested, not confirmed):** one 3-pin JST PA, S03B-PASK-2, per sensor, for 5 V, ground
+and signal. The AFR gauge uses only ground and signal, so leave its 5 V pin empty. **[OPEN]** How many.
+
+**[OPEN]** Check that the plugs fit the 8 mm gap, or put them on the outer side or past the edge.
+
 ## 5. Sensor inputs
 
 **ADC: three ADS1115 chips** on the add-on board, I2C addresses 0x48, 0x49 and 0x4A, powered
