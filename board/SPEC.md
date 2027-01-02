@@ -29,8 +29,8 @@ Car voltage, its heat and all car wiring stay on the add-on board. The main boar
 eight signals: 5 V, 3.2 V (for the ADCs), GND x2, CAN High, CAN Low, I2C SDA and I2C SCL.
 
 - **[OPEN] Size and connector:** the owner wants a 50 mm round main board and a smaller second board, and
-  finds the 40-pin BergStak pair too big. Proposed instead: a 1.27 mm pitch, 12-pin header and socket.
-  Twelve pins fit the eight signals above plus K_TX, K_RX and two more grounds. The pin order and the
+  finds the 40-pin BergStak pair too big. Proposed instead: a 1.27 mm pitch, 14-pin (2x7) header and socket.
+  That fits the eight signals above plus K_TX, K_RX and L_EN, with three spare for more 5 V and ground. The pin order and the
   gap between boards are on hold until this is settled.
 - Hold the boards with spacers and screws. The connector must not carry vibration.
 - **Heat:** stacking puts the 5 V buck close to the ESP32 module and its 65 C limit. Place them at
