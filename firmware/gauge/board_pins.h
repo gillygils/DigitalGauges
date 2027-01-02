@@ -48,4 +48,4 @@
 #define PIN_BACKLIGHT 21   // PWM dimming input of a backlight driver
 #define PIN_KLINE_TX  44   // K-line for older cars, on the custom board.
 #define PIN_KLINE_RX  43   // On the dev board these are the UART port, so K-line borrows the CAN pins.
-// GPIO 45 is spare.
+#define PIN_LLINE_EN  45   // Reserved: wakes an optional second K-line chip. Must be low at reset.
