@@ -60,6 +60,22 @@ export interface CarSetup {
   messages: Message[]
   /** Those picked from the car's own messages by the firmware's tool, kept as they are. */
   signals: Record<string, unknown>[]
+  /** Reading older cars over one wire. Only the firmware's tool sets it up, so it is kept as it is. */
+  kline?: Record<string, unknown>
+}
+
+export const klineOn = (s: CarSetup): boolean => s.kline?.mode === 'obd' || s.kline?.mode === 'vw'
+/** Whether the gauge has nothing to get real readings from. */
+export const noReadings = (s: CarSetup): boolean => !s.sensors.length && s.car === 'off' && !klineOn(s)
+
+/** Takes over what the gauge has for K-line, which cannot be changed in this app. */
+export function withKlineOf(setup: CarSetup, onGauge: string | null): CarSetup {
+  try {
+    const { kline } = unpackSetup(onGauge ?? '')
+    return kline && JSON.stringify(kline) !== JSON.stringify(setup.kline) ? { ...setup, kline } : setup
+  } catch {
+    return setup
+  }
 }
 
 export const OUTSIDE_AIR = 101.325
@@ -311,9 +327,9 @@ export function packSetup(setup: CarSetup): string {
   // Correcting for the supply needs the supply measured too.
   if (usesSupply(setup)) inputs.push({ chip: SUPPLY_INPUT >> 2, pin: SUPPLY_INPUT & 3, source: 'supply', divider: tidy(FULL), points: [[0, 0], [5, 5]], zero: 0,
     minVolts: 4, maxVolts: 6, smoothMs: 50, ratiometric: false })
-  return JSON.stringify({ version: 1, demo: !setup.sensors.length && setup.car === 'off', inputs, can: { mode: setup.car,
+  return JSON.stringify({ version: 1, demo: noReadings(setup), inputs, can: { mode: setup.car,
     signals: [...setup.signals, ...setup.messages.map(({ custom, example, shift, bits, ...m }) => ({ ...m, ...(shift || bits !== 8 * m.bytes ? { shift, bits } : {}), scale: tidy(m.scale), offset: tidy(m.offset),
-      app: { example, ...(custom ? { custom } : { found: true }) } }))] } })
+      app: { example, ...(custom ? { custom } : { found: true }) } }))] }, ...(setup.kline ? { kline: setup.kline } : {}) })
 }
 
 /** Whether two setups make the gauge do the same. */
@@ -377,7 +393,8 @@ export function unpackSetup(text: string): CarSetup {
   })
   const own = [...sensors, ...messages].map((s) => s.source)
   if (new Set(own).size < own.length) throw new Error('That setup file uses the same reading or input twice.')
-  return { sensors, car: mode, messages, signals: signals.filter((s) => !isCustom(String(s?.source)) && !ours(s)) }
+  return { sensors, car: mode, messages, signals: signals.filter((s) => !isCustom(String(s?.source)) && !ours(s)),
+    ...(raw.kline && typeof raw.kline === 'object' && !Array.isArray(raw.kline) ? { kline: raw.kline } : {}) }
 }
 
 export const emptySetup = (): CarSetup => ({ sensors: [], car: 'off', messages: [], signals: [] })
@@ -387,8 +404,10 @@ export function whereFrom(setup: CarSetup, source: SourceId): string {
   const s = setup.sensors.find((x) => x.source === source)
   if (s) return `Sensor on ${inputName(s.input)}`
   if ([...setup.signals, ...setup.messages].some((x) => x.source === source) && setup.car !== 'off') return "The car's own messages"
+  const values = setup.kline?.values
+  if (setup.kline?.mode === 'vw' && Array.isArray(values) && values.some((x) => x?.source === source)) return 'K-line'
   if (isCustom(source)) return 'Nothing yet'
-  if (setup.car !== 'obd') return 'Nothing yet'
+  if (setup.car !== 'obd' && setup.kline?.mode !== 'obd') return 'Nothing yet'
   if (source === 'oil_pressure') return 'Needs a sensor'
   if (source === 'oil_temp' || source === 'fuel_level') return 'OBD2, on some cars'
   return source === 'lambda' || source === 'fuel_pressure' ? 'OBD2, on few cars' : source === 'boost' ? 'OBD2, up to about 22 psi' : 'OBD2, on most cars'

@@ -9,7 +9,7 @@ import { activeReadings, customIn, defaultReading, defaultScene, editReading, re
 import { mergeCustom, type CustomReading } from '../gauge/custom.ts'
 import type { Shows, UsualId } from '../gauge/sources.ts'
 import type { Owned } from '../link/owned.ts'
-import { SENSOR_SOURCES, addSensor, emptySetup, removeSource, replaceInSetup, sameSetup, setupReadings, setupTooBig, unpackSetup, type CarSetup } from '../sensors/setup.ts'
+import { SENSOR_SOURCES, addSensor, emptySetup, noReadings, removeSource, replaceInSetup, sameSetup, setupReadings, setupTooBig, unpackSetup, type CarSetup } from '../sensors/setup.ts'
 import { AnimatedSettings } from './AnimatedSettings.tsx'
 import { ConnectSheet } from './Connect.tsx'
 import { CustomForm, type From } from './CustomForm.tsx'
@@ -323,7 +323,7 @@ export function App() {
       return { same: false, demo: false, theirs: null }
     }
   }, [info, setupText, mySetup])
-  const noSetup = !mySetup || (!mySetup.sensors.length && mySetup.car === 'off')
+  const noSetup = !mySetup || noReadings(mySetup)
   const tip = !info || !here || touring ? null : !setupState.same ? <div className="tip">
     <p>The sensors set up here for "{here.name}" are not on it yet.</p>
     <div className="buttons">

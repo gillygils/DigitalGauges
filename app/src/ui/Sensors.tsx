@@ -3,7 +3,7 @@ import { formatValue } from '../gauge/layout.ts'
 import { MAX_CUSTOM, type CustomReading } from '../gauge/custom.ts'
 import { SOURCES, getUnit, isCustom, sourceOf, type Shows, type SourceId } from '../gauge/sources.ts'
 import {
-  MAX_POINTS, OUTSIDE_AIR, SENSOR_SOURCES, addMessage, addSensor, curveAt, customFull, messagesFull, removeSource, setObd, freeInputs, getPreset, inputName, isPressure, moveInput, packSetup, pointsError, presetsFor, readingAt,
+  MAX_POINTS, OUTSIDE_AIR, SENSOR_SOURCES, addMessage, addSensor, curveAt, customFull, messagesFull, removeSource, setObd, freeInputs, getPreset, inputName, isPressure, klineOn, moveInput, packSetup, pointsError, presetsFor, readingAt,
   sensorProblems, setupTooBig, toBase, toShown, unpackSetup, voltsFor, whereFrom, withPreset, zeroFrom, type CarSetup, type CurvePoint, type Sensor,
 } from '../sensors/setup.ts'
 import { Curve } from './Curve.tsx'
@@ -125,6 +125,7 @@ export function Sensors({ name, setup, setSetup, saved, focus, onTry, customs, o
       <Section title="Readings from the car" tour="car">
         <div data-pick="obd"><Switch label="Use the car's OBD2 port" checked={setup.car === 'obd'} onChange={(on) => setSetup((all) => setObd(all, on))} /></div>
         <p className="hint">The gauge asks the car which readings it offers, and only ever reads. A sensor you added wins over the car. Works on most US cars from 2008 on.</p>
+        {klineOn(setup) && <p className="hint">This gauge reads an older car over K-line, set up with the gauge tool. That stays on when you save here. Most gauges cannot use the OBD2 switch above or search the car's messages at the same time.</p>}
         <div className="buttons"><button className="btn main" onClick={() => onFind()}>Find a reading in your car</button></div>
         <p className="hint">For readings that never reach the OBD2 port, such as fuel level in many older cars. The app helps you search the car's own messages.</p>
         {setup.messages.some((m) => !m.custom) && <div className="buttons" role="group" aria-label="Found in the car">

@@ -6,7 +6,7 @@ import { exportFace, faceName, faceProblem, plainBars, plainNumbers, tooNew } fr
 import { onGauge, sentMark } from '../gauge/match.ts'
 import { decodeImage } from './decode.ts'
 import { firstSetup, meet, readOwned, writeOwned, type Owned } from '../link/owned.ts'
-import { emptySetup, needsBits, packSetup, setupReadings, unpackSetup, whereFrom, type CarSetup } from '../sensors/setup.ts'
+import { emptySetup, needsBits, packSetup, setupReadings, unpackSetup, whereFrom, withKlineOf, type CarSetup } from '../sensors/setup.ts'
 import { activeReadings } from '../gauge/scene.ts'
 import { sourceOf } from '../gauge/sources.ts'
 import { tooOldFor } from '../link/version.ts'
@@ -90,7 +90,8 @@ export function useGauge() {
     setMet(met.isNew)
     const text = await l.readSetup().catch(() => null)
     setSetupText(text)
-    if (!met.list.find((g) => g.id === met.id)!.setup) change(met.id, () => ({ setup: firstSetup(text, takeOldSetup()) }))
+    const first = met.list.find((g) => g.id === met.id)!.setup ? null : firstSetup(text, takeOldSetup())
+    change(met.id, (g) => ({ setup: withKlineOf(g.setup ?? first ?? emptySetup(), text) }))
     setInfo(found)
   }
 

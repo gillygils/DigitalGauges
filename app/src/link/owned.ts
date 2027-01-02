@@ -1,6 +1,6 @@
 // The gauges a person has, as this app knows them.
 import type { SentList } from '../gauge/match.ts'
-import { emptySetup, packSetup, unpackSetup, type CarSetup } from '../sensors/setup.ts'
+import { emptySetup, noReadings, packSetup, unpackSetup, type CarSetup } from '../sensors/setup.ts'
 
 export interface Owned {
   /** The board's own id, or what stood in for it before its firmware had one. */
@@ -28,7 +28,7 @@ export function meet(list: Owned[], info: { id?: string; name?: string }, key: s
   return { list: known ? list.map((g, i) => (i === at ? next : g)) : [...list, next], id, isNew: !known }
 }
 
-const isEmpty = (s: CarSetup) => !s.sensors.length && s.car === 'off' && !s.signals.length && !s.messages.length
+const isEmpty = (s: CarSetup) => noReadings(s) && !s.signals.length && !s.messages.length
 
 /** The setup to start with for a gauge the app has none for: what the app had for all gauges before, or what the gauge has. */
 export function firstSetup(onGauge: string | null, before: CarSetup | null): CarSetup {
