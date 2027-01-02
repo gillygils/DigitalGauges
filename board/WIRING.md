@@ -176,7 +176,7 @@ CAN is not needed for this test.
 
 ## 8. K-line test circuit
 
-Not tried yet, and the gauge program cannot read K-line yet. Chip: TLIN1027DRQ1 on a SOIC-8 to DIP
+Not tried yet. Gauge firmware 1.7.0 and later can read K-line, tested only against simulated cars. Chip: TLIN1027DRQ1 on a SOIC-8 to DIP
 adapter. Do not use TJA1020 or TJA1021 "LIN" boards: they cut off K-line's slow start-up signal.
 
 | From | To |
@@ -191,11 +191,20 @@ adapter. Do not use TJA1020 or TJA1021 "LIN" boards: they cut off K-line's slow 
 | Chip pins 3, 8 | nothing |
 
 - This borrows the CAN pins, so unplug the CAN board. On this dev board GPIO 43 and 44, which the custom
-  board uses for K-line, are taken by the USB-to-serial chip. The firmware must allow for both.
+  board uses for K-line, are taken by the USB-to-serial chip. The firmware uses 41 and 40 when USB CDC
+  On Boot is **Disabled**, with CAN off in the setup.
 - **Before connecting the ESP32 or OBD2 pin 7,** power the circuit and check that 12 V reaches only chip
   pin 7, chip pin 6, the 510 ohm resistor and the diode. Chip pins 1, 2 and 4 must never be above 3.3 V.
 - There is no spike protection here. Test with the ignition on and the engine off.
 - No scan tool may be connected at the same time.
+
+If it does not connect, the gauge tool reports why:
+
+| Message | Look at |
+| --- | --- |
+| `no-echo` | Chip has no 12 V or 3.3 V, or GPIO 40 and 41 are swapped or loose |
+| `line-low` | K-line held low: missing 12 V to the 510 ohm, missing 4.7k on TXD, or a short |
+| `busy` | Something else is talking, such as a scan tool |
 
 ## 9. Proof of concept running from the OBD2 plug
 
