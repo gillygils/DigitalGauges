@@ -1,11 +1,14 @@
-// The sensor inputs (ADS1115 chips over I2C) and the CAN port. Both run on core 0
+// The sensor inputs (ADS1115 chips over I2C), the CAN port and K-line. They run on core 0
 // in their own tasks, so waiting for them never delays drawing.
 #pragma once
 #include <Arduino.h>
 #include <Wire.h>
 #include "driver/twai.h"
+#include "driver/uart.h"
+#include "esp_timer.h"
 #include "board_pins.h"
 #include "car.h"
+#include "kline.h"
 
 // ---------- sensor inputs ----------
 
@@ -131,7 +134,76 @@ struct TwaiPort : CanPort {
 
 static TwaiPort canPort;
 static Car car(canPort);
-static SemaphoreHandle_t carLock = nullptr;  // hold it to use `car`
+static SemaphoreHandle_t carLock = nullptr;  // hold it to use `car` or `kline`
+
+// ---------- K-line ----------
+
+static void endPulse(void *) { uart_set_line_inverse(UART_NUM_1, UART_SIGNAL_INV_DISABLE); }
+
+struct UartPort : KlinePort {
+  bool installed = false;
+  esp_timer_handle_t pulse = nullptr;
+  gpio_num_t tx, rx;
+
+  bool start(bool ownPins) override {
+    if (installed) return true;
+    tx = (gpio_num_t)(ownPins ? PIN_KLINE_TX : PIN_CAN_TX);
+    rx = (gpio_num_t)(ownPins ? PIN_KLINE_RX : PIN_CAN_RX);
+    if (!pulse) {
+      esp_timer_create_args_t a = {};
+      a.callback = endPulse;
+      a.name = "kline";
+      if (esp_timer_create(&a, &pulse) != ESP_OK) return false;
+    }
+    gpio_reset_pin(tx);  // pulled up, which leaves the wire alone
+    gpio_reset_pin(rx);
+    if (uart_driver_install(UART_NUM_1, 256, 0, 0, nullptr, 0) != ESP_OK) return false;
+    installed = true;
+    uart_config_t c = {};
+    c.baud_rate = 10400;
+    c.data_bits = UART_DATA_8_BITS;
+    c.parity = UART_PARITY_DISABLE;
+    c.stop_bits = UART_STOP_BITS_1;
+    c.flow_ctrl = UART_HW_FLOWCTRL_DISABLE;
+    c.source_clk = UART_SCLK_DEFAULT;
+    if (uart_param_config(UART_NUM_1, &c) == ESP_OK && uart_set_line_inverse(UART_NUM_1, UART_SIGNAL_INV_DISABLE) == ESP_OK &&
+        uart_set_pin(UART_NUM_1, tx, rx, UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE) == ESP_OK &&
+        uart_set_rx_full_threshold(UART_NUM_1, 1) == ESP_OK) {  // tell us of every byte at once
+      gpio_pullup_en(rx);
+      uart_flush_input(UART_NUM_1);
+      return true;
+    }
+    stop();
+    return false;
+  }
+  void stop() override {
+    if (!installed) return;
+    esp_timer_stop(pulse);
+    uart_set_line_inverse(UART_NUM_1, UART_SIGNAL_INV_DISABLE);
+    uart_driver_delete(UART_NUM_1);
+    gpio_reset_pin(tx);
+    gpio_reset_pin(rx);
+    installed = false;
+  }
+  void baud(int bps) override { uart_set_baudrate(UART_NUM_1, bps); }
+  // An idle transmitter is high, so turning its output upside down holds the wire low.
+  void drive(bool high) override {
+    uart_set_line_inverse(UART_NUM_1, high ? UART_SIGNAL_INV_DISABLE : UART_SIGNAL_TXD_INV);
+  }
+  void pulseLow(int ms) override {
+    drive(false);
+    if (esp_timer_start_once(pulse, ms * 1000) != ESP_OK) drive(true);
+  }
+  void send(uint8_t b) override { uart_write_bytes(UART_NUM_1, &b, 1); }
+  int read() override {
+    uint8_t b;
+    return installed && uart_read_bytes(UART_NUM_1, &b, 1, 0) == 1 ? b : -1;
+  }
+  bool high() override { return gpio_get_level(rx); }
+};
+
+static UartPort klinePort;
+static Kline kline(klinePort);
 
 static void carTask(void *) {
   static CanFrame batch[32];
@@ -143,6 +215,7 @@ static void carTask(void *) {
     uint32_t now = millis();
     for (int i = 0; i < n; i++) car.receive(batch[i], now);
     car.tick(now);
+    kline.tick(now);
     xSemaphoreGive(carLock);
     if (n < 32) vTaskDelay(1);
   }

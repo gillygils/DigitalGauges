@@ -46,6 +46,6 @@
 #define PIN_I2C_SDA   39   // external ADC for analog sensors
 #define PIN_I2C_SCL   47
 #define PIN_BACKLIGHT 21   // PWM dimming input of a backlight driver
-#define PIN_KLINE_TX  44   // K-line for older cars. Custom board only, not driven yet.
-#define PIN_KLINE_RX  43   // On the dev board, 43 and 44 are the UART port.
+#define PIN_KLINE_TX  44   // K-line for older cars, on the custom board.
+#define PIN_KLINE_RX  43   // On the dev board these are the UART port, so K-line borrows the CAN pins.
 // GPIO 45 is spare.

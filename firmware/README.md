@@ -150,7 +150,7 @@ the same as the app's preview.
 | Intake temperature (`intake_temp`, °C) | 0-5 V sensor | Most cars |
 | Up to 8 of the owner's own | 0-5 V sensor | Only from the car's own messages |
 
-- A sensor wins over the car's own messages, which win over OBD2.
+- A sensor wins over the car's own messages, which win over OBD2, which wins over K-line.
 - A reading that is missing, too old or outside its healthy voltage shows as no data, never as a number.
 - A new gauge shows made-up readings until a setup is saved. Real and made-up ones are never mixed.
 - Sensor inputs are read about 60 times a second. OBD2 answers one question at a time, so it asks only for
@@ -163,7 +163,7 @@ something it cannot understand, it never sends. In OBD2 mode it only sends reque
 **Tested in the car:** AFR, from the owner's wideband gauge through one ADS1115 board and a divider of 10k over 14.7k. It
 stayed within 0.2 AFR of that gauge's own display, using 0-5 V for 10-20 AFR.
 
-**Not tested on hardware:** the CAN transceiver, OBD2 with a real car, and the boost sensor.
+**Not tested on hardware:** the CAN transceiver, OBD2 with a real car, K-line, and the boost sensor.
 
 ## Car setup
 
@@ -207,8 +207,41 @@ cluster or radio, and use `listen` mode. The gauge then never sends, and does no
 - Connect **no** 120 ohm resistor. Keep the tap wires short and twisted.
 - High-speed networks (usually 500 kbit/s) work with the SN65HVD230. Some slower comfort networks use different voltages
   (fault-tolerant or single-wire CAN) and need another transceiver, whatever the speed setting.
-- Cars before about 2008 often have no CAN at the OBD2 port at all, even with CAN inside. The gauge does not speak the older
-  K-line protocols.
+- Cars before about 2008 often have no CAN at the OBD2 port at all, even with CAN inside. Use K-line there, below.
+
+### K-line, for older cars (1.7.0)
+
+One wire, on OBD2 pin 7, through a TLIN1027DRQ1 chip (wiring in `board/`). Its transmit and receive wires go to GPIO 41 and 40 on the
+dev board, in place of the CAN board, and to 44 and 43 on the custom board.
+
+```json
+"kline": { "mode": "vw", "address": 23,
+  "values": [{ "source": "fuel_level", "group": 2, "field": 2, "scale": 1.818182, "offset": 0 }] }
+```
+
+- **`mode`:** `off`, `obd` (ISO 9141-2 and KWP2000, by slow and fast start) or `vw` (KWP1281). One at a time, as it is one wire.
+- **`address`** is the VW computer: 23 (17 in hex) is the instrument cluster, 1 the engine. 23 if left out.
+- **`values`** pick one of the four values (`field`) of a group (1 to 60). Value = number x scale + offset.
+- **`pins`** can be left out. `can` borrows the CAN pins, so `can.mode` must be `off`. `own` needs a build with USB CDC On Boot enabled.
+- **It only reads.** OBD2 service 01, and KWP1281 acknowledge (09) and group reading (29). It never logs in, codes, adapts or clears,
+  because on many VWs the cluster is also the immobilizer.
+- It starts only on a wire that was quiet, and stops if it hears anyone else. Unplug scan tools.
+- Connecting takes 4 to 10 seconds. Then expect 5 to 8 OBD2 readings a second in total, or about 10 VW groups.
+
+**Unconfirmed until a real car answers:** that the 2002 GTI's cluster speaks KWP1281, and that its fuel level is group 2, value 2 in liters.
+Owners report the fuel sender's ohms and the outside temperature as values 3 and 4 of that group. What each VW value kind means is
+from common knowledge of the protocol, so compare with the dash. Kinds the page does not know are shown raw.
+
+| `state` | Meaning |
+| --- | --- |
+| `no-echo` | The gauge cannot hear itself: the chip has no power, or a wire to the ESP32 is wrong |
+| `line-low` | The wire is held low: no 12 V, or wired wrong |
+| `busy` | Something else is talking |
+| `no-answer` | The wire works, but no car computer answers |
+| `other-protocol` | It answered with key bytes (`keys`) this does not know |
+| `connected` | Reading |
+
+### Watching the car's messages
 
 `@WATCH` streams what it hears. The newest data of up to 160 messages is kept, and changed ones are sent about 6 times a
 second, up to 24 at a time.
@@ -300,15 +333,17 @@ again after 3 seconds of silence. After the last block it answers `@SAVING`, the
 
 `@LIVE` has `demo`, `values` and `from` (in the order speed, rpm, coolant_temp, boost, lambda, fuel_pressure, oil_pressure,
 battery, fuel_level, oil_temp, intake_temp), `custom` with `id`, `value` and `from` for each of the owner's own readings in the car setup, `volts` at each of the 12 ADC pins before the divider is undone, and `can` with `state`, `kbps`, `frames` and
-`pids`, the OBD2 readings the car offers. `null` means no data. `from` is `demo`, `sensor`, `can`, `obd` or empty.
+`pids`, the OBD2 readings the car offers. `kline` has `state`, `protocol` (`iso9141`, `kwp2000-slow`,
+`kwp2000-fast`, `kwp1281`), `keys` and `pids`. `null` means no data. `from` is `demo`, `sensor`, `can`, `obd` (also for K-line) or empty.
 
 `@MSG <id in hex> <s or l> <data in hex> <count>` is a message from the car, with a short or long id.
 `@PID <code in hex> <data in hex>` is a raw OBD2 answer.
+`@GROUP <VW computer in hex> <group> <data in hex>` is a raw VW group: three bytes for each value, its kind and two numbers.
 
 Any request can get `@ERROR <reason>` instead. The old face then stays. `@FPS <frames a second> <slowest ms>`
 arrives every 5 seconds.
 
 ## Tests
 
-`test/face_test.cpp`, `test/car_test.cpp` and `test/link_test.mjs` say at the top how to run them.
+`test/face_test.cpp`, `test/car_test.cpp`, `test/kline_test.cpp` and `test/link_test.mjs` say at the top how to run them.
 `tools/make_samples.mjs` rebuilds the sample faces.

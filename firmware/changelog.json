@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.7.0",
+    "date": "2027-01-02",
+    "notes": [
+      "Older cars: reads OBD2 over K-line, the single wire many cars used before CAN. It needs a K-line chip.",
+      "Older VWs: reads values such as fuel level from the instrument cluster over K-line.",
+      "K-line is new and has not been tried on a real car yet."
+    ]
+  },
+  {
     "version": "1.6.0",
     "date": "2026-12-30",
     "notes": [

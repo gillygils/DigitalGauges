@@ -39,6 +39,22 @@ static const int CAN_SPEED_COUNT = 8;
 
 enum CanMode : uint8_t { CAN_OFF, CAN_LISTEN, CAN_OBD };
 
+enum KlineMode : uint8_t { KLINE_OFF, KLINE_OBD, KLINE_VW };
+
+// K-line has pins of its own on the custom board. On the dev board those are the UART
+// port, so unless the gauge talks over the ESP32's own USB, K-line borrows the CAN pins.
+#if defined(ARDUINO_USB_CDC_ON_BOOT) && ARDUINO_USB_CDC_ON_BOOT
+static const bool KLINE_HAS_PINS = true;
+#else
+static const bool KLINE_HAS_PINS = false;
+#endif
+
+// A value from a group of a VW module, read over K-line.
+struct VwValue {
+  int source, group, field;  // field 1 to 4
+  float scale, offset;
+};
+
 struct Setup {
   bool demo;  // made-up readings
   SensorInput inputs[ADC_INPUTS];
@@ -47,6 +63,11 @@ struct Setup {
   int canKbps;  // 0 to find it
   CanSignal signals[MAX_SIGNALS];
   int signalCount;
+  KlineMode klineMode;
+  bool klineOwnPins;
+  int klineAddress;  // which VW module
+  VwValue vwValues[MAX_SIGNALS];
+  int vwValueCount;
   char custom[MAX_CUSTOM][CUSTOM_ID];  // the owner's own readings, in the order the setup names them
   int customCount;
 };
@@ -92,6 +113,7 @@ class SetupReader {
       }
       signal(o, out.signals[out.signalCount++], out);
     }
+    kline(get(root, "kline"), out);
     cJSON_Delete(root);
     return error[0] ? error : nullptr;
   }
@@ -166,6 +188,34 @@ class SetupReader {
     }
     if (s.points < 2) fail("a sensor needs at least two points");
     out.inputCount++;
+  }
+
+  void kline(const cJSON *k, Setup &out) {
+    const cJSON *mode = get(k, "mode"), *pins = get(k, "pins"), *o;
+    const char *m = cJSON_IsString(mode) ? mode->valuestring : "off";
+    if (!strcmp(m, "obd")) out.klineMode = KLINE_OBD;
+    else if (!strcmp(m, "vw")) out.klineMode = KLINE_VW;
+    else if (strcmp(m, "off")) fail("unknown K-line mode", m);
+    out.klineOwnPins = KLINE_HAS_PINS;
+    if (cJSON_IsString(pins)) {
+      out.klineOwnPins = !strcmp(pins->valuestring, "own");
+      if (!out.klineOwnPins && strcmp(pins->valuestring, "can")) fail("unknown K-line pins", pins->valuestring);
+      if (out.klineOwnPins && !KLINE_HAS_PINS) fail("K-line's own pins are used by the USB port on this board");
+    }
+    if (out.klineMode != KLINE_OFF && out.canMode != CAN_OFF && !out.klineOwnPins) fail("CAN and K-line share pins on this board, so turn one off");
+    out.klineAddress = (int)num(k, "address", 1, 127, 0x17);
+    cJSON_ArrayForEach(o, get(k, "values")) {
+      if (out.vwValueCount >= MAX_SIGNALS) {
+        fail("too many K-line values");
+        break;
+      }
+      VwValue &v = out.vwValues[out.vwValueCount++];
+      v.source = source(o, false, out);
+      v.group = (int)num(o, "group", 1, 60);
+      v.field = (int)num(o, "field", 1, 4);
+      v.scale = num(o, "scale", -1e6, 1e6, 1);
+      v.offset = num(o, "offset", -1e6, 1e6, 0);
+    }
   }
 
   void signal(const cJSON *o, CanSignal &s, Setup &out) {

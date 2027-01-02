@@ -98,7 +98,7 @@ static void steadyFuel(float &level) {
   level = steady;
 }
 
-// Fills `readings`. A sensor wins over CAN. NAN means no data. Real and made-up
+// Fills `readings`. A sensor wins over CAN, which wins over K-line. NAN means no data. Real and made-up
 // readings are never mixed.
 static void readSources() {
   if (madeUp()) {
@@ -113,6 +113,7 @@ static void readSources() {
     for (int i = 0; i < SLOT_COUNT; i++) {
       bool own;
       readings[i] = car.value(i, now, own);
+      if (!own && isnan(readings[i])) readings[i] = kline.value(i, now);
       origins[i] = own ? FROM_SIGNAL : isnan(readings[i]) ? FROM_NOWHERE : FROM_OBD;
     }
     xSemaphoreGive(carLock);
@@ -141,6 +142,8 @@ static void updateWanted() {
   xSemaphoreTake(carLock, portMAX_DELAY);
   car.want(want);
   car.watch(anyWatch());
+  kline.want(want);
+  kline.watch(anyWatch());
   xSemaphoreGive(carLock);
 }
 
@@ -149,7 +152,9 @@ static void applySetup(const Setup &s) {
   for (int i = 0; i < ADC_INPUTS; i++) adcSmoothMs[i] = 0;
   for (int i = 0; i < s.inputCount; i++) adcSmoothMs[s.inputs[i].input] = s.inputs[i].smoothMs;
   xSemaphoreTake(carLock, portMAX_DELAY);
+  kline.stop();  // they can share pins
   car.configure(s, millis());
+  kline.configure(s, millis());
   xSemaphoreGive(carLock);
   updateWanted();
 }
@@ -265,8 +270,8 @@ struct Host : LinkHost {
     // So the app never sends a face this program would refuse.
     printList("parts", PART_NAMES, PART_COUNT);
     printList("sources", SOURCE_NAMES, SOURCE_COUNT);
-    static const char *const EXTRAS[] = {"i4", "show", "backgrounds", "flash", "outline", "custom", "looks", "reveal", "i4background", "canbits", "canspeeds"};
-    printList("extras", EXTRAS, 11);
+    static const char *const EXTRAS[] = {"i4", "show", "backgrounds", "flash", "outline", "custom", "looks", "reveal", "i4background", "canbits", "canspeeds", "kline"};
+    printList("extras", EXTRAS, 12);
     printList("motions", MOTION_NAMES, MOTION_COUNT);
     out->print("\"faces\":[");
     bool first = true;
@@ -477,6 +482,15 @@ static void printNumber(Print &to, float v, int decimals) {
   else to.printf("%.*f", decimals, v);
 }
 
+static void printCodes(Print &to, const bool *has) {
+  bool first = true;
+  for (int i = 0; i < 128; i++)
+    if (has[i]) {
+      to.printf("%s%d", first ? "" : ",", i);
+      first = false;
+    }
+}
+
 static void sendLive(Print &to) {
   to.printf("@LIVE {\"demo\":%s,\"values\":[", madeUp() ? "true" : "false");
   for (int i = 0; i < SOURCE_COUNT; i++) {
@@ -504,18 +518,20 @@ static void sendLive(Print &to) {
   uint32_t frames = car.received();
   bool connected = car.status() == CAR_CONNECTED;
   for (int i = 0; i < 128; i++) has[i] = connected && i % 32 && car.supports(i);
+  KlineState line = kline.status();
+  const char *language = KLINE_PROTOCOL_NAMES[kline.speaks()];
+  int keys = kline.keyBytes();
+  bool lineHas[128];
+  for (int i = 0; i < 128; i++) lineHas[i] = line == KL_CONNECTED && i % 32 && kline.supports(i);
   xSemaphoreGive(carLock);
   to.printf("],\"can\":{\"state\":\"%s\",\"kbps\":%d,\"frames\":%u,\"pids\":[", state, kbps, (unsigned)frames);
-  bool first = true;
-  for (int i = 0; i < 128; i++)
-    if (has[i]) {
-      to.printf("%s%d", first ? "" : ",", i);
-      first = false;
-    }
+  printCodes(to, has);
+  to.printf("]},\"kline\":{\"state\":\"%s\",\"protocol\":\"%s\",\"keys\":\"%04X\",\"pids\":[", KLINE_STATE_NAMES[line], language, keys);
+  printCodes(to, lineHas);
   to.print("]}}\n");
 }
 
-// Sends what changed on CAN, a limited number at a time so it cannot swamp the link.
+// Sends what changed on CAN and K-line, a limited number at a time so it cannot swamp the link.
 static void sendWatched(Print &to) {
   static SeenMessage out[24];
   static int next = 0;
@@ -530,7 +546,11 @@ static void sendWatched(Print &to) {
     m.fresh = false;
     out[n++] = m;
   }
-  for (int i = 0; i < 128; i++) lengths[i] = car.takePid(i, answers[i]);
+  for (int i = 0; i < 128; i++)
+    if (!(lengths[i] = car.takePid(i, answers[i]))) lengths[i] = kline.takePid(i, answers[i]);
+  static uint8_t groups[MAX_GROUP + 1][12], groupSizes[MAX_GROUP + 1];
+  int module = kline.module();
+  for (int i = 1; i <= MAX_GROUP; i++) groupSizes[i] = kline.takeGroup(i, groups[i]);
   xSemaphoreGive(carLock);
   for (int i = 0; i < n; i++) {
     to.printf("@MSG %X %c ", (unsigned)out[i].frame.id, out[i].frame.extended ? 'l' : 's');
@@ -541,6 +561,12 @@ static void sendWatched(Print &to) {
     if (!lengths[i]) continue;
     to.printf("@PID %02X ", i);
     for (int k = 0; k < lengths[i]; k++) to.printf("%02X", answers[i][k]);
+    to.print('\n');
+  }
+  for (int i = 1; i <= MAX_GROUP; i++) {
+    if (!groupSizes[i]) continue;
+    to.printf("@GROUP %02X %d ", module, i);
+    for (int k = 0; k < groupSizes[i]; k++) to.printf("%02X", groups[i][k]);
     to.print('\n');
   }
 }

@@ -8,7 +8,7 @@
 //   3. Otherwise ask the engine computer which readings it has. This is the
 //      standard OBD2 way to connect, and only ever asks to read (service 01).
 #pragma once
-#include "setup.h"
+#include "obd.h"
 
 struct CanFrame {
   uint32_t id;
@@ -46,7 +46,7 @@ class Car {
     fixedRate = s.canKbps;
     signalCount = s.signalCount;
     memcpy(signals, s.signals, sizeof signals);
-    for (Stamped &v : obd) v = {NAN, 0, 0};
+    obd.clearValues();
     for (Stamped &v : own) v = {NAN, 0, 0};
     for (bool &h : hasSignal) h = false;
     for (int i = 0; i < signalCount; i++) hasSignal[signals[i].source] = true;
@@ -56,22 +56,19 @@ class Car {
   }
 
   // Which readings are worth asking for, one bit per source.
-  void want(uint32_t sources) { wanted = sources; }
+  void want(uint32_t sources) { obd.wanted = sources; }
   // While watching, also asks for every other reading the car has.
-  void watch(bool on) {
-    if (on && !watching) memset(pidLength, 0, sizeof pidLength);
-    watching = on;
-  }
+  void watch(bool on) { obd.watch(on); }
 
   CarState status() const { return state; }
   int kbps() const { return rate; }
   uint32_t received() const { return total; }
-  bool supports(int pid) const { return pid > 0 && pid < 128 && (supported[pid / 8] >> (pid % 8) & 1); }
+  bool supports(int pid) const { return obd.supports(pid); }
 
   // The newest value, or NAN. `fromSignal` says whether it came from the car's own messages.
   float value(int source, uint32_t now, bool &fromSignal) const {
     fromSignal = hasSignal[source];
-    const Stamped &s = fromSignal ? own[source] : obd[source];
+    const Stamped &s = fromSignal ? own[source] : obd.value(source);
     return s.life && now - s.at <= s.life ? s.value : NAN;
   }
 
@@ -79,12 +76,7 @@ class Car {
   SeenMessage &seenAt(int i) { return messages[i]; }
 
   // The raw answer to a reading the car has. Returns its length, 0 if none is new.
-  int takePid(int pid, uint8_t *out) {
-    int n = pidLength[pid];
-    memcpy(out, pidData[pid], n);
-    pidLength[pid] = 0;
-    return n;
-  }
+  int takePid(int pid, uint8_t *out) { return obd.takePid(pid, out); }
 
   void receive(const CanFrame &f, uint32_t now) {
     total++;
@@ -124,46 +116,27 @@ class Car {
     }
   }
 
-  static float decode(int pid, const uint8_t *d, int n) {
-    float two = n >= 2 ? d[0] * 256.0f + d[1] : NAN;
-    if (pid == 0x05 || pid == 0x0F || pid == 0x5C) return d[0] - 40.0f;                // coolant, intake air, oil, C
-    if (pid == 0x0A) return d[0] * 3.0f;                                              // fuel pressure, kPa
-    if (pid == 0x0B || pid == 0x0D || pid == 0x33) return d[0];                       // manifold kPa, km/h, outside air kPa
-    if (pid == 0x0C) return two / 4;                                                  // rpm
-    if ((pid >= 0x24 && pid <= 0x2B) || (pid >= 0x34 && pid <= 0x3B)) return two / 32768;  // measured lambda
-    if (pid == 0x2F) return d[0] * 100.0f / 255;                                      // fuel level, percent
-    if (pid == 0x42) return two / 1000;                                               // volts
-    return NAN;
-  }
-
  private:
-  struct Stamped {
-    float value;
-    uint32_t at, life;
-  };
   enum Phase : uint8_t { WAIT, HEAR, PROBE, TALK, ONLY_LISTEN };
 
   CanPort &port;
   CanMode mode = CAN_OFF;
   CarState state = CAR_OFF;
   Phase phase = WAIT;
-  bool working = false, canAsk = false, watching = false, rateKnown = false, strange = false;
+  bool working = false, canAsk = false, rateKnown = false, strange = false;
   int fixedRate = 0, listenStep = 0;
   int rate = 0, attempt = 0, tries = 0, misses = 0;
-  uint32_t since = 0, askedAt = 0, total = 0, wanted = 0, turn = 0;
+  uint32_t since = 0, askedAt = 0, total = 0;
 
   CanSignal signals[MAX_SIGNALS];
   int signalCount = 0;
   bool hasSignal[SLOT_COUNT] = {};
-  Stamped obd[SLOT_COUNT], own[SLOT_COUNT];  // nothing in OBD2 gives an owner's own reading
+  Stamped own[SLOT_COUNT];
+  ObdReadings obd;
 
   bool extendedIds = false, ecuKnown = false;
   uint8_t ecu = 0;
-  uint8_t supported[16] = {};
-  int asking = -1, nextRange = -1, watchPid = 0;
-  float outsideAir = 101.325f;
-  uint32_t lastAsked[128] = {};
-  uint8_t pidData[128][4] = {}, pidLength[128] = {};
+  int asking = -1;
 
   SeenMessage messages[MAX_SEEN];
   int seen = 0;
@@ -243,7 +216,7 @@ class Car {
     if (!begin(attempt < 2 ? 500 : 250, false, PROBE, now)) return;
     extendedIds = attempt % 2;
     ecuKnown = false;
-    memset(supported, 0, sizeof supported);
+    obd.reset();
     tries = 0;
     canAsk = true;
     ask(0, now);
@@ -256,9 +229,6 @@ class Car {
       state = CAR_CONNECTED;
       misses = 0;
       asking = -1;
-      nextRange = supports(0x20) ? 0x20 : -1;
-      outsideAir = 101.325f;
-      memset(lastAsked, 0, sizeof lastAsked);
       return;
     }
     if (++tries < 2) {
@@ -282,7 +252,7 @@ class Car {
     f.data[2] = pid;
     asking = pid;
     askedAt = now;
-    lastAsked[pid] = now;
+    obd.asked(pid, now);
     port.send(f);
   }
 
@@ -307,17 +277,11 @@ class Car {
         if (ecuKnown && !hasRpm) return;
         ecu = extendedIds ? f.id & 0xFF : f.id - 0x7E8;
         ecuKnown = true;
-        memset(supported, 0, sizeof supported);
+        obd.reset();
       }
-      for (int i = 0; i < 32; i++) {
-        int p = pid + 1 + i;
-        if (p < 128 && (d[i / 8] >> (7 - i % 8) & 1)) supported[p / 8] |= 1 << (p % 8);
-      }
-      if (phase == TALK) nextRange = pid < 0x60 && supports(pid + 0x20) ? pid + 0x20 : -1;
+      obd.range(pid, d);
     } else {
-      pidLength[pid] = bytes > 4 ? 4 : bytes;
-      memcpy(pidData[pid], d, pidLength[pid]);
-      store(pid, decode(pid, d, bytes), now);
+      obd.answer(pid, d, bytes, now);
     }
     if (pid == asking && phase == TALK) {
       asking = -1;
@@ -325,72 +289,18 @@ class Car {
     }
   }
 
-  void store(int pid, float v, uint32_t now) {
-    if (isnan(v)) return;
-    if (pid == 0x33) {
-      if (v > 50 && v < 120) outsideAir = v;
-      return;
-    }
-    for (int s = 0; s < SOURCE_COUNT; s++)
-      if (pidFor(s) == pid) obd[s] = {s == 3 ? v - outsideAir : v, now, slow(pid) ? 6000u : 1500u};
-  }
-
-  // Which standard reading gives a source, or -1. Same order as SOURCE_NAMES.
-  int pidFor(int source) const {
-    static const int PIDS[SOURCE_COUNT] = {0x0D, 0x0C, 0x05, 0x0B, 0, 0x0A, -1, 0x42, 0x2F, 0x5C, 0x0F};
-    int pid = PIDS[source];
-    if (pid == 0) {  // lambda, from the sensor before the catalyst
-      if (supports(0x24)) return 0x24;
-      return supports(0x34) ? 0x34 : -1;
-    }
-    return supports(pid) ? pid : -1;
-  }
-
-  static bool slow(int pid) { return pid == 0x05 || pid == 0x42 || pid == 0x33 || pid == 0x2F || pid == 0x5C || pid == 0x0F; }
-
   void talk(uint32_t now) {
     if (asking >= 0) {
       if (now - askedAt < 150) return;
       asking = -1;
       if (++misses >= 12) {
-        for (Stamped &v : obd) v.life = 0;
+        obd.clearValues();
         state = CAR_SEARCHING;
         search(now);
         return;
       }
     }
-    if (nextRange > 0) {
-      ask(nextRange, now);
-      nextRange = misses > 3 ? -1 : nextRange;
-      return;
-    }
-    turn++;
-    // Slow readings first when due, then whichever fast one has waited longest.
-    int best = -1;
-    uint32_t longest = 0;
-    for (int s = 0; s <= SOURCE_COUNT; s++) {
-      int pid = s < SOURCE_COUNT ? pidFor(s) : (supports(0x33) ? 0x33 : -1);
-      bool useful = s < SOURCE_COUNT ? (wanted >> s & 1) && !hasSignal[s] : (wanted >> 3 & 1);
-      if (pid < 0 || !useful) continue;
-      uint32_t age = now - lastAsked[pid];
-      if (slow(pid)) {
-        if (age < 1500 && lastAsked[pid]) continue;
-        age += 100000;
-      }
-      if (best < 0 || age > longest) {
-        best = pid;
-        longest = age;
-      }
-    }
-    if (watching && (best < 0 || turn % 3 == 0)) {
-      for (int i = 0; i < 127; i++) {
-        watchPid = watchPid % 127 + 1;
-        if (watchPid % 0x20 && supports(watchPid)) {
-          best = watchPid;
-          break;
-        }
-      }
-    }
+    int best = obd.next(now, hasSignal, misses > 3);
     if (best >= 0) ask(best, now);
     else if (now - askedAt > 1000) ask(0, now);  // nothing needed, so just check the car is still there
   }

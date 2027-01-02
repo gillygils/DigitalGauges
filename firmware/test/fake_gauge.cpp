@@ -50,8 +50,9 @@ struct Host : LinkHost {
       printf("@LIVE {\"demo\":false,\"values\":[88,1726,90,null,1,null,null,14.1,62,98,null],\"from\":[\"obd\",\"obd\",\"obd\",\"\",\"sensor\",\"\",\"\",\"obd\",\"obd\",\"obd\",\"\"],"
              "\"custom\":[{\"id\":\"x_trans1\",\"value\":187.4,\"from\":\"sensor\"}],"
              "\"volts\":[0.6,1.41,0.5,0.5,null,null,null,null,null,null,null,null],"
-             "\"can\":{\"state\":\"connected\",\"kbps\":500,\"frames\":1234,\"pids\":[5,12,13,51,66,99]}}\n");
-    if (isWatching) printf("@MSG 1F0 s 0102FF3810270708 55\n@MSG 3E9 s 00112233 7\n@PID 0C 1AF8\n@PID 05 82\n@PID 63 0190\n");
+             "\"can\":{\"state\":\"connected\",\"kbps\":500,\"frames\":1234,\"pids\":[5,12,13,51,66,99]},"
+             "\"kline\":{\"state\":\"connected\",\"protocol\":\"kwp1281\",\"keys\":\"018A\",\"pids\":[]}}\n");
+    if (isWatching) printf("@MSG 1F0 s 0102FF3810270708 55\n@MSG 3E9 s 00112233 7\n@PID 0C 1AF8\n@PID 05 82\n@PID 63 0190\n@GROUP 17 2 240102136421402832050A79\n");
   }
   void faceArrived(uint8_t *d, uint32_t n) override {
     static Face f;

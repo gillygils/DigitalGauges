@@ -54,7 +54,7 @@
 <nav role="tablist">
   <button role="tab" id="tab-faces" aria-controls="faces-panel" aria-selected="true">Faces</button>
   <button role="tab" id="tab-sensors" aria-controls="sensors-panel" aria-selected="false">Sensors</button>
-  <button role="tab" id="tab-car" aria-controls="car-panel" aria-selected="false">Car (CAN)</button>
+  <button role="tab" id="tab-car" aria-controls="car-panel" aria-selected="false">Car</button>
   <button role="tab" id="tab-screen" aria-controls="screen-panel" aria-selected="false">Screen</button>
   <button role="tab" id="tab-wifi" aria-controls="wifi-panel" aria-selected="false">Wireless</button>
 </nav>
@@ -84,7 +84,7 @@
 </section>
 
 <section id="car-panel" role="tabpanel" aria-labelledby="tab-car" hidden>
-  <h2>Connection</h2>
+  <h2>CAN (most cars from 2008)</h2>
   <p class="row"><label>What the gauge does
     <select id="can-mode">
       <option value="off">Nothing</option>
@@ -99,11 +99,30 @@
     </select></label>
     <button class="main save">Save to the gauge</button></p>
   <p id="can-state"></p>
+  <h2>K-line (many older cars)</h2>
+  <p>One wire, on pin 7 of the OBD2 plug. It needs its own chip, not a CAN board. Unplug any scan tool first.</p>
+  <p class="row"><label>What the gauge does
+    <select id="kline-mode">
+      <option value="off">Nothing</option>
+      <option value="obd">Ask the car for standard readings (OBD2)</option>
+      <option value="vw">Ask an older VW's own computers</option>
+    </select></label>
+    <label>VW computer
+    <select id="kline-address"><option value="23">Instrument cluster (17)</option><option value="1">Engine (01)</option></select></label>
+    <button class="main save">Save to the gauge</button></p>
+  <p id="kline-state"></p>
   <h2>Readings now</h2>
   <table><thead><tr><th>Reading</th><th>Value</th><th>Comes from</th></tr></thead><tbody id="values"></tbody></table>
   <h2>Everything the car offers</h2>
   <p>Standard OBD2 readings your car says it has.</p>
   <div class="scroll"><table><thead><tr><th>Code</th><th>Reading</th><th>Value</th></tr></thead><tbody id="pids"></tbody></table></div>
+  <h2>Groups an older VW offers</h2>
+  <p>Four values each. Compare them with your dash to see which is which.</p>
+  <div class="scroll"><table><thead><tr><th>Group</th><th>Value 1</th><th>Value 2</th><th>Value 3</th><th>Value 4</th></tr></thead><tbody id="groups"></tbody></table></div>
+  <h2>Use a value from those groups</h2>
+  <p>Value = number × scale + offset.</p>
+  <div id="vw-values"></div>
+  <p><button id="add-fuel">Add fuel level from the cluster</button> <button id="add-vw">Add another value</button> <button class="main save">Save to the gauge</button></p>
   <h2>Messages on the car's network</h2>
   <p>What the car sends by itself. Their meaning differs between cars. Watch which bytes move when you rev the engine.</p>
   <p class="row"><button id="record">Record</button> <button id="mark" disabled>Mark this moment</button> <span id="recorded" role="status"></span></p>
@@ -222,6 +241,10 @@ function takeLine(line) {
   } else if (line.startsWith('@PID ')) {
     const [, pid, data] = line.split(' ')
     if (data) pidData.set(parseInt(pid, 16), data.match(/../g).map((h) => parseInt(h, 16)))
+  } else if (line.startsWith('@GROUP ')) {
+    const [, , group, data] = line.split(' ')
+    if (data) groupData.set(Number(group), data.match(/../g).map((h) => parseInt(h, 16)))
+    if (recording) recording.lines.push(`${Date.now() - recording.start} ${line}`)
   } else if (line[0] === '@') waiting ? waiting(line) : early.push(line)
 }
 
@@ -320,7 +343,7 @@ const customs = new Map()
 const known = () => [...SOURCES, ...customs.values()]
 function findCustoms() {
   customs.clear()
-  for (const s of [...setup.inputs, ...setup.can.signals]) {
+  for (const s of [...setup.inputs, ...setup.can.signals, ...setup.kline.values]) {
     if (!s.source?.startsWith('x_')) continue
     const c = s.app?.custom ?? {}
     customs.set(s.source, { id: s.source, name: String(c.name ?? s.source), unit: String(c.unit ?? ''), scale: 1, offset: 0, digits: Number(c.decimals) || 0, app: c })
@@ -340,6 +363,21 @@ const FROM = { demo: 'Made up', sensor: 'Sensor', can: "Car's own messages", obd
 const CAN_STATES = { off: 'CAN is off.', searching: 'Looking for the car...', 'no-answer': 'The car is not answering. Check the wiring and that the ignition is on. Trying again.',
   'unknown-bus': 'There is something on the wires that the gauge cannot understand, so it is staying silent. Check that CAN High and CAN Low are not swapped.',
   listening: 'Listening only.', connected: 'Connected to the car.', fault: 'The CAN connection failed. Check the transceiver board. Trying again.' }
+const KLINE_STATES = { off: 'K-line is off.', searching: 'Looking for the car. This takes up to 10 seconds...',
+  'no-answer': 'The car is not answering. Check the wiring and that the ignition is on. Trying again.',
+  busy: 'Something else is talking on the wire, so the gauge is staying silent. Unplug any scan tool.',
+  'line-low': 'The wire is held low. Check that the K-line chip has 12 V and is wired the right way round.',
+  'no-echo': 'The gauge cannot hear itself on the wire. Check that the K-line chip has 12 V and 3.3 V, and its two wires to the ESP32.',
+  'other-protocol': 'The car answered, in a language the gauge does not know.', connected: 'Connected to the car.', fault: 'K-line could not start. Trying again.' }
+// What a VW value means: its kind, then two bytes.
+const VW_KINDS = { 1: [(a, b) => a * b / 5, 'rpm'], 2: [(a, b) => a * b / 500, '%'], 5: [(a, b) => a * (b - 100) / 10, '°C'], 6: [(a, b) => a * b / 1000, 'V'],
+  7: [(a, b) => a * b / 100, 'km/h'], 18: [(a, b) => a * b / 25, 'mbar'], 19: [(a, b) => a * b / 100, 'liters'], 21: [(a, b) => a * b / 1000, 'V'], 64: [(a, b) => a + b, 'ohm'] }
+function vwText(d, i) {
+  const [kind, a, b] = d.slice(i * 3, i * 3 + 3)
+  if (kind === undefined) return ''
+  const k = VW_KINDS[kind]
+  return k ? `${tidy(k[0](a, b), 2)} ${k[1]}` : `kind ${kind}: ${a}, ${b}`
+}
 // Name and how to show the raw bytes. [a, b] are the first two bytes.
 const two = (a, b) => a * 256 + b, percent = (a) => (a / 2.55).toFixed(0) + ' %', trim = (a) => (a / 1.28 - 100).toFixed(1) + ' %'
 const fahrenheit = (c) => (c * 1.8 + 32).toFixed(0) + ' °F'
@@ -358,7 +396,7 @@ const PIDS = {
 }
 
 let setup = null, live = null, tab = 'faces'
-const seen = new Map(), pidData = new Map()
+const seen = new Map(), pidData = new Map(), groupData = new Map()
 const make = (tag, props = {}, ...children) => {
   const e = Object.assign(document.createElement(tag), props)
   e.append(...children)
@@ -372,13 +410,15 @@ async function loadSetup() {
   setup.inputs ??= []
   setup.can ??= { mode: 'off' }
   setup.can.signals ??= []
+  setup.kline ??= { mode: 'off' }
+  setup.kline.values ??= []
   findCustoms()
   drawSetup()
 }
 
 const saveSetup = () => run(async () => {
   // Real readings start once there is something to read.
-  setup.demo = setup.inputs.length === 0 && setup.can.mode === 'off'
+  setup.demo = setup.inputs.length === 0 && setup.can.mode === 'off' && setup.kline.mode === 'off'
   setup.version = 1
   say('Saving. The screen blinks...')
   const saved = await sendBytes('SETUP', new TextEncoder().encode(JSON.stringify(setup)))
@@ -509,6 +549,19 @@ function inputCard(s) {
   return card
 }
 
+const baseUnit = (id) => ({ speed: 'km/h', coolant_temp: '°C', lambda: 'lambda', rpm: 'rpm', battery: 'V', fuel_level: '%', oil_temp: '°C', intake_temp: '°C' })[id] ??
+  (customs.has(id) ? sourceOf(id).unit || 'the reading' : 'kPa')
+
+function vwCard(v) {
+  const remove = make('button', { textContent: 'Remove value' })
+  remove.onclick = () => { setup.kline.values.splice(setup.kline.values.indexOf(v), 1); drawSetup() }
+  return make('div', { className: 'card' },
+    make('div', { className: 'row' }, labeled('Reading', picker(known().map((x) => [x.id, x.name]), v.source, (id) => { setSource(v, id) })),
+      labeled('Group', numberBox(v.group, (n) => { v.group = n }, { min: 1, max: 60 })), labeled('Value in the group (1-4)', numberBox(v.field, (n) => { v.field = n }, { min: 1, max: 4 }))),
+    make('div', { className: 'row' }, labeled(`Scale, to ${baseUnit(v.source)}`, numberBox(v.scale, (n) => { v.scale = n })),
+      labeled('Offset', numberBox(v.offset, (n) => { v.offset = n }))), make('p', {}, remove))
+}
+
 function signalCard(s) {
   const src = sourceOf(s.source)
   const id = make('input', { type: 'text', className: 'short', value: s.id.toString(16).toUpperCase() })
@@ -524,7 +577,7 @@ function signalCard(s) {
     box.onchange = () => { s[key] = box.checked }
     return make('label', { className: 'check' }, box, text)
   }
-  const base = { speed: 'km/h', coolant_temp: '°C', lambda: 'lambda', rpm: 'rpm', battery: 'V', fuel_level: '%', oil_temp: '°C', intake_temp: '°C' }[s.source] ?? (customs.has(s.source) ? src.unit || 'the reading' : 'kPa')
+  const base = baseUnit(s.source)
   return make('div', { className: 'card' },
     make('div', { className: 'row' }, labeled('Reading', picker(known().map((x) => [x.id, x.name]), src.id, (v) => { setSource(s, v) })),
       labeled('Message ID', id), labeled('First byte (0-7)', numberBox(s.byte, (v) => { s.byte = v }, { min: 0, max: 7 })),
@@ -539,6 +592,9 @@ function signalCard(s) {
 function drawSetup() {
   $('inputs').replaceChildren(...setup.inputs.map(inputCard))
   $('signals').replaceChildren(...setup.can.signals.map(signalCard))
+  $('vw-values').replaceChildren(...setup.kline.values.map(vwCard))
+  $('kline-mode').value = setup.kline.mode
+  $('kline-address').value = setup.kline.address ?? 23
   $('can-mode').value = setup.can.mode
   $('can-kbps').value = setup.can.kbps ?? 0
   $('add-afr').disabled = setup.inputs.some((i) => i.source === 'lambda')
@@ -554,7 +610,10 @@ function drawTables() {
   if (!live || (tab !== 'sensors' && tab !== 'car')) return
   for (const card of $('inputs').children) card.update()
   if (tab !== 'car') return
-  const { state, kbps, frames, pids } = live.can
+  const { state, kbps, frames } = live.can, line = live.kline
+  const pids = [...live.can.pids, ...(line?.pids ?? [])]
+  $('kline-state').textContent = !line ? 'This gauge needs firmware 1.7.0 for K-line.' : (KLINE_STATES[line.state] ?? line.state) +
+    (line.keys !== '0000' ? ` The car introduced itself as ${line.keys}.` : '')
   $('can-state').textContent = (CAN_STATES[state] ?? state) + (frames ? ` ${kbps} kbit/s, ${frames} messages so far.` : '')
   const rows = (id, list) => $(id).replaceChildren(...list.map((cells) => make('tr', {}, ...cells.map((c, i) =>
     make('td', { textContent: c, className: id !== 'values' && i !== 1 || id === 'messages' ? 'code' : '' })))))
@@ -565,6 +624,7 @@ function drawTables() {
     const bytes = d?.map((b) => b.toString(16).padStart(2, '0').toUpperCase()).join(' ')
     return [p.toString(16).padStart(2, '0').toUpperCase(), known?.[0] ?? 'Other', !d ? '...' : known ? known[1](...d) : bytes]
   }) : [['', 'Nothing yet.', '']])
+  rows('groups', groupData.size ? [...groupData].sort((a, b) => a[0] - b[0]).map(([g, d]) => [g, ...[0, 1, 2, 3].map((i) => vwText(d, i))]) : [['', 'Nothing yet.', '', '', '']])
   rows('messages', seen.size ? [...seen.values()].sort((a, b) => parseInt(a.id, 16) - parseInt(b.id, 16))
     .map((m) => [m.id, m.data.replace(/../g, '$& ').trim(), m.count]) : [['', 'Nothing yet.', '']])
 }
@@ -639,6 +699,18 @@ $('record').onclick = () => {
 $('mark').onclick = () => {
   recording.lines.push(`${Date.now() - recording.start} # mark ${++marks}`)
   $('recorded').textContent = `Mark ${marks} added.`
+}
+$('kline-mode').onchange = (e) => { setup.kline.mode = e.target.value }
+$('kline-address').onchange = (e) => { setup.kline.address = Number(e.target.value) }
+const addVw = (v) => {
+  if (setup.kline.values.length >= 12) return say('The gauge can use 12 values at most.', true)
+  setup.kline.values.push({ source: 'coolant_temp', group: 3, field: 1, scale: 1, offset: 0, ...v })
+  drawSetup()
+}
+$('add-vw').onclick = () => addVw({})
+$('add-fuel').onclick = () => {
+  addVw({ source: 'fuel_level', group: 2, field: 2, scale: tidy(100 / 55) })
+  say('Added as liters in a 55 liter tank. Compare it with your dash. For another tank, the scale is 100 divided by its liters.')
 }
 $('can-mode').onchange = (e) => { setup.can.mode = e.target.value }
 $('can-kbps').onchange = (e) => { setup.can.kbps = Number(e.target.value) }
