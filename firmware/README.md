@@ -226,6 +226,8 @@ dev board, in place of the CAN board, and to 44 and 43 on the custom board.
 - **It only reads.** OBD2 service 01, and KWP1281 acknowledge (09) and group reading (29). It never logs in, codes, adapts or clears,
   because on many VWs the cluster is also the immobilizer.
 - It starts only on a wire that was quiet, and stops if it hears anyone else. Unplug scan tools.
+- The ISO 9141-2 timings match the published standard (1994). That standard also lets a car take the slow start on a second wire, the L
+  line on OBD2 pin 15. The gauge does not drive that wire, so a car that listens only there would not answer.
 - Connecting takes 4 to 10 seconds. Then expect 5 to 8 OBD2 readings a second in total, or about 10 VW groups.
 
 **Unconfirmed until a real car answers:** that the 2002 GTI's cluster speaks KWP1281, and that its fuel level is group 2, value 2 in liters.
