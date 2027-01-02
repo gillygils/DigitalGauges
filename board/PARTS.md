@@ -392,6 +392,8 @@ Requested in SPEC.md section 6. Draw the places now. Fit the filter parts only i
 
 A part in line splits a net in two, so each side needs its own name. For PCLK, use LCD_PCLK_ESP from
 ESP32 pin 6 to the resistor, and LCD_PCLK from the resistor to the screen. Filter part numbers are open.
+The 20 screen wires fit in five 4-resistor packs, such as Yageo YC124-JR-0722RL (22 ohm, 0402 x4; 27,605 in
+stock, $0.01), which take far less room than 20 single resistors.
 
 ### Main car connector (add-on board)
 
