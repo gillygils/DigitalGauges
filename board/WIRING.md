@@ -183,9 +183,9 @@ adapter. Do not use TJA1020 or TJA1021 "LIN" boards: they cut off K-line's slow 
 | --- | --- |
 | OBD2 pin 16 (always 12 V) | 1 A fuse, then the plain end of a 1N4148 diode |
 | Diode's striped end | Chip pin 7 (VSUP), 100 nF to GND, and one end of the 510 ohm, 0.5 W resistor |
-| Other end of the 510 ohm | Chip pin 6 (LIN) and OBD2 pin 7 (K-line) |
+| Other end of the 510 ohm | Chip pin 6 (LIN) and OBD2 pin 7 (K-line). 220 pF from here to GND is optional on the bench |
 | OBD2 pin 4 or 5 | Dev board GND and chip pin 5 |
-| Chip pin 2 (EN) | 3V3 |
+| Chip pin 2 (EN) | 3V3 through 4.7k |
 | Chip pin 4 (TXD) | GPIO 41, with 4.7k to 3V3 |
 | Chip pin 1 (RXD) | 4.7k to 3V3, and through 1k to GPIO 40 |
 | Chip pins 3, 8 | nothing |

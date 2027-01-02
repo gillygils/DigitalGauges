@@ -229,12 +229,14 @@ cars of that time used J1850 instead, which this design does **not** read.
   | Pin | Connect to |
   | --- | --- |
   | 1 RXD | 4.7k pull-up to 3.2 V, then K_RX |
-  | 2 EN | 3.2 V |
-  | 4 TXD | K_TX, with a 4.7k pull-up to 3.2 V. **Needed:** without it the chip pulls the car's K-line low |
+  | 2 EN | 4.7k to 3.2 V, as TI advises, not straight to 3.2 V |
+  | 4 TXD | K_TX through 100 ohm, with a 4.7k pull-up to 3.2 V. **Needed:** without it the chip pulls the car's K-line low |
   | 5 GND | Ground |
-  | 6 LIN | The K-line wire |
-  | 7 VSUP | Protected 12 V |
+  | 6 LIN | The K-line wire, with 220 pF, 100 V, to ground |
+  | 7 VSUP | Protected 12 V, with 100 nF and 1 uF, both 100 V, to ground |
   | 3, 8 | Nothing |
+
+  TI's layout drawing (figure 11-1) labels TXD as pin 5. That is a mistake: its pin table says pin 4.
 
 - **Protection:** our clamp allows about 53 V, above this chip's 45 V, so its supply needs extra
   protection. **[OPEN]** Design that, and the K-line wire's spike protection.
