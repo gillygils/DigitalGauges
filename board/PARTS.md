@@ -136,7 +136,7 @@ is made on the same PCB as the other two and cut off.
 | What it does | Part number | Qty | Status | Stock, price |
 | --- | --- | --- | --- | --- |
 | Screen | Newhaven NHD-2.1-480480AF-ASXP | 1 | Chosen | Not at JLCPCB. Others not checked |
-| Wi-Fi antenna, stick-on, 200 mm cable | Molex 146153-0200 (1461530200) | 1 | Suggested | 44, $3.07 |
+| Wi-Fi antenna: 2.4 GHz **monopole**, 2.33 dBi or less, U.FL or MHF I plug | - | 1 | **Open**, see the antenna section | - |
 | Fuse | 2 A MINI blade, Littelfuse 0297002.WXNV | 1 | Rating chosen, part suggested | 1,546, $0.11 |
 | Fuse holder, in-line, for a MINI blade fuse | - | 1 | Open | Not checked |
 | Spacers and screws to hold the boards together | 8 mm tall spacers | 3 or 4 | Suggested, screw size open | Not checked |
@@ -188,10 +188,19 @@ Espressif says the 1U module has a **first generation** small coax connector tha
 three plugs [4]: **Hirose U.FL, I-PEX MHF I, or Amphenol AMC**. Shops often call it "IPEX1".
 Do not buy IPEX3, IPEX4, MHF III or MHF 4 plugs, which are smaller.
 
-Molex describes the suggested antenna as having an MHF (U.FL compatible) plug, rated -30 to
-+85 C. That came from a search summary of Molex's datasheet, not the datasheet itself. JLCPCB
-lists its gain as 2.6 dBi. Espressif recommends 2.33 dBi or less, to match the module's radio
-approval tests. That matters most if the gauge is ever sold.
+**Choosing the antenna (open).** Espressif certified this module with a monopole antenna, material code
+TFPD05H08750011, at 2.33 dBi [4]. The Testing and Selling Rules chat says a replacement in units for sale
+should be the same type with equal or lower gain. Checked on 2027-01-02:
+
+| Candidate | Type | Gain | Result |
+| --- | --- | --- | --- |
+| Molex 146153-0200, suggested earlier | Dipole | 2.6 dBi listed | Not for units to be sold |
+| Kinghelm KH-FPC2.4G-1.13IPEX1-120mm-F078 | Not stated in the text read | 2 +/- 1 dBi in its datasheet | No, it can reach 3 dBi |
+| TE / Linx ANT-2.4-WRT-MON-UFL, panel mount, 216 mm cable | Monopole | 0.8 dBi in one datasheet copy, 2.7 dBi at two shops | Promising, **gain must be confirmed** in TE's current datasheet. Needs a ground plane |
+| The certified antenna itself | Monopole | 2.33 dBi | Best answer. No shop found, so ask Espressif who supplies it |
+
+The TE figures come from a search summary, because TE's site is not open to this workspace. For one
+gauge for the owner's own bench testing, any antenna with the right plug will show whether Wi-Fi works.
 
 ### Screen connector: which side the contacts are on
 
@@ -368,6 +377,21 @@ opening facing down and the ribbon folded up behind the screen. Ribbon pin 1 sho
 **right**. If the footprint's pin 1 is on the left, the order is reversed: ribbon pin 1 goes to socket
 pin 40, 2 to 39, and so on. This is worked out from the screen's drawing [12], so confirm it with the
 real ribbon.
+
+### Optional parts against radio noise
+
+Requested in SPEC.md section 6. Draw the places now. Fit the filter parts only if tests show a need.
+
+| Where | What to draw | Fit at first |
+| --- | --- | --- |
+| Screen wires, close to the ESP32 | A resistor in line with PCLK, and ideally VS, HS, DE and all 16 colour wires | 0 to 33 ohm. Start with 22 ohm, and check the picture |
+| 12 V input, after the fuse wire | A coil in line, with a capacitor to A_GND on each side | 0 ohm link in place of the coil, no capacitors |
+| CAN, between the car plug and the link | A common-mode choke across A_CANH and A_CANL | Two 0 ohm links |
+| K-line, L-line and each sensor signal | A filter bead in line, beside the plug | 0 ohm link |
+| USB data, between the socket and D1 | A common-mode choke across USB_DP and USB_DN | Two 0 ohm links |
+
+A part in line splits a net in two, so each side needs its own name. For PCLK, use LCD_PCLK_ESP from
+ESP32 pin 6 to the resistor, and LCD_PCLK from the resistor to the screen. Filter part numbers are open.
 
 ### Main car connector (add-on board)
 
