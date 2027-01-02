@@ -251,9 +251,12 @@ cars of that time used J1850 instead, which this design does **not** read.
   level but not for boost or RPM.
 - **L-line (proposed option):** some cars may expect the slow start-up signal on a second wire, **L-line,
   OBD2 pin 15**. **[OPEN]** See whether the test cars have a contact there. Leave room for a second
-  TLIN1027DRQ1 wired like the first, with its TXD joined to K_TX, its RXD unused and its bus pin on the car
-  plug's spare pin 6. It needs no new ESP32 pin. It would repeat all K-line sending on L, not only the
-  start-up signal, which must be tested. Fit it only if a car needs it.
+  TLIN1027DRQ1, fitted only if a car needs it. TXD joins K_TX, RXD gets a 4.7k pull-up but goes nowhere
+  else, and the bus pin goes to the car plug's spare pin 6 with its own 510 ohm and diode.
+  - ISO 9141-2 wants L idle after the start-up signal (read by the Firmware chat). So **GPIO 45** drives
+    the second chip's EN pin, called L_EN, with a 10k pull-down. EN low turns its sending off [16].
+  - GPIO 45 must be low when the ESP32 starts. Nothing may pull it high.
+  - The link between boards needs one more pin, for L_EN.
 - **Test cars:** the owner reports that the 2002 GTI and a 2004 Camry both use K-line at the OBD2 plug,
   with no CAN there. So K-line is the first connection to get working. CAN stays for 2008 and newer cars.
 - **Optional for the GTI: its internal CAN.** It may carry faster readings between the engine computer
@@ -334,7 +337,7 @@ Matches [board_pins.h](../firmware/display_test/board_pins.h). **This draft need
 | CAN TX, RX | 41, 40 |
 | I2C SDA, SCL | 39, 47 |
 | Backlight PWM | 21 |
-| Spare | 45. Must be low at power-up, so leave unconnected |
+| L-line enable (optional) | 45, with a 10k pull-down. Must be low at power-up |
 | Do not use | 26-32 flash, 33-37 PSRAM |
 | USB-C data | 19 (D-), 20 (D+) |
 | BOOT button | 0 |
