@@ -362,6 +362,22 @@ costs little and needs no new ESP32 pins. It lets one board serve:
 - **Idea, not decided:** a ring that turns around the screen to change faces, using magnets in the
   ring and a TMAG5273A1 magnetic sensor. **[OPEN]** Untested, and the firmware would need support.
 
+### Antenna and radio noise
+
+From the Testing and Selling Rules chat. Not legal advice; a test lab should confirm before any sale.
+
+- **Antenna:** to stay within the module's FCC approval, use the same type Espressif certified (a
+  monopole) with 2.33 dBi gain or less [2]. The Molex 146153-0200 suggested before is listed at 2.6 dBi, so
+  **do not use it for units to be sold**. **[OPEN]** Choose a replacement, and ship it with the gauge.
+- Keep the antenna outside any metal housing, or behind a plastic part. Plan for 20 cm from people.
+- Leave room for a small label: model name and the module's FCC ID, on the outside of the housing.
+- **Leave places on the boards, fitted only if tests show a need:** a choke and capacitors on the 12 V input,
+  a choke on CAN, and filter spots on K-line, sensor wires and USB.
+- **Series resistors on the screen wires,** near the ESP32: definitely on PCLK, ideally on all data lines. Start
+  with 0 to 33 ohm. **[OPEN]** Check that the picture stays clean.
+- Keep the loops of all three converters small, over an unbroken ground layer. The chosen 5 V buck already
+  has spread spectrum, which lowers its noise peaks [6].
+
 ## 7. Parts list
 
 Prices and stock have not been checked.
@@ -369,7 +385,7 @@ Prices and stock have not been checked.
 | Block | Dev board version | Custom PCB version |
 | --- | --- | --- |
 | Controller | Your N16R8 board | ESP32-S3-WROOM-**1U**-N16R8 (external antenna connector) |
-| Antenna | On the dev board's module | 2.4 GHz antenna with a matching small coax plug **[OPEN]** |
+| Antenna | On the dev board's module | 2.4 GHz monopole, 2.33 dBi or less, with a matching small coax plug (section 6) **[OPEN]** |
 | Screen connection | NHD-FFC40 | 40-pin 0.5 mm connector, Molex 54104 series [1] |
 | 12 V protection | Fuse, SMBJ33CA, SS2H10 | Same, or LM74700-Q1 in place of SS2H10 **[OPEN]** |
 | 5 V | Automotive 12 V to 5 V module **[OPEN]** | LMR36015FSCQRNXRQ1 |
