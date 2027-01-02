@@ -249,6 +249,11 @@ cars of that time used J1850 instead, which this design does **not** read.
   anything, because this car's cluster is also part of its immobilizer. Never use it with a scan tool connected.
 - **Firmware:** needs standard OBD2 over K-line (ISO 9141-2, KWP2000) and VW's own KWP1281 for the cluster. Readings are slow, which is fine for fuel
   level but not for boost or RPM.
+- **L-line (proposed option):** some cars may expect the slow start-up signal on a second wire, **L-line,
+  OBD2 pin 15**. **[OPEN]** See whether the test cars have a contact there. Leave room for a second
+  TLIN1027DRQ1 wired like the first, with its TXD joined to K_TX, its RXD unused and its bus pin on the car
+  plug's spare pin 6. It needs no new ESP32 pin. It would repeat all K-line sending on L, not only the
+  start-up signal, which must be tested. Fit it only if a car needs it.
 - **Test cars:** the owner reports that the 2002 GTI and a 2004 Camry both use K-line at the OBD2 plug,
   with no CAN there. So K-line is the first connection to get working. CAN stays for 2008 and newer cars.
 - **Optional for the GTI: its internal CAN.** It may carry faster readings between the engine computer
@@ -258,7 +263,8 @@ cars of that time used J1850 instead, which this design does **not** read.
 ### Car connectors on the add-on board
 
 **Main plug:** Molex Micro-Fit 3.0. The owner chose the 4-pin 43650-0400. K-line needs a fifth wire, so
-use the **6-pin** version: pins 1 to 4 as below, 5 for K-line (OBD2 pin 7), 6 spare. Nothing else on the gauge uses this type, so
+use the **6-pin** version: pins 1 to 4 as below, 5 for K-line (OBD2 pin 7), 6 spare
+or L-line (OBD2 pin 15). Nothing else on the gauge uses this type, so
 12 V cannot be plugged into a sensor or I2C socket by mistake.
 
 | Pin | Wire |
