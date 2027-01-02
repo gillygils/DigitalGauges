@@ -106,11 +106,16 @@ easier one. Order a solder paste stencil with each board.
 | Sensor dividers, 15k | 0.1%, ERA-3AEB153V | 9 | 0603 | Chosen (part suggested) | 13,578, $0.07 |
 | Battery divider, 47k | 0.1%, ERA-3AEB473V | 1 | 0603 | Chosen (part suggested) | 3,902, $0.10 |
 | Smooths each sensor input | 100 nF 100 V X7R, Murata GRM188R72A104KA35D | 12 | 0603 | Chosen (part suggested) | 193,944, $0.03 |
-| K-line pull-ups on the chip's RXD and TXD | 4.7k 0.1%, ERA-3AEB472V | 2 | 0603 | Chosen value | 4,463, $0.09 |
+| K-line pull-ups on the chip's RXD, TXD and EN | 4.7k 0.1%, ERA-3AEB472V | 3 | 0603 | Chosen value | 4,463, $0.09 |
+| In series with the K-line chip's TXD | 100 ohm, RK73H1JTTD1000F | 1 | 0603 | Chosen value | 120,178, under $0.01 |
+| Filters the K-line wire | 220 pF 100 V C0G, GRM1885C2A221JA01D | 1 | 0603 | Chosen value | 0. CC0603JRNPO0BN221 matches, 7,894, $0.01 |
 | K-line pull-up to protected 12 V | 510 ohm 0.66 W, ERJ-P08F5100V | 1 | 1206 | Suggested. It can reach about 0.4 W | 0 |
 | Stops the gauge loading the K-line when off | 100 V diode, 1N4148W-7-F, in series with the 510 ohm | 1 | SOD-123 | Suggested | 84,628, $0.03 |
-| Steady power at the K-line chip | 100 nF 100 V, GRM188R72A104KA35D | 1 | 0603 | Suggested | 193,944, $0.03 |
+| Steady power at the K-line chip | 100 nF 100 V, GRM188R72A104KA35D, and 1 uF 100 V X7R, CC1206KKX7R0BB105 | 1 each | 0603, 1206 | Chosen values | 193,944, $0.03 and 115,570, $0.07 |
 | Spike protection for the K-line chip and wire | - | - | - | **Open:** must stay below the chip's 45 V limit | - |
+
+**L-line, optional:** proposed room for a second TLIN1027DRQ1, left unfitted unless a car needs it. It uses
+the same small parts again, except the 100 ohm, plus a 10k pull-down. None are in the Mouser file.
 
 Divider quantities cover four 0-5 V inputs, the sensor supply check, the battery and four spares.
 The two temperature inputs need resistors matched to their sensors, so those are open.
@@ -373,7 +378,7 @@ real ribbon.
 | 3 | A_CANH, with the spike protection D2 right beside the connector |
 | 4 | A_CANL, same |
 | 5 | A_KLINE, OBD2 pin 7 |
-| 6 | Spare, no connect |
+| 6 | Spare, or A_LLINE if the optional L-line chip is included |
 
 ### K-line chip (add-on board)
 
@@ -382,12 +387,18 @@ Pins checked against TI's datasheet [16].
 | TLIN1027 pin | Net |
 | --- | --- |
 | 1 RXD | A_K_RX, with 4.7k to A_3V2 |
-| 2 EN | A_3V2 |
-| 4 TXD | A_K_TX, with 4.7k to A_3V2. Needed, or the chip holds the car's K-line low |
+| 2 EN | 4.7k to A_3V2, not straight to it |
+| 4 TXD | 4.7k to A_3V2 at the pin, then 100 ohm to A_K_TX. The 4.7k is needed, or the chip holds the car's K-line low |
 | 5 GND | A_GND |
-| 6 LIN | A_KLINE. Also the bar end of the diode, whose other end goes through 510 ohm to VSUP |
-| 7 VSUP | Protected 12 V, below 45 V, with 100 nF to A_GND. **Protection open** |
+| 6 LIN | A_KLINE, with 220 pF to A_GND. Also the bar end of the diode, whose other end goes through 510 ohm to VSUP |
+| 7 VSUP | Protected 12 V, below 45 V, with 100 nF and 1 uF to A_GND. **Protection open** |
 | 3, 8 | No connect |
+
+TI's layout picture labels TXD as pin 5. Its pin table says pin 4, and pin 5 is ground.
+
+**Optional L-line chip, proposed and not fitted:** wire a second TLIN1027 the same way, except TXD goes to
+the first chip's TXD net, RXD has only its 4.7k, EN goes to A_L_EN with 10k to A_GND and no pull-up, and LIN goes
+to A_LLINE on car plug pin 6 (OBD2 pin 15). L_EN comes from ESP32 pin 26 (IO45). Nothing may pull IO45 high.
 
 It is a different type from every other connector, so nobody can plug 12 V into a sensor or I2C socket
 by mistake. Listings put it about 5.6 mm tall, so keep tall main board parts away from it. Check
@@ -395,7 +406,8 @@ Molex's drawing before layout.
 
 ### Mezzanine connector (FPC2): on hold, do not draw
 
-The owner wants a smaller connector, and K_TX and K_RX must be added. This table will be replaced.
+The owner wants a smaller connector, and K_TX, K_RX and perhaps L_EN
+must be added. 14 pins would leave enough grounds. This table will be replaced.
 
 A suggested order. Amphenol's drawings show pin 1 meeting pin 1 [13], but confirm it on the real pair.
 
